@@ -267,3 +267,43 @@ docker compose logs artex | grep -i "setup token"
 ```
 
 Once `/setup` has been completed, log in with your console password instead (restarting containers does not reset an existing password; use `./reset-password.sh -m docker`, then `docker compose restart artex`, if needed).
+
+---
+
+## More installation options (from upstream ARTEX)
+
+These notes come from the upstream ARTEX README and cover cases the options above do not.
+
+> **Upstream builds have no bridge.** The prebuilt GHCR images (`ghcr.io/baarai/artex*`, `docker-compose.ghcr.yml`) and the release zips from [upstream Releases](https://github.com/BaaRai/ARTEX/releases) are built from upstream ARTEX: they do not contain the `claude-bridge` sidecar or this fork's migrations, so `claude-oauth` profiles do not work with them. Use them only if you want plain upstream ARTEX with API-key profiles.
+
+### Docker Desktop: why the overlay, and migrating an existing install
+
+Docker Desktop runs containers inside a Linux VM and serves `./data`, `./keys` and `./skills` into the container as bind mounts the server cannot lock down. At startup the server runs as root and `chown`/`chmod`s those paths so the uid-10001 agent executor cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind mount world-writable (`0777`) and ignores `chown`/`chmod`, while macOS serves it as a `fakeowner` filesystem that reports `root:root 0755` inside the container but does not enforce it. (That is also why the `chmod -R go-w` workaround helps on WSL but does nothing on a Mac.) `docker-compose.desktop.yml` swaps the three bind mounts for named volumes inside the VM's own filesystem, where the hardening takes effect, so isolation stays enabled.
+
+If you are migrating an **existing bind-mount deployment** whose database already holds encrypted secrets, seed the named `keys` and `data` volumes **before the first `up`** (or set `ARTEX_SECRET_KEY`); otherwise ARTEX refuses to start against a database with sealed secrets and an empty `keys` volume:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.desktop.yml create artex
+docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./keys/. artex:/app/keys
+docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./data/. artex:/app/data
+```
+
+The named volumes persist across rebuilds, but `data` and `keys` are no longer browsable at the project path: copy them out with `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` (the same for `/app/keys`). `/app/skills` is seeded from the image's built-in skills when the volume is first created; refresh it from the checkout with `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills`. Backups and upgrades on the overlay are covered in [Backups and updates](../operations/backups-and-updates.md).
+
+### Optional: Ghidra static binary analysis
+
+An optional sidecar adds Ghidra's `analyzeHeadless` behind the built-in `ghidra_*` tools and the `ghidra` skill. Binaries are analyzed, never executed:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ghidra.yml up -d
+```
+
+The overlay runs a digest-pinned image on an isolated `internal: true` network with no host port and no outbound egress. Without it the tools report that the service is not configured. See [Ghidra](../guides/ghidra.md).
+
+### Cross-platform release archives
+
+`./build.sh --release` builds and embeds the frontend, strips debug info, and writes zips for Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 to `dist/artex-<version>-*.zip` (`ARTEX_TARGETS=linux/amd64,windows/amd64` narrows the set; `--upx` compresses, only after confirming the target runtime supports it). `build.sh` does not build the `claude-bridge` sidecar: for `claude-oauth`, build it as in [Option 3](#option-3-building-from-source) on the target platform (its `node_modules` holds a platform-specific Claude Code binary) and place the built package as `claude-bridge/` or `sidecar/claude-bridge/` next to the `artex` binary, with Node.js 22+ on `PATH`. Start a release build with `start.sh` / `start.bat`, a daemon script that restarts the process after a backoff, rather than `./artex`.
+
+### Upstream prebuilt images and binaries
+
+For plain upstream ARTEX (no bridge, see the warning above), upstream documents three more paths: the GHCR Compose stack (`docker compose -f docker-compose.ghcr.yml --profile build-only pull`, then `up -d`; `--profile build-only` is needed to pull the per-task `artex-worker` and `artex-egress-proxy` images), a standalone `docker run` of `ghcr.io/baarai/artex` against an existing database, and the release zips. Each upstream release attaches `SHA256SUMS`, a CycloneDX SBOM and a GitHub build provenance attestation; verify with `sha256sum -c SHA256SUMS` and `gh attestation verify <zip> --repo BaaRai/ARTEX`. Details are in the [upstream README](https://github.com/BaaRai/ARTEX#installation).
