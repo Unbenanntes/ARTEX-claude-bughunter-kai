@@ -6,7 +6,6 @@
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { Bridge } from "./bridge.js";
@@ -14,6 +13,15 @@ import { createConfigDir, removeConfigDir } from "./env.js";
 import { scrub } from "./errors.js";
 import { PROTOCOL_VERSION, type BridgeEvent } from "./protocol.js";
 import type { QueryFn } from "./session.js";
+import { LineSplitter } from "./util.js";
+
+/**
+ * Longest command line read. The largest commands are an open that replays a
+ * whole conversation and a continue with tool results (both bounded by the
+ * model's context window, a few MiB of JSON); a longer line is dropped
+ * without being buffered (Bridge.rejectOversized).
+ */
+const MAX_COMMAND_BYTES = 64 << 20;
 
 function log(msg: string, fields?: Record<string, unknown>): void {
   const line = fields ? `${msg} ${JSON.stringify(fields)}` : msg;
@@ -62,20 +70,28 @@ async function stop(code: number): Promise<void> {
   setTimeout(() => process.exit(code), 200).unref();
 }
 
-const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
-rl.on("line", (line) => {
-  if (!line.trim()) return;
-  let cmd: unknown;
-  try {
-    cmd = JSON.parse(line);
-  } catch {
-    emit({ type: "error", message: "command is not valid JSON" });
-    return;
-  }
-  void bridge.handle(cmd);
-  if ((cmd as { type?: unknown })?.type === "shutdown") void stop(0);
+const lines = new LineSplitter(
+  MAX_COMMAND_BYTES,
+  (line) => {
+    if (!line.trim()) return;
+    let cmd: unknown;
+    try {
+      cmd = JSON.parse(line);
+    } catch {
+      emit({ type: "error", message: "command is not valid JSON" });
+      return;
+    }
+    void bridge.handle(cmd);
+    if ((cmd as { type?: unknown })?.type === "shutdown") void stop(0);
+  },
+  (head) => bridge.rejectOversized(head, MAX_COMMAND_BYTES),
+);
+process.stdin.on("data", (chunk: Buffer) => lines.push(chunk));
+process.stdin.on("end", () => {
+  lines.end();
+  void stop(0);
 });
-rl.on("close", () => void stop(0));
+process.stdin.on("close", () => void stop(0));
 process.on("SIGTERM", () => void stop(0));
 process.on("SIGINT", () => void stop(0));
 process.on("uncaughtException", (e) => {

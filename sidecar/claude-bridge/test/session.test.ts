@@ -8,6 +8,7 @@ import { modelEntries } from "../src/models.js";
 import { CLI_BUILTIN_TOOLS, ToolNameMap } from "../src/names.js";
 import type { HostTool } from "../src/protocol.js";
 import { rateLimitInfo, SERVER_TIMEOUT_MS } from "../src/session.js";
+import { LineSplitter } from "../src/util.js";
 import {
   assistantError,
   disposeAll,
@@ -766,5 +767,42 @@ describe("models command", () => {
     assert.equal(h.queries.length, 0);
     assert.deepEqual(modelEntries([{ value: " " }, null, { value: "haiku", displayName: 7 }, "x"]), [{ value: "haiku" }]);
     assert.deepEqual(modelEntries(undefined), []);
+  });
+});
+
+describe("command line limit", () => {
+  it("splits lines across chunks and skips an oversized one without buffering it", () => {
+    const lines: string[] = [];
+    const heads: string[] = [];
+    const sp = new LineSplitter(16, (l) => lines.push(l), (h) => heads.push(h));
+    sp.push(Buffer.from('{"a":1}\n{"b"'));
+    sp.push(Buffer.from(':2}\r\n'));
+    sp.push(Buffer.from('{"type":"open","session":"s9"'));
+    sp.push(Buffer.from(',"x":"' + "y".repeat(100) + '"}\n{"c":3}\n'));
+    sp.push(Buffer.from('{"d":4}'));
+    sp.end();
+    assert.deepEqual(lines, ['{"a":1}', '{"b":2}', '{"c":3}', '{"d":4}']);
+    assert.equal(heads.length, 1);
+    assert.ok(heads[0].startsWith('{"type":"open","session":"s9"'), heads[0]);
+  });
+
+  it("fails the turn an oversized command names and closes its session", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1", []));
+    const q = await h.query();
+    q.emit(...textTurn("msg_1", "Hi"), resultMsg());
+    await h.waitEvent("turn_done");
+    h.bridge.rejectOversized('{"type":"continue","session":"s1","turn":"t2","prompt":[{"type":"text","text":"xxxx', 1024);
+    const err = await h.waitEvent("turn_error", (e) => e.turn === "t2");
+    assert.equal(err.error.kind, "bad_request");
+    assert.match(err.error.message, /longer than 1024 bytes/);
+    await h.waitEvent("session_closed", (e) => e.session === "s1");
+    assert.equal(h.bridge.sessions.size, 0);
+    // An open for a new id: only its turn fails.
+    h.bridge.rejectOversized('{"type":"open","session":"s9","turn":"t9","options":{"model":"', 1024);
+    assert.equal((await h.waitEvent("turn_error", (e) => e.turn === "t9")).session, "s9");
+    // Nothing to attribute it to: a plain error.
+    h.bridge.rejectOversized("xxxxxxxx", 1024);
+    await h.waitEvent("error", (e) => /longer than 1024 bytes/.test(e.message));
   });
 });

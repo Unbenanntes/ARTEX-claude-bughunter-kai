@@ -16,7 +16,9 @@ At startup, the sidecar emits a single `ready` frame on `stdout`:
 {"type":"ready","protocol":4,"sdk_version":"0.3.337"}
 ```
 
-The Go host checks `protocol` and refuses to run against any other version. When `stdin` reaches EOF, the sidecar closes all active sessions, cleans up temporary directories, and exits—ensuring an unexpected host crash never leaves orphaned Claude Code CLI processes running.
+The Go host checks `protocol` and refuses to run against any other version. When `stdin` reaches EOF, the sidecar closes all active sessions, cleans up temporary directories, and exits—ensuring an unexpected host crash never leaves orphaned Claude Code CLI processes running. On Unix the host starts the sidecar in a process group of its own; when it has to kill the sidecar (protocol mismatch, startup timeout, a shutdown that does not finish within 5 seconds, an oversized event line) it kills the whole group, CLI children included.
+
+Lines are capped at 64 MiB in both directions. An event line over the cap makes the host kill the sidecar; every call in flight fails as an exited sidecar, with the reason in the error. A command line over the cap is skipped by the sidecar without being buffered: if its head names a `session` and `turn`, that turn fails with `turn_error` (`bad_request`) and a live session of that id is closed; otherwise an `error` event is emitted.
 
 ### Protocol Revision History
 
