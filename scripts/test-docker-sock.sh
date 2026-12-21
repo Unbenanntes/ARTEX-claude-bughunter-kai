@@ -2,7 +2,7 @@
 # DOCKER_DEFAULT_SOCK and DOCKER_HOST_OS are assigned here and read by the
 # sourced resolver.
 # shellcheck disable=SC2034
-# Tests for the Docker API socket resolver in install.sh and update.sh (issue #742).
+# Tests for the Docker API socket resolver in scripts/install.sh and scripts/update.sh (issue #742).
 # Each script's resolver is sourced on its own and driven with a mocked docker and
 # podman CLI, so no real engine is touched. The same cases run against both
 # scripts, and the two resolvers must stay identical.
@@ -196,16 +196,16 @@ run_suite(){
   unset DOCKER_HOST
 }
 
-for script in install.sh update.sh; do
+for script in scripts/install.sh scripts/update.sh; do
   run_suite "$script"
 done
 
-# install.sh and update.sh must resolve the socket the same way, or an
+# scripts/install.sh and scripts/update.sh must resolve the socket the same way, or an
 # installation that works can break on its first update.
-if diff <(extract_resolver install.sh) <(extract_resolver update.sh) >/dev/null; then
-  ok_case "install.sh and update.sh resolvers are identical"
+if diff <(extract_resolver scripts/install.sh) <(extract_resolver scripts/update.sh) >/dev/null; then
+  ok_case "scripts/install.sh and scripts/update.sh resolvers are identical"
 else
-  bad_case "install.sh and update.sh resolvers are identical"
+  bad_case "scripts/install.sh and scripts/update.sh resolvers are identical"
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

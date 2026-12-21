@@ -20,7 +20,7 @@ const (
 	egressListCIDRsOld   = "# hand-written\n192.0.2.0/24\n"
 )
 
-// runExportScopeScript runs egress-guard/export-scope.sh against a lists
+// runExportScopeScript runs deploy/egress-guard/export-scope.sh against a lists
 // directory seeded with the "old" lists. The artex binary is replaced by a
 // stub that prints exportOutput and exits with exportExit.
 func runExportScopeScript(t *testing.T, exportOutput string, exportExit int, extraArgs ...string) (listsDir, output string, err error) {
@@ -48,7 +48,7 @@ func runExportScopeScript(t *testing.T, exportOutput string, exportExit int, ext
 	if wErr := os.WriteFile(stub, []byte(stubBody), 0o755); wErr != nil {
 		t.Fatal(wErr)
 	}
-	script := filepath.Join("..", "..", "egress-guard", "export-scope.sh")
+	script := filepath.Join("..", "..", "deploy", "egress-guard", "export-scope.sh")
 	args := append([]string{script, "--lists", listsDir}, extraArgs...)
 	args = append(args, "--", stub)
 	out, err := exec.Command("bash", args...).CombinedOutput()
@@ -67,7 +67,7 @@ func readEgressList(t *testing.T, listsDir, name string) string {
 	return string(raw)
 }
 
-// egressListEntries reads a list the way egress-guard/entrypoint.sh read_list
+// egressListEntries reads a list the way deploy/egress-guard/entrypoint.sh read_list
 // does: comments and blank lines dropped.
 func egressListEntries(t *testing.T, listsDir, name string) []string {
 	t.Helper()
@@ -190,7 +190,7 @@ func TestExportScopeScriptRefusesDirectoryTarget(t *testing.T) {
 	if err := os.WriteFile(stub, []byte(stubBody), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := filepath.Join("..", "..", "egress-guard", "export-scope.sh")
+	script := filepath.Join("..", "..", "deploy", "egress-guard", "export-scope.sh")
 	out, err := exec.Command("bash", script, "--lists", listsDir, "--", stub).CombinedOutput()
 	if err == nil {
 		t.Fatalf("export onto a directory target succeeded:\n%s", out)

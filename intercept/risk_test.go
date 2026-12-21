@@ -101,6 +101,15 @@ func TestScoreRisk(t *testing.T) {
 		{"json array", "Bash", json.RawMessage(`[]`), 30, "medium", []string{"tool input is not a valid JSON object"}},
 		{"json null", "Write", json.RawMessage(`null`), 30, "medium", []string{"tool input is not a valid JSON object"}},
 		{"empty input", "Bash", nil, 30, "medium", []string{"tool input is not a valid JSON object"}},
+		// The score reads the value the tool runs: keys match whatever their
+		// case, and the last duplicate wins (N2 of the Norma review).
+		{"case-variant command key", "Bash", json.RawMessage(`{"command":"ls","Command":"rm -rf x"}`), 70, "high", []string{sig(destructive)}},
+		{"duplicate command key", "Bash", json.RawMessage(`{"command":"ls","command":"rm -rf x"}`), 70, "high", []string{sig(destructive)}},
+		{"upper-case command key alone", "shell_open", json.RawMessage(`{"COMMAND":"sudo id"}`), 50, "medium", []string{sig(privilege)}},
+		{"case-variant file path key", "Write", json.RawMessage(`{"file_path":"/tmp/x","File_Path":"/etc/hosts"}`), 70, "high",
+			[]string{"writes or edits a file", "sensitive path (system, credential or shell startup file)"}},
+		{"case-variant method key", "WebFetch", json.RawMessage(`{"url":"https://x.example","method":"GET","Method":"DELETE"}`), 40, "medium",
+			[]string{"mutating HTTP method DELETE"}},
 	}
 	for _, c := range cases {
 		got := ScoreRisk(c.tool, c.input)

@@ -130,8 +130,8 @@ func run() int {
 		rotateSecrets       = flag.Bool("rotate-secrets", false, clihelp.T("re-encrypt database secrets from -rotate-old-secret-file to -rotate-new-secret-file, invalidate active JWT sessions, and exit", "enkripsi ulang rahasia basis data dari -rotate-old-secret-file ke -rotate-new-secret-file, batalkan sesi JWT aktif, lalu keluar"))
 		rotateOldSecretFile = flag.String("rotate-old-secret-file", "", clihelp.T("path to current secret.key (used with -rotate-secrets)", "jalur ke secret.key saat ini (digunakan bersama -rotate-secrets)"))
 		rotateNewSecretFile = flag.String("rotate-new-secret-file", "", clihelp.T("path to staged new secret.key (used with -rotate-secrets)", "jalur ke secret.key baru yang disiapkan (digunakan bersama -rotate-secrets)"))
-		// Scope export for the optional egress-guard overlay, invoked by egress-guard/export-scope.sh.
-		exportEgressGuardScope = flag.Bool("export-egress-guard-scope", false, clihelp.T("print the operator-approved task scope in the form egress-guard/export-scope.sh reads, and exit", "cetak cakupan tugas yang disetujui operator dalam format yang dibaca egress-guard/export-scope.sh, lalu keluar"))
+		// Scope export for the optional egress-guard overlay, invoked by deploy/egress-guard/export-scope.sh.
+		exportEgressGuardScope = flag.Bool("export-egress-guard-scope", false, clihelp.T("print the operator-approved task scope in the form deploy/egress-guard/export-scope.sh reads, and exit", "cetak cakupan tugas yang disetujui operator dalam format yang dibaca deploy/egress-guard/export-scope.sh, lalu keluar"))
 		exportEgressGuardTasks = flag.String("export-egress-guard-tasks", "", clihelp.T("comma-separated task ids for -export-egress-guard-scope (default: every task that is not finished)", "ID tugas yang dipisahkan koma untuk -export-egress-guard-scope (default: semua tugas yang belum selesai)"))
 	)
 	vedasRoot := flag.String("vedas-catalog-root", "", clihelp.T("inspect an operator-staged VEDAS catalog under this absolute directory and exit", "periksa katalog VEDAS yang ditempatkan operator di direktori absolut ini, lalu keluar"))

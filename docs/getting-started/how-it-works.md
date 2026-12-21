@@ -59,7 +59,7 @@ back into both graphs, then stops.
 
 | Exploration graph | Asset coverage graph |
 | :---: | :---: |
-| ![Exploration graph](../../screenshots/graph.png) | ![Asset coverage graph](../../screenshots/assets_test.png) |
+| ![Exploration graph](../assets/screenshots/graph.png) | ![Asset coverage graph](../assets/screenshots/assets_test.png) |
 
 ## The engine loop
 
@@ -93,7 +93,7 @@ With the default `ARTEX_SANDBOX=required`, the worker's commands run in a dispos
 container behind a scope-enforcing egress proxy, not in the panel; see the
 [container sandbox](../security/sandbox.md).
 
-![Task execution: sessions and tool calls](../../screenshots/sessions.png)
+![Task execution: sessions and tool calls](../assets/screenshots/sessions.png)
 
 ## Durable attack chains, shared worker memory
 

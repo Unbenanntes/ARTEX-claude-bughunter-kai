@@ -14,6 +14,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/sandbox"
+	"github.com/Autumn-27/artex/traffic"
 )
 
 // SandboxClient is the subset of *sandbox.Client used by the panel server & engine.
@@ -156,6 +157,24 @@ func taskSandboxRunInfo(pg *db.DB, dataDir, taskID string) agent.SandboxRunInfo 
 		return append(rules, block...), nil
 	}
 	return info
+}
+
+// tunnelHostCheck is the recording proxy's traffic.TunnelHostCheck: the
+// tunnel name rule of the task's egress policy, with its scope and block rules
+// read now, as the sandbox egress proxy applies it to the first request of a
+// tunnel. A task whose policy cannot be read allows no other name.
+func tunnelHostCheck(pg *db.DB) traffic.TunnelHostCheck {
+	return func(taskID, target, name string) bool {
+		info, err := taskSandboxRunInfoChecked(pg, "", taskID)
+		if err != nil {
+			return false
+		}
+		pol, err := sandbox.NewEgressPolicy(taskID, info.ScopeDomains, info.ScopeCIDRs, nil)
+		if err != nil || pol.SetDeny(info.DenyRules) != nil {
+			return false
+		}
+		return pol.TunnelNameAllowed(target, name)
+	}
 }
 
 // taskSandboxRunInfoChecked is taskSandboxRunInfo plus the read errors it met.

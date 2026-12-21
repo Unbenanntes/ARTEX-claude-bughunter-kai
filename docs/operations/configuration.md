@@ -34,7 +34,7 @@ variables (see [External PostgreSQL](external-postgres.md)):
 }
 ```
 
-In `docker-compose.yml` and `docker-compose.ghcr.yml`, `POSTGRES_PASSWORD` is passed to ARTEX as
+In `docker-compose.yml` and `deploy/compose/ghcr.yml`, `POSTGRES_PASSWORD` is passed to ARTEX as
 its own variable. The server percent-encodes it into the connection URL, so a password may contain
 `/`, `?`, `%`, `@`, `:` or spaces. In `.env`, quote a value that contains `#`, and write `$$` for a
 literal `$`. The `ARTEX_PG_*` variables take the password raw; quote it in a shell.
@@ -163,6 +163,17 @@ call fails with the same error three times (`ARTEX_FAILLOOP_REPEAT`, same defaul
 an `ExecuteExtraTool` or MCP failure is counted under the inner tool name. Neither knob changes
 Bash or WebFetch matching.
 
+### Default task deadline
+
+`ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS` (`.env.example`: 14400, 4 hours; unset or `0` = none) is
+the deadline of a task created without one: `timeout_seconds` omitted or `0` in
+`POST /api/tasks`, an empty timeout field in the console, or an agent's `spawn_task`. When it
+expires the task winds down like any timed-out task. An operator who wants one task without a
+deadline enters `0` in the console's timeout field, which sends `timeout_seconds: -1`; a negative
+value from `spawn_task` takes the default instead, so an agent cannot lift it. The default is
+applied at creation and does not change existing tasks; a running task's deadline can be
+extended or removed from the console.
+
 ### Run budgets
 
 Off by default. `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
@@ -247,12 +258,12 @@ panel ask the optional `artex-jepa` sidecar to score the traffic a task's record
 from secret-free structural descriptions. It never widens scope or forbids a request, and a slow or
 dead sidecar never blocks a task. The model starts untrained: record transitions with
 `ARTEX_JEPA_RECORD=true` and train it first, or download a published checkpoint. Start it with
-the `docker-compose.jepa.yml` overlay (or `jepa.enabled` in Helm); see [World model](../guides/world-model.md).
+the `deploy/compose/jepa.yml` overlay (or `jepa.enabled` in Helm); see [World model](../guides/world-model.md).
 
 ## Common flags
 
-`./start.sh -addr :8787 -proxy :8788` (`-addr` frontend/API, `-proxy` traffic
-recording proxy).
+`./start.sh -addr :8787 -proxy :8788` in a release archive, or `scripts/start.sh` with the same
+flags in a source checkout (`-addr` frontend/API, `-proxy` traffic recording proxy).
 
 ## Local disk usage (`data/`)
 

@@ -43,7 +43,7 @@ jobs:
               - '!docs/**'
               - '!site/**'
               - '!extension/**'
-              - '!screenshots/**'
+              - '!docs/assets/screenshots/**'
               - '!scripts/benchmark/**'
               - '!scripts/posture_check*'
               - '!*.md'
@@ -67,7 +67,7 @@ jobs:
             jepa:
               - 'jepa_service/**'
               - 'jepa/testdata/wire/**'
-              - 'Dockerfile.jepa'
+              - 'docker/Dockerfile.jepa'
               - '.github/**'
             # Added files too: a new top-level directory must appear in the bot summary.
             shell:
@@ -279,12 +279,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # shellcheck is preinstalled on the ubuntu runners. -S warning: the scripts
       # currently have only info-level notes (intentional A && B || C chains in
-      # update.sh, an unquoted glob in backup.sh's prune), so fail on warnings.
-      - run: shellcheck -S warning install.sh update.sh start.sh build.sh scripts/backup.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh deploy/helm/test/check.sh deploy/helm/test/e2e-k3d.sh
+      # scripts/update.sh, an unquoted glob in backup.sh's prune), so fail on warnings.
+      - run: shellcheck -S warning scripts/install.sh scripts/update.sh scripts/start.sh scripts/build.sh scripts/backup.sh scripts/rotate-secrets.sh scripts/test-rotate-secrets.sh scripts/verify.sh scripts/reset-password.sh scripts/extract-changelog-section.sh scripts/test-extract-changelog-section.sh .github/scripts/bot.sh scripts/test-bot-context.sh scripts/test-bot-mention.sh scripts/test-start-sh.sh scripts/test-docker-sock.sh scripts/test-runner-token.sh scripts/test-verify.sh scripts/test-build-packaging.sh deploy/helm/test/check.sh deploy/helm/test/e2e-k3d.sh
       - run: bash scripts/test-verify.sh
       - run: bash scripts/test-rotate-secrets.sh
       - run: bash scripts/test-extract-changelog-section.sh
-      # start.sh is the Docker ENTRYPOINT and runs under dash there, as /bin/sh does here.
+      # scripts/start.sh is the Docker ENTRYPOINT and runs under dash there, as /bin/sh does here.
       - run: bash scripts/test-start-sh.sh
       - run: bash scripts/test-build-packaging.sh
       - run: bash scripts/test-docker-sock.sh
@@ -356,7 +356,7 @@ jobs:
 
   # The world model sidecar (jepa_service, docs/guides/world-model.md): its lock files, then
   # its tests in the locked environment, with the CPU build of PyTorch that
-  # Dockerfile.jepa installs.
+  # docker/Dockerfile.jepa installs.
   jepa:
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.result != 'success' || needs.changes.outputs.jepa == 'true') }}

@@ -54,6 +54,23 @@
 
 新增 `claude-bridge` 构建阶段编译 sidecar 的 TypeScript。运行阶段把 sidecar 的生产依赖装到 `/app/claude-bridge`（同时带上镜像平台对应的 Claude Code 二进制），删掉用不到的 musl 版本，并执行一次 `claude --version`，二进制缺失或跑不起来时构建直接失败。
 
+### 仓库布局
+
+仓库根目录只保留惯例上放在根目录的文件（README、LICENSE、`go.mod`、`docker-compose.yml`、`.env.example`、`config.example.json` 等）。上游根目录里的文件更多，本分支做了如下移动：
+
+| 上游路径 | 本分支 |
+|---|---|
+| `Dockerfile`、`Dockerfile.{runner,worker,egress-proxy,jepa,mcp-rea}`、`requirements-bbot*.lock` | `docker/`（文件名不变；构建上下文仍是仓库根目录） |
+| `docker-compose.{desktop,orbstack,selinux,sandbox,egress,ghidra,jepa}.yml` | `deploy/compose/<名称>.yml`，和以前一样叠加在 `-f docker-compose.yml` 之后 |
+| `docker-compose.ghcr.yml` | `deploy/compose/ghcr.yml`，用 `docker compose --project-directory . -f deploy/compose/ghcr.yml` 运行 |
+| `docker-compose.bench.yml` | 已删除（它引用的文件不在仓库里） |
+| `install.sh`、`update.sh`、`start.sh`、`start.bat`、`reset-password.sh`、`dev.sh`、`build.sh` | `scripts/`（在仓库根目录用 `scripts/<名称>` 运行；release 压缩包和镜像里 `start.sh` 仍在二进制旁边） |
+| `screenshots/` | `docs/assets/screenshots/` |
+| `egress-guard/` | `deploy/egress-guard/` |
+| `INSTALL.md`、`RSI.md`、`docs/*.md` | `docs/` 下的各栏目（见下文"文档"） |
+
+Go 包保留在根目录，与上游位置一致，合并上游代码时不需要改 import 路径。
+
 ### 文档
 
 - `README.md` 和 `README.zh.md` 改成本分支的简短入口。上游很长的 README 被拆成了本站的若干页面（[工作原理](../getting-started/how-it-works.md)、[功能一览](../getting-started/features.md)、[配置](../operations/configuration.md) 等）。
@@ -92,7 +109,7 @@ git merge artex/main
 
 合并之后：
 
-1. **按路径解决文档冲突。** 上游仍然写旧路径（`INSTALL.md`、`docs/<name>.md`、长版 `README.md`）。Git 的重命名检测通常能把修改带到移动后的文件上；带不过来时，手动把改动应用到新位置，并保留本分支的简短 README。然后运行 `cd site && npm run check`：`docs/` 下有新的 Markdown 没登记到 `site/scripts/manifest.mjs` 时会报错。
+1. **按路径解决冲突。** 上游仍然写旧路径（`INSTALL.md`、`docs/<name>.md`、长版 `README.md`、根目录的 `Dockerfile*`、`docker-compose.*.yml` 叠加文件和脚本，见[仓库布局](#仓库布局)）。上游在旧位置新增的文件应放到对应的新目录；上游新增的测试如果读取了已移动的文件，要更新其中的路径。Git 的重命名检测通常能把修改带到移动后的文件上；带不过来时，手动把改动应用到新位置，并保留本分支的简短 README。然后运行 `cd site && npm run check`：`docs/` 下有新的 Markdown 没登记到 `site/scripts/manifest.mjs` 时会报错。
 2. **格式 CHECK 里要保留 `claude-oauth`。** 如果上游改了 `db/schema.sql` 里的 `llm_profiles_format_check`（比如加了新格式），合并后的约束仍必须包含 `claude-oauth`，并且要新增一个 fork 迁移重新声明它。
 3. **不要把 fork 迁移放进 `db/migrations/`。** 新的 fork DDL 放在 `db/migrations_fork/`，用下一个 fork 编号。
 4. **重新构建并测试。** `go build ./... && go test ./agent ./llmpool ./db ./server`（数据库测试需要 `ARTEX_PG_DSN`），`cd sidecar/claude-bridge && npm ci && npm test && npm run build`，然后按[快速开始](../getting-started/quick-start.zh.md#3-构建并启动)重新构建镜像。
@@ -104,11 +121,11 @@ git merge artex/main
 
 上游文档里的几条安装和更新路径装的是上游 ARTEX，不是本分支：
 
-- 预构建的 GHCR 镜像（`ghcr.io/baarai/artex*`、`docker-compose.ghcr.yml`）。
+- 预构建的 GHCR 镜像（`ghcr.io/baarai/artex*`、`deploy/compose/ghcr.yml`）。
 - [上游 Releases](https://github.com/BaaRai/ARTEX/releases) 里的 release 压缩包。
 - 可选的更新提示（`ARTEX_UPDATE_CHECK=1`），它报告的是**上游**的新版本。
 
-这些都不含 `claude-bridge` sidecar 和 fork 迁移，`claude-oauth` profile 在它们上面用不了，请从本仓库源码构建。`./update.sh` 在这方面没问题：它只从当前分支跟踪的 remote（通常是 `origin`，也就是本分支）执行 `git pull --ff-only` 并在本地重新构建，不会合并上游。它的本地构建选项不会重建 sidecar，需要自己在 `sidecar/claude-bridge` 下执行 `npm ci && npm run build`。详见[备份与更新](../operations/backups-and-updates.md)。
+这些都不含 `claude-bridge` sidecar 和 fork 迁移，`claude-oauth` profile 在它们上面用不了，请从本仓库源码构建。`scripts/update.sh` 在这方面没问题：它只从当前分支跟踪的 remote（通常是 `origin`，也就是本分支）执行 `git pull --ff-only` 并在本地重新构建，不会合并上游。它的本地构建选项不会重建 sidecar，需要自己在 `sidecar/claude-bridge` 下执行 `npm ci && npm run build`。详见[备份与更新](../operations/backups-and-updates.md)。
 
 ### 存在 claude-oauth profile 时无法降级到上游
 

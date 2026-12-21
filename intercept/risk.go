@@ -103,16 +103,30 @@ const (
 // input: medium, never low.
 const unknownBase = 30
 
+// riskInput holds the fields ScoreRisk reads. It is decoded like
+// declaredFields, as the tools decode their own input: a key matches whatever
+// its case and the last duplicate wins. Reading a map by exact key instead
+// scored "ls" for {"command":"ls","Command":"rm -rf x"}, which runs rm.
+type riskInput struct {
+	declaredInput
+	FilePath     string `json:"file_path"`
+	Path         string `json:"path"`
+	NotebookPath string `json:"notebook_path"`
+	Method       string `json:"method"`
+}
+
 // ScoreRisk scores one tool call. It never panics on malformed input: input
 // that is not a JSON object scores medium with a reason.
 func ScoreRisk(tool string, input json.RawMessage) RiskReport {
-	var fields map[string]any
-	if err := json.Unmarshal(input, &fields); err != nil || fields == nil {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(input, &obj); err != nil || obj == nil {
 		return riskReport(unknownBase, []string{"tool input is not a valid JSON object"})
 	}
-	str := func(keys ...string) string {
-		for _, k := range keys {
-			if v, ok := fields[k].(string); ok && v != "" {
+	var f riskInput
+	_ = json.Unmarshal(input, &f) // a field of another type is skipped, the others are kept
+	first := func(values ...string) string {
+		for _, v := range values {
+			if v != "" {
 				return v
 			}
 		}
@@ -120,11 +134,10 @@ func ScoreRisk(tool string, input json.RawMessage) RiskReport {
 	}
 	switch tool {
 	case "Bash", "shell_open", "Monitor":
-		return scoreShell(str("command", "text"))
+		return scoreShell(first(f.Command, f.Text))
 	case "shell_send":
 		// Each of text, paste and hex is typed into the session, as the target
 		// gate reads them.
-		f := declaredFields(input)
 		parts := []string{}
 		for _, p := range []string{f.Text, f.Paste, decodeDeclaredHex(f.Hex)} {
 			if p != "" {
@@ -135,13 +148,13 @@ func ScoreRisk(tool string, input json.RawMessage) RiskReport {
 	case "Write", "Edit", "MultiEdit", "NotebookEdit":
 		reasons := []string{"writes or edits a file"}
 		score := fileBase
-		if sensitivePathRE.MatchString(str("file_path", "path", "notebook_path")) {
+		if sensitivePathRE.MatchString(first(f.FilePath, f.Path, f.NotebookPath)) {
 			score += fileSensitive
 			reasons = append(reasons, "sensitive path (system, credential or shell startup file)")
 		}
 		return riskReport(score, reasons)
 	case "WebFetch", "web_search":
-		method := strings.ToUpper(str("method"))
+		method := strings.ToUpper(f.Method)
 		switch method {
 		case "POST", "PUT", "PATCH", "DELETE":
 			return riskReport(webBase+webMutating, []string{"mutating HTTP method " + method})

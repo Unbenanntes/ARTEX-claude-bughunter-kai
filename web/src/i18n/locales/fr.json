@@ -879,6 +879,7 @@
   "Email": "E-mail",
   "email or username": "e-mail ou nom d'utilisateur",
   "Empty = no limit": "Vide = aucune limite",
+  "Empty = default ({minutes} min); 0 = no limit": "Vide = valeur par défaut ({minutes} min) ; 0 = aucune limite",
   "Empty = use the default; {hint}.": "Vide = utiliser la valeur par défaut ; {hint}.",
   "Empty because of max_tokens truncation does not count (fix that by raising the output cap; resending just hits it again).": "Une réponse vide due à une troncature max_tokens ne compte pas (corrigez-la en augmentant le plafond de sortie ; renvoyer la requête l'atteindrait de nouveau).",
   "Empty directory": "Répertoire vide",

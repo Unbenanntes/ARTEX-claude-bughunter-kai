@@ -184,7 +184,7 @@ WHERE lower(username)=lower($1) AND source='local' FOR UPDATE`, username).Scan(&
 // MovePasswordSetting moves a password hash from the setting hashKey onto the
 // local user username (any letter case) and deletes the setting, in one
 // transaction. Releases before the users table kept the ARTEX password there,
-// and only those releases, or a reset-password.sh from them, write it. When
+// and only those releases, or a scripts/reset-password.sh from them, write it. When
 // the user already has a different hash (the setting was written after an
 // earlier move, for example after a rollback), the setting's hash still
 // replaces it, and in the same transaction the password version goes up by

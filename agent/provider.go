@@ -631,6 +631,9 @@ func (t extraBodyTransport) RoundTrip(req *http.Request) (*http.Response, error)
 // retry loop treats every 429 as transient; normalizing only that response to
 // 402 lets a task router fail over immediately while retaining the original
 // response body for provider-specific classification and audit logs.
+// maxQuotaBodyBytes bounds the 429 body read to classify a quota response.
+const maxQuotaBodyBytes = 1 << 20
+
 type quotaAwareTransport struct {
 	base http.RoundTripper
 	// sessionHeaderKey, when non-empty, is the HTTP header name each request
@@ -676,7 +679,9 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return resp, nil
 	}
-	body, readErr := io.ReadAll(resp.Body)
+	// Norma keeps at most 1 MiB of an error body, so reading more only lets a
+	// hostile or broken endpoint fill memory.
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxQuotaBodyBytes))
 	_ = resp.Body.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))

@@ -879,6 +879,7 @@
   "Email": "E-posta",
   "email or username": "e-posta veya kullanıcı adı",
   "Empty = no limit": "Boş = sınırsız",
+  "Empty = default ({minutes} min); 0 = no limit": "Boş = varsayılan ({minutes} dk); 0 = sınırsız",
   "Empty = use the default; {hint}.": "Boş = varsayılanı kullan; {hint}.",
   "Empty because of max_tokens truncation does not count (fix that by raising the output cap; resending just hits it again).": "max_tokens kesmesi nedeniyle boş kalan yanıt sayılmaz (bunu çıktı sınırını yükselterek düzeltin; yeniden göndermek yine aynı sınıra takılır).",
   "Empty directory": "Boş dizin",

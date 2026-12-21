@@ -65,9 +65,9 @@ if [ -n "${PANEL_IMAGE:-}" ]; then
 fi
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
 	log "building images"
-	[ -n "${PANEL_IMAGE:-}" ] || docker build -t artex:e2e -f "$ROOT/Dockerfile" "$ROOT"
+	[ -n "${PANEL_IMAGE:-}" ] || docker build -t artex:e2e -f "$ROOT/docker/Dockerfile" "$ROOT"
 	for i in runner worker egress-proxy; do
-		docker build -t "artex-$i:e2e" -f "$ROOT/Dockerfile.$i" "$ROOT"
+		docker build -t "artex-$i:e2e" -f "$ROOT/docker/Dockerfile.$i" "$ROOT"
 	done
 fi
 k3d image import -c "$CLUSTER" artex:e2e artex-runner:e2e artex-worker:e2e artex-egress-proxy:e2e

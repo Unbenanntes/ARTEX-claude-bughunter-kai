@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// Dockerfile.runner and Dockerfile.egress-proxy copy only the directories their
+// docker/Dockerfile.runner and docker/Dockerfile.egress-proxy copy only the directories their
 // binary needs into the build stage. When sandbox/ or the command starts
 // importing another package of this module, that directory must be copied too,
 // or `go build` fails in the image with "no required module provides package"
@@ -22,10 +22,10 @@ func TestSandboxDockerfilesCopyEveryModulePackageTheyBuild(t *testing.T) {
 		dockerfile string
 		roots      []string
 	}{
-		{"Dockerfile.runner", []string{"cmd/artex-runner"}},
-		{"Dockerfile.egress-proxy", []string{"cmd/artex-egress-proxy"}},
-		{"Dockerfile.worker", []string{"cmd/artex-exec-wrap", "cmd/artex-nmap", "cmd/artex-adb-relay", "cmd/artex-adb-broker", "cmd/artex-adb", "cmd/artex-android-surface"}},
-		{"Dockerfile.mcp-rea", []string{"cmd/artex-mcp-bridge", "cmd/artex-exec-wrap", "cmd/artex-adb-broker", "cmd/artex-adb"}},
+		{"docker/Dockerfile.runner", []string{"cmd/artex-runner"}},
+		{"docker/Dockerfile.egress-proxy", []string{"cmd/artex-egress-proxy"}},
+		{"docker/Dockerfile.worker", []string{"cmd/artex-exec-wrap", "cmd/artex-nmap", "cmd/artex-adb-relay", "cmd/artex-adb-broker", "cmd/artex-adb", "cmd/artex-android-surface"}},
+		{"docker/Dockerfile.mcp-rea", []string{"cmd/artex-mcp-bridge", "cmd/artex-exec-wrap", "cmd/artex-adb-broker", "cmd/artex-adb"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.dockerfile, func(t *testing.T) {

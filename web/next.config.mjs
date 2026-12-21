@@ -34,7 +34,7 @@ const nextConfig = {
         }
       : {
           // Dev: reverse-proxy /api/* to the Go backend (default 127.0.0.1:8787, the address
-          // dev.sh binds; override with AUTOPENTEST_API).
+          // scripts/dev.sh binds; override with AUTOPENTEST_API).
           async rewrites() {
             const backend = process.env.AUTOPENTEST_API ?? "http://127.0.0.1:8787";
             return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];

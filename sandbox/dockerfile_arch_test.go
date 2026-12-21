@@ -18,8 +18,8 @@ func TestSandboxImagesFailClosedOnArchitectureMismatch(t *testing.T) {
 		dockerfile string
 		binary     string
 	}{
-		{"Dockerfile.runner", "/usr/local/bin/artex-runner"},
-		{"Dockerfile.egress-proxy", "/usr/local/bin/artex-egress-proxy"},
+		{"docker/Dockerfile.runner", "/usr/local/bin/artex-runner"},
+		{"docker/Dockerfile.egress-proxy", "/usr/local/bin/artex-egress-proxy"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.dockerfile, func(t *testing.T) {
@@ -64,8 +64,8 @@ func TestSandboxImagesFailClosedOnArchitectureMismatch(t *testing.T) {
 	}
 	text := string(raw)
 	for _, want := range []string{
-		"dockerfile: Dockerfile.runner",
-		"dockerfile: Dockerfile.egress-proxy",
+		"dockerfile: docker/Dockerfile.runner",
+		"dockerfile: docker/Dockerfile.egress-proxy",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("release.yml missing %q", want)

@@ -879,6 +879,7 @@
   "Email": "Email",
   "email or username": "email hoặc tên người dùng",
   "Empty = no limit": "Để trống = không giới hạn",
+  "Empty = default ({minutes} min); 0 = no limit": "Để trống = mặc định ({minutes} phút); 0 = không giới hạn",
   "Empty = use the default; {hint}.": "Để trống = dùng mặc định; {hint}.",
   "Empty because of max_tokens truncation does not count (fix that by raising the output cap; resending just hits it again).": "Trống do bị cắt bởi max_tokens thì không tính (khắc phục bằng cách tăng giới hạn đầu ra; gửi lại cũng sẽ chạm lại giới hạn đó).",
   "Empty directory": "Thư mục trống",

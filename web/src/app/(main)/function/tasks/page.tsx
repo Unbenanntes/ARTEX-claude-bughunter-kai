@@ -3203,7 +3203,7 @@ function CreateTaskSheet({
     turbo,
     credentials,
   } = form;
-  const { profiles, companies } = state.options;
+  const { profiles, companies, defaultTimeoutSeconds } = state.options;
   const { pending: creating } = state.requests.create;
   // Method 1, file upload: files are staged under drafts/<draftId>/uploads/ before the task is created, and their absolute paths are appended to the description.
   const { pending: uploading } = state.requests.upload;
@@ -3224,6 +3224,10 @@ function CreateTaskSheet({
       .companies()
       .then((next) => dispatch({ type: "companiesLoaded", companies: next }))
       .catch(() => dispatch({ type: "companiesLoaded", companies: [] }));
+    api
+      .settings()
+      .then((next) => dispatch({ type: "defaultTimeoutLoaded", seconds: next.default_task_timeout_seconds ?? 0 }))
+      .catch(() => dispatch({ type: "defaultTimeoutLoaded", seconds: 0 }));
   }, []);
 
   // pickFiles uploads the chosen files into this draft's staging dir and appends their
@@ -3261,7 +3265,13 @@ function CreateTaskSheet({
     }
     dispatch({ type: "request/started", key: "create" });
     try {
-      const timeoutSec = Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;
+      // Empty sends 0, which the backend turns into its default deadline (none when not configured);
+      // 0 or less sends -1, an explicit "no deadline" that the default does not override.
+      let timeoutSec = 0;
+      if (timeoutMin.trim() !== "") {
+        const minutes = Math.floor(Number(timeoutMin) || 0);
+        timeoutSec = minutes > 0 ? minutes * 60 : -1;
+      }
       const heartbeatSec = Math.max(10, Math.floor(Number(heartbeatMin) || 10)) * 60; // minimum 10min, matching the backend's normalization
       await api.createTask({
         name: name.trim(),
@@ -3568,7 +3578,13 @@ function CreateTaskSheet({
                     type="number"
                     min={0}
                     className="w-40"
-                    placeholder={t("Empty = no limit")}
+                    placeholder={
+                      defaultTimeoutSeconds > 0
+                        ? t("Empty = default ({minutes} min); 0 = no limit", {
+                            minutes: Math.round(defaultTimeoutSeconds / 60),
+                          })
+                        : t("Empty = no limit")
+                    }
                     value={timeoutMin}
                     onChange={(e) => dispatch({ type: "formFieldChanged", patch: { timeoutMin: e.target.value } })}
                   />

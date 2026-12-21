@@ -60,7 +60,7 @@ budget and an attacker who fails 10 logins blocks everyone, admin included, for 
 Keep the `X-Forwarded-For` line and set `ARTEX_TRUSTED_PROXIES` (comma-separated CIDRs, empty by
 default) to the address ARTEX sees the proxy connect from:
 
-- **nginx and ARTEX both on the host** (binary, `./start.sh`): the peer is `127.0.0.1`; start ARTEX
+- **nginx and ARTEX both on the host** (binary, `./start.sh` from a release archive or `scripts/start.sh` in a checkout): the peer is `127.0.0.1`; start ARTEX
   with `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`.
 - **nginx on the host, ARTEX in Docker** (`docker-compose.yml`): the connection reaches the
   container from the Docker bridge gateway (a `172.x` address), not from `127.0.0.1`. Find it with

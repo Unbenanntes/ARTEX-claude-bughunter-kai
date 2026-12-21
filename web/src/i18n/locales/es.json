@@ -879,6 +879,7 @@
   "Email": "Correo electrónico",
   "email or username": "correo electrónico o nombre de usuario",
   "Empty = no limit": "Vacío = sin límite",
+  "Empty = default ({minutes} min); 0 = no limit": "Vacío = predeterminado ({minutes} min); 0 = sin límite",
   "Empty = use the default; {hint}.": "Vacío = usar el valor predeterminado; {hint}.",
   "Empty because of max_tokens truncation does not count (fix that by raising the output cap; resending just hits it again).": "Vacío por truncamiento de max_tokens no cuenta (corrígalo aumentando el límite de salida; reenviar solo vuelve a chocar con él).",
   "Empty directory": "Directorio vacío",

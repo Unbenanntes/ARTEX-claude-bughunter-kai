@@ -22,7 +22,7 @@ cd ARTEX-claude-bughunter-kai
 
 > [!NOTE]
 > **请从本仓库源码构建**
-> 不要用 `docker-compose.ghcr.yml`、预编译的 release 二进制或上游的一键安装路径。它们拉的是上游 [ARTEX](https://github.com/BaaRai/ARTEX) 的构建（`ghcr.io/baarai/artex`），没有 `claude-bridge` sidecar，也没有本分支的数据库迁移，所以不会有 Claude OAuth 格式。详见[本分支与上游的差异](../reference/fork-vs-upstream.zh.md)。
+> 不要用 `deploy/compose/ghcr.yml`、预编译的 release 二进制或上游的一键安装路径。它们拉的是上游 [ARTEX](https://github.com/BaaRai/ARTEX) 的构建（`ghcr.io/baarai/artex`），没有 `claude-bridge` sidecar，也没有本分支的数据库迁移，所以不会有 Claude OAuth 格式。详见[本分支与上游的差异](../reference/fork-vs-upstream.zh.md)。
 
 ## 2. 配置 `.env`
 
@@ -61,10 +61,10 @@ docker compose up -d
 Docker Desktop 的 bind mount 保留不了 ARTEX 启动隔离自检要求的文件属主，`artex` 会反复重启（`self-test failed`）。照样执行上面两条 `build`，然后叠加 Desktop overlay 启动，让运行时目录改用命名卷：
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
+docker compose -f docker-compose.yml -f deploy/compose/desktop.yml up -d
 ```
 
-之后的 `up`、`down`、`ps`、`logs` 命令也要一直带上 `-f docker-compose.yml -f docker-compose.desktop.yml`。
+之后的 `up`、`down`、`ps`、`logs` 命令也要一直带上 `-f docker-compose.yml -f deploy/compose/desktop.yml`。也可以在 `.env` 里加一行 `COMPOSE_FILE=docker-compose.yml:deploy/compose/desktop.yml`（Windows 上把 `:` 换成 `;`），之后直接用 `docker compose` 就会同时加载两个文件。
 
 ## 4. 首次登录
 

@@ -24,24 +24,24 @@ you; the ones that can change behaviour on an existing install are listed first.
 
 ## Scope and approvals
 
-- **Turbo is off by default** (`3d031f3d`, `e4d133e4`). Upstream commit `782f13fd`
+- **Turbo is off by default** (`41fdc58b`, `e9579aea`). Upstream commit `782f13fd`
   turned task Turbo on for an omitted `turbo`, and chat conversations defaulted to
   on since #1608. Turbo accepts approval requests automatically and, combined with
   suffix matching of approved domains, could approve excluded subdomains of an
   approved program without a prompt. Omitted, null or false now mean off for
   `POST /api/tasks`, `spawn_task` and `POST /api/conversations`, and the UI
   defaults match.
-- **Panel-side tools get a hard never-list** (`7f60d25d`). WebFetch, HTTP custom
+- **Panel-side tools get a hard never-list** (`75a5d5c7`). WebFetch, HTTP custom
   tools, wire tools, target fingerprinting, target health, the recording proxy's
   pinned leg and shared-browser navigation run in the panel process. Their egress
   policy had no never-list, so an approved scope CIDR covering loopback, metadata
   or the Docker networks opened them. They now refuse loopback, `0.0.0.0/8`,
   link-local and metadata addresses, NAT64 / 6to4 / Teredo forms and the panel's
   own interface networks, whatever the scope says.
-- **Dangerous scope prefixes are refused** (`8aed1bc8`). The task and company
+- **Dangerous scope prefixes are refused** (`98bd217e`). The task and company
   scope endpoints answer `400` for prefixes wider than `/8` (IPv4) or `/16` (IPv6)
   and for anything that overlaps the never-list.
-- **Tunnel name check** (`73437680`). After the egress proxy allows a `CONNECT` or
+- **Tunnel name check** (`800749b2`). After the egress proxy allows a `CONNECT` or
   SOCKS5 target it reads the client's first bytes: the TLS ClientHello SNI or the
   HTTP/1 `Host`. A name that is neither the target nor in scope closes the tunnel,
   so an in-scope host on a shared CDN address cannot be used to reach an
@@ -51,92 +51,144 @@ you; the ones that can change behaviour on an existing install are listed first.
 
 ## Console and network exposure
 
-- **Content Security Policy** (`5de14d3d`). Every response now carries
+- **Content Security Policy** (`ea094a2b`). Every response now carries
   `default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none';
   base-uri 'none'; form-action 'self'` plus the existing image and frame rules.
   Console pages allow exactly their own inline scripts by SHA-256, so there is no
   `'unsafe-inline'` for scripts. The session token lives in `localStorage`; the
   policy stops an injected script from loading code or sending the token to
   another origin with `fetch`.
-- **Host allowlist** (`5de14d3d`, `94f6f2cc`). Requests whose `Host` is not
+- **Host allowlist** (`ea094a2b`, `56d5c6e4`). Requests whose `Host` is not
   `localhost`, `*.localhost`, an IP literal, a single-label name or listed in
   `ARTEX_ALLOWED_HOSTS` get `421`. This blocks DNS-rebinding pages.
-- **JSON-only public auth endpoints** (`5de14d3d`). `init`, `login` and
+- **JSON-only public auth endpoints** (`ea094a2b`). `init`, `login` and
   `change-password` (and `logout` when it has a body) require
   `application/json`, so a cross-site `text/plain` form post cannot reach them
   without a CORS preflight. This stops a malicious page from locking you out
   through the login rate limiter.
-- **Recording proxy** (`4f3f256a`). Clients without task credentials are only
+- **Recording proxy** (`30d8942d`). Clients without task credentials are only
   admitted from inside the panel container. Other containers and the Docker host
   are refused unless `ARTEX_CAPTURE_PROXY_OPEN=1`.
-- **Dev servers bind to loopback** (`61a07a37`). `dev.sh` and `npm run dev` listen
+- **Dev servers bind to loopback** (`3c35b592`). `scripts/dev.sh` and `npm run dev` listen
   on `127.0.0.1`, and `allowedDevOrigins` no longer accepts any IP.
-- **Browser extension** (`ce615352`). Refuses to send the operator token to a
+- **Browser extension** (`8a492252`). Refuses to send the operator token to a
   plain `http://` server that is not loopback.
 
 ## Credentials and data
 
-- **Runner token minimum** (`71788b2d`): at least 16 characters.
-- **Worker environment filter** (`fb1dde94`): `DATABASE_URL`, `*_DSN`,
+- **Runner token minimum** (`72d9bc3d`): at least 16 characters.
+- **Worker environment filter** (`082c25db`): `DATABASE_URL`, `*_DSN`,
   `*APIKEY*`, `*SECRET*`, `*PASSWORD*`, `*_PASS`, `*CREDENTIAL*`, `ANTHROPIC_*` and
   `OPENAI_*` are dropped from the panel environment passed to workers, in addition
   to the existing `ARTEX_*`, `*_KEY`, `*_TOKEN` and `PG*` rules.
-- **MITM CA** (`0ad0ce35`): a newly generated CA is limited to server
+- **MITM CA** (`8eeecda9`): a newly generated CA is limited to server
   authentication (it used to include code signing, e-mail protection and time
   stamping). An existing CA is kept; delete `data/traffic/_ca` to regenerate it.
   Never import it into a system or browser trust store.
-- **Reports** (`2a6b1e3e`): single-line fields (titles, finding names, goals,
+- **Reports** (`ec7e9801`): single-line fields (titles, finding names, goals,
   notes) are escaped in Markdown exports, so text planted by a target cannot
   inject HTML, images or links into a viewer. The CSV export also neutralises
   formulas after leading whitespace or a newline and full-width `＝＋－＠`.
-- **No placeholder Postgres password** (`26bd9ec0`): `.env.example` leaves
+- **No placeholder Postgres password** (`dacd1d72`): `.env.example` leaves
   `POSTGRES_PASSWORD` empty, and Compose refuses to start until you set one.
-- **Container logs** (`7536c3f4`): containers the runner creates rotate their
+- **Container logs** (`a16432d1`): containers the runner creates rotate their
   logs (10 MB × 3) when the daemon uses the `json-file` or `local` driver.
 
 ## Claude subscription bridge
 
-- **Refusal fallback is opt-in** (`f337385c`, `bfbc07b5`). With
+- **Refusal fallback is opt-in** (`d2c87ecc`, `6c8a5657`). With
   `ARTEX_CLAUDE_REFUSAL_FALLBACK` unset, a refused turn is returned as an error
   and neither the task router's retry nor the worker's `model_error` rerun
   reissues it, so a refusal is not repeated on the same account. See
   [the bridge guide](../claude-oauth/index.md).
-- **Stalled turns time out** (`4c4b7eae`). A turn that receives no event for the
+- **Stalled turns time out** (`f64df506`). A turn that receives no event for the
   stream idle timeout (3 minutes; 5 before the first frame) is abandoned and
   retried, instead of blocking a worker until the task ends. The sidecar now
   forwards keep-alive pings and the CLI's retry notices so long thinking and
   backoff do not trip it. This is protocol version 5.
-- **CLI non-essential traffic off** (`38f9f010`). The sidecar sets
+- **CLI non-essential traffic off** (`d372499f`). The sidecar sets
   `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`,
   `DISABLE_ERROR_REPORTING` and `DISABLE_AUTOUPDATER`.
-- **Process lifecycle** (`b87aef0b`, `9d315adc`). The sidecar runs in its own
+- **Process lifecycle** (`6cbc60fa`, `c935374a`). The sidecar runs in its own
   process group and every kill takes the CLI processes with it; event lines are
   capped at 64 MiB both ways; the sidecar's last stderr lines are kept when it
   exits; a slow sidecar start no longer blocks every other session.
-- **Image tool results** (`c42f2c51`). Non-text blocks (such as base64
+- **Image tool results** (`ad3f8be7`). Non-text blocks (such as base64
   screenshots) are replaced by a short placeholder instead of being sent to the
   model as JSON text.
-- **Output cap** (`e7bf0f55`). Changing `max_output_tokens` rebuilds the session
+- **Output cap** (`d673844e`). Changing `max_output_tokens` rebuilds the session
   instead of silently keeping the first value.
 
 ## Engine robustness
 
-- **Panic isolation** (`d02a80b0`). A panic in a task goroutine is logged with its
+- **Panic isolation** (`1b4512dd`). A panic in a task goroutine is logged with its
   stack and fails that task only, instead of crashing the server and every
   running task.
-- **Data races** (`fdb16877`). Mid-run edits of a task's goal and quiet mode are
+- **Data races** (`d8c65302`). Mid-run edits of a task's goal and quiet mode are
   read under a lock.
-- **Errors surfaced** (`955e046e`). Database errors while claiming work, and
+- **Errors surfaced** (`50978817`). Database errors while claiming work, and
   scheduler state write errors, are logged instead of looking like an empty
   queue; a corrupt scheduler state no longer re-fires every met goal.
-- **Database timeouts** (`22be6c86`, `bfbc07b5`). Pooled sessions get
+- **Database timeouts** (`d836e68d`, `6c8a5657`). Pooled sessions get
   `idle_in_transaction_session_timeout=5min` and `lock_timeout=5min` unless the DSN
   sets them; migrations and archive transactions wait without a bound, as they
   are meant to.
-- **Planner round timeout** (`89d15c25`). The planner agent's `run_seconds`
+- **Planner round timeout** (`cecddd12`). The planner agent's `run_seconds`
   (1200 s by default) now bounds each planner round, like the worker's.
-- **Scheduler cost** (`2128e7fd`). Tool-call payloads are no longer loaded every
+- **Scheduler cost** (`0919d2ec`). Tool-call payloads are no longer loaded every
   five seconds when no trigger can fire.
+
+## Round 2
+
+A second pass followed the [Norma review](norma-review-2026-12.md) and the review's open items.
+
+### Check these when you upgrade (round 2)
+
+| Change | What you may notice | What to do |
+|---|---|---|
+| Repository layout | Dockerfiles are in `docker/`, Compose overlays in `deploy/compose/`, operator scripts in `scripts/` | Use `scripts/update.sh`, `-f deploy/compose/desktop.yml` and so on; see [Fork vs. upstream](../reference/fork-vs-upstream.md#repository-layout) |
+| Default task deadline | A task created without a timeout gets `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS` (4 h in `.env.example`) | Enter a longer timeout, or 0 or less in the form for no deadline |
+| Persistence tools unbound | On a new install the Auto agent cannot create skills, custom tools or MCP servers | Bind them in System → Tools if you want that |
+| Inner tunnel check | With capture on, a request inside a worker's tunnel to a host outside the scope gets `403` (`deny_inner_host_mismatch` in the panel log); worker tunnels are no longer passed through unrecorded | Add the host to scope if it is in scope |
+| Offered-tools gate | A call to a tool the model was not offered in that turn is refused | Nothing; this is how wrap-up and skill-gated tools were meant to work |
+| Ambiguous tool input | A tool call whose JSON repeats a key, or repeats it in another case, is refused | Nothing |
+
+### Changes
+
+- **Recording proxy checks every request inside a tunnel** (`e200db26`). With capture on, the
+  recording proxy forwarded every request inside an intercepted tunnel over the connection to the
+  CONNECT target, whatever its `Host` or `:authority`, and dialled an absolute `http://` URL sent
+  inside TLS directly from the panel, which let a sandboxed worker reach the panel's loopback.
+  A worker could also force a host into unrecorded passthrough. Requests of policy-routed
+  connections are now checked against the task's scope, absolute-form requests go through the
+  egress leg, and worker tunnels are always intercepted.
+- **Default task deadline** (`0967ba6d`): `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS` applies to tasks
+  created without a timeout through the API, the form and `spawn_task`. Operators can ask for no
+  deadline; agents cannot.
+- **Persistence tools unbound by default** (`f7e3d373`): `create_skill`, `create_custom_tool`,
+  `create_mcp` and their `update_*` versions are no longer bound to the Auto agent on new installs.
+- **Panel gateways on the never-list** (`6fa1f110`): the panel's default gateways, the Docker host
+  (`host.docker.internal`, `gateway.docker.internal`, `host.containers.internal`) and `172.17.0.1`.
+- **Norma mitigations in ARTEX** (`499961a5`, `d34ee519`, `cfdc5970`, `20b0d03d`, `941cc64c`):
+  calls to tools the model was not offered are refused (wrap-up and deferred tools); the approval
+  risk score decodes input like the tools do, and ambiguous keys are refused; WebFetch never
+  retries without its proxy; the quota 429 body read is capped at 1 MiB; `ARTEX_RUNNER_TOKEN` and
+  `ARTEX_GHIDRA_API_KEY` are scrubbed from the environment; web search runs behind ARTEX's panic
+  guard. See the [Norma review](norma-review-2026-12.md#what-artex-can-do-now) for what still needs
+  a Norma change.
+- **Repository root tidied** (`701318f4`): see [Repository layout](../reference/fork-vs-upstream.md#repository-layout).
+
+### Verified end to end
+
+Round 2 was deployed from this checkout with Docker Compose and run against an isolated OWASP
+Juice Shop on a Claude subscription profile (Sonnet), with Turbo off, a 20-minute deadline and
+small budgets. The task finished in about seven minutes with three proven SQL injection findings
+and an exposed `/ftp` directory, each bound to captured traffic. Every request the agent made
+went to the one scoped address; probes from inside the worker to another site, the panel, the
+cloud metadata address and a tunnel with a mismatched `Host` were refused by the egress proxy.
+The startup isolation self-test, the setup and login flow, the Host and Content-Type guards, the
+CSP, the recording proxy refusing outside clients, the scope prefix guard and
+`scripts/reset-password.sh` were checked on the same deployment.
 
 ## Not changed
 
@@ -150,4 +202,4 @@ Some findings of the review are design decisions or need larger work:
   by the egress proxy, not by them.
 - Captured request headers stay unencrypted in the traffic SQLite database; the
   data directory is `0700`.
-- The agent loop library ([BaaRai/Norma](https://github.com/BaaRai/Norma)) was not reviewed.
+- The agent loop library ([BaaRai/Norma](https://github.com/BaaRai/Norma)) was reviewed separately afterwards; see the [Norma review](norma-review-2026-12.md).

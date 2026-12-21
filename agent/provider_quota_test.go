@@ -101,6 +101,47 @@ func TestQuotaAwareTransportOnlyNormalizesExplicitQuota429(t *testing.T) {
 	}
 }
 
+// endlessReader yields 'x' forever and counts what was read.
+type endlessReader struct{ n atomic.Int64 }
+
+func (r *endlessReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'x'
+	}
+	r.n.Add(int64(len(p)))
+	return len(p), nil
+}
+
+// A 429 body is read to classify it, at most maxQuotaBodyBytes of it: an
+// endpoint that never ends its body cannot fill memory (N10 of the Norma
+// review). The truncated body is what the caller then reads.
+func TestQuotaAwareTransportBoundsThe429Body(t *testing.T) {
+	t.Parallel()
+	body := &endlessReader{}
+	transport := quotaAwareTransport{base: roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusTooManyRequests, Body: io.NopCloser(body), Header: make(http.Header)}, nil
+	})}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://example.invalid", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != maxQuotaBodyBytes || resp.ContentLength != maxQuotaBodyBytes || body.n.Load() > 2*maxQuotaBodyBytes {
+		t.Fatalf("kept %d bytes (content length %d) after reading %d, want %d", len(got), resp.ContentLength, body.n.Load(), maxQuotaBodyBytes)
+	}
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("status=%d, want 429", resp.StatusCode)
+	}
+}
+
 func TestProviderDoesNotRetryExplicitQuota429(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32

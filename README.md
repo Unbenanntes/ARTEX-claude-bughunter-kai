@@ -35,7 +35,7 @@ docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
 ```
 
-On Docker Desktop (Windows / macOS), start with `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d` and keep both `-f` flags on later compose commands.
+On Docker Desktop (Windows / macOS), start with `docker compose -f docker-compose.yml -f deploy/compose/desktop.yml up -d` and keep both `-f` flags on later compose commands.
 
 Then:
 

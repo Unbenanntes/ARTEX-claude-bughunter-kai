@@ -21,6 +21,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -46,9 +47,28 @@ type Client struct {
 	http           *http.Client
 }
 
-// FromEnv builds a client from ARTEX_GHIDRA_URL and ARTEX_GHIDRA_API_KEY.
+// FromEnv builds a client from ARTEX_GHIDRA_URL and ARTEX_GHIDRA_API_KEY. The
+// key is the one CaptureAPIKey kept, once it has run.
 func FromEnv() *Client {
-	return New(os.Getenv("ARTEX_GHIDRA_URL"), os.Getenv("ARTEX_GHIDRA_API_KEY"))
+	return New(os.Getenv("ARTEX_GHIDRA_URL"), apiKeyFromEnv())
+}
+
+// capturedAPIKey holds ARTEX_GHIDRA_API_KEY once CaptureAPIKey has read it.
+var capturedAPIKey atomic.Pointer[string]
+
+// CaptureAPIKey reads ARTEX_GHIDRA_API_KEY once and keeps it for FromEnv, so
+// the server can remove the key from its environment and its child processes
+// (agent shells, MCP servers) do not inherit it.
+func CaptureAPIKey() {
+	key := os.Getenv("ARTEX_GHIDRA_API_KEY")
+	capturedAPIKey.Store(&key)
+}
+
+func apiKeyFromEnv() string {
+	if key := capturedAPIKey.Load(); key != nil {
+		return *key
+	}
+	return os.Getenv("ARTEX_GHIDRA_API_KEY")
 }
 
 func ghidraTransport() *http.Transport {

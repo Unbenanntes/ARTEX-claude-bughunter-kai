@@ -9,8 +9,8 @@ hero:
     - text: 快速开始
       link: /ARTEX-claude-bughunter-kai/zh-cn/getting-started/quick-start/
       icon: right-arrow
-    - text: Claude 订阅桥接
-      link: /ARTEX-claude-bughunter-kai/zh-cn/claude-oauth/
+    - text: 阅读概览
+      link: /ARTEX-claude-bughunter-kai/zh-cn/getting-started/overview/
       variant: secondary
     - text: GitHub
       link: https://github.com/hannesgao/ARTEX-claude-bughunter-kai
@@ -24,44 +24,40 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 ARTEX 会运行真实的攻击工具。只能用于你拥有或已获得明确授权的系统。
 :::
 
-## 浏览文档
+:::note[关于中文版]
+概览、快速开始、Claude 订阅桥接、安全审查与加固等核心页面有中文版；其余页面暂时显示英文原文，在侧边栏中以 <code>EN</code> 标出。
+:::
+
+## 这是什么
 
 <CardGrid>
-  <Card title="入门" icon="rocket">
-    ARTEX 是什么、planner 和 worker 如何探索目标，以及如何安装并跑第一个任务。
-
-    [概览](/ARTEX-claude-bughunter-kai/zh-cn/getting-started/overview/) · [快速开始](/ARTEX-claude-bughunter-kai/zh-cn/getting-started/quick-start/)
+  <Card title="自主的渗透测试团队" icon="random">
+    planner 把目标拆成 intent，worker 用真实工具执行，结果写回两张互相关联的图。
   </Card>
-  <Card title="Claude 订阅桥接" icon="puzzle">
-    `claude-oauth` 格式如何通过 Claude Agent SDK 运行 ARTEX、如何在额度用完时等待，以及如何隔离你的令牌。
-
-    [使用说明](/ARTEX-claude-bughunter-kai/zh-cn/claude-oauth/) · [架构设计](/ARTEX-claude-bughunter-kai/zh-cn/claude-oauth/design/)
+  <Card title="每条发现都有证据" icon="document">
+    每条发现都可以附上证明它的请求和响应。
   </Card>
-  <Card title="使用指南" icon="open-book">
-    外部攻击面方法论、网络访问、身份差异对比、安全公告审查、旁路提问、聊天桥接等。
-
-    [浏览指南](/ARTEX-claude-bughunter-kai/zh-cn/guides/external-surface-methodology/)
+  <Card title="跑在你的 Claude 订阅上" icon="puzzle">
+    `claude-oauth` 格式通过 Claude Agent SDK 发出每一次模型调用；额度用完时等待重置，而不是切到付费 Key。
   </Card>
-  <Card title="流量捕获" icon="random">
-    把 HTTP 流量录制下来作为证据：HAR 导入、改写规则、篡改钩子、SOCKS5 和透明捕获。
-
-    [HAR 与录制](/ARTEX-claude-bughunter-kai/zh-cn/traffic/har/)
-  </Card>
-  <Card title="安全与隔离" icon="approve-check">
-    命令如何沙箱化、范围如何强制执行，以及本分支做的安全审查和加固。
-
-    [沙箱](/ARTEX-claude-bughunter-kai/zh-cn/security/sandbox/) · [安全策略](/ARTEX-claude-bughunter-kai/zh-cn/security/policy/)
-  </Card>
-  <Card title="部署与运维" icon="setting">
-    配置、外部 PostgreSQL、反向代理、备份、更新、本地模型和故障排查。
-
-    [运维](/ARTEX-claude-bughunter-kai/zh-cn/operations/)
+  <Card title="隔离且受范围约束" icon="padlock">
+    命令在每个任务独立的 worker 容器里运行，每个自主动作都要经过范围规则、审批关卡和预算。
   </Card>
 </CardGrid>
 
-## 开始之前
+## 从这里开始
 
 <CardGrid>
+  <LinkCard
+    title="概览"
+    description="ARTEX 是什么、本分支增加了什么、适合谁用。"
+    href="/ARTEX-claude-bughunter-kai/zh-cn/getting-started/overview/"
+  />
+  <LinkCard
+    title="快速开始"
+    description="用 Docker Compose 启动、登录并接入 Claude 订阅。"
+    href="/ARTEX-claude-bughunter-kai/zh-cn/getting-started/quick-start/"
+  />
   <LinkCard
     title="Bug bounty 安全配置"
     description="第一次打真实目标之前，要检查的范围、审批、速率限制和取证设置。"
@@ -69,9 +65,56 @@ ARTEX 会运行真实的攻击工具。只能用于你拥有或已获得明确�
   />
   <LinkCard
     title="本分支与上游的差异"
-    description="本分支对 ARTEX 改了什么、如何合并上游，以及哪些上游构建不含桥接。"
+    description="本分支对 ARTEX 改了什么，以及如何跟进上游。"
     href="/ARTEX-claude-bughunter-kai/zh-cn/reference/fork-vs-upstream/"
   />
+</CardGrid>
+
+## 按主题浏览
+
+各栏目与侧边栏顺序一致：从上手使用到设计档案。
+
+<CardGrid>
+  <Card title="Claude 订阅桥接" icon="puzzle">
+    `claude-oauth` 如何用订阅令牌运行 ARTEX、如何在额度用完时等待，以及如何隔离令牌。
+
+    [使用说明](/ARTEX-claude-bughunter-kai/zh-cn/claude-oauth/) · [架构设计](/ARTEX-claude-bughunter-kai/zh-cn/claude-oauth/design/) · [通信协议](/ARTEX-claude-bughunter-kai/zh-cn/claude-oauth/protocol/)
+  </Card>
+  <Card title="使用指南" icon="open-book">
+    方法论与报告、目标访问与工具、对话与集成，以及可选服务。
+
+    [外部攻击面方法论](/ARTEX-claude-bughunter-kai/zh-cn/guides/external-surface-methodology/) · [网络访问申请](/ARTEX-claude-bughunter-kai/zh-cn/guides/network-access/) · [旁路提问](/ARTEX-claude-bughunter-kai/zh-cn/guides/side-questions/)
+  </Card>
+  <Card title="流量捕获" icon="random">
+    把 HTTP 流量录制下来作为证据：HAR、改写规则、篡改钩子、SOCKS5 和透明捕获。
+
+    [HAR 导入与导出](/ARTEX-claude-bughunter-kai/zh-cn/traffic/har/) · [改写规则](/ARTEX-claude-bughunter-kai/zh-cn/traffic/rewrite-rules/)
+  </Card>
+  <Card title="Agent 能力" icon="star">
+    Agent 使用的技能、知识包和字典。
+
+    [技能目录](/ARTEX-claude-bughunter-kai/zh-cn/agent/skills/) · [知识包](/ARTEX-claude-bughunter-kai/zh-cn/agent/knowledge-pack/)
+  </Card>
+  <Card title="安全与隔离" icon="approve-check">
+    沙箱、范围与审批，以及本分支的安全审查和加固。
+
+    [沙箱](/ARTEX-claude-bughunter-kai/zh-cn/security/sandbox/) · [安全审查](/ARTEX-claude-bughunter-kai/zh-cn/security/security-review-2026-12/) · [安全加固改动](/ARTEX-claude-bughunter-kai/zh-cn/security/hardening-changes/)
+  </Card>
+  <Card title="部署与运维" icon="setting">
+    配置、反向代理、PostgreSQL、备份与更新、自托管模型和故障排查。
+
+    [运维概览](/ARTEX-claude-bughunter-kai/zh-cn/operations/) · [配置](/ARTEX-claude-bughunter-kai/zh-cn/operations/configuration/) · [故障排查](/ARTEX-claude-bughunter-kai/zh-cn/operations/troubleshooting/)
+  </Card>
+  <Card title="参考" icon="list-format">
+    `.env` 的全部设置、更新日志、致谢和许可证。
+
+    [环境变量](/ARTEX-claude-bughunter-kai/zh-cn/reference/environment/) · [更新日志](/ARTEX-claude-bughunter-kai/zh-cn/reference/changelog/)
+  </Card>
+  <Card title="开发与档案" icon="pencil">
+    代码架构、贡献指南、基准测试，以及过去的设计和调研。
+
+    [代码架构](/ARTEX-claude-bughunter-kai/zh-cn/development/architecture/) · [贡献指南](/ARTEX-claude-bughunter-kai/zh-cn/development/contributing/) · [设计档案](/ARTEX-claude-bughunter-kai/zh-cn/archive/)
+  </Card>
 </CardGrid>
 
 ## 基于
@@ -89,4 +132,4 @@ ARTEX 会运行真实的攻击工具。只能用于你拥有或已获得明确�
   />
 </CardGrid>
 
-各部分出自谁之手，见[致谢](/ARTEX-claude-bughunter-kai/zh-cn/reference/credits/)。
+各部分出自谁之手，见[致谢](/ARTEX-claude-bughunter-kai/zh-cn/reference/credits/)。English documentation: [English](/ARTEX-claude-bughunter-kai/)

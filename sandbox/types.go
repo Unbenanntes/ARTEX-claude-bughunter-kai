@@ -115,7 +115,7 @@ const (
 	WorkerUID = 10001
 	WorkerGID = 10001
 
-	// WorkerPycachePrefix is prebuilt by Dockerfile.worker on the read-only rootfs.
+	// WorkerPycachePrefix is prebuilt by docker/Dockerfile.worker on the read-only rootfs.
 	WorkerPycachePrefix = "/usr/local/lib/artex-pycache"
 
 	// WorkerExtraBindRoot is the dedicated, root-owned, read-only container
@@ -306,7 +306,7 @@ func ModeFromEnv() (string, error) {
 // The token is the only thing between a process that can reach the runner and
 // containers it starts on the Docker host, so a word an operator typed in
 // ("token", "changeme") must not do. The documented `openssl rand -hex 32`
-// prints 64 characters; install.sh and update.sh generate 22 to 24 letters
+// prints 64 characters; scripts/install.sh and scripts/update.sh generate 22 to 24 letters
 // and digits (about 140 bits), which this minimum keeps accepting so existing
 // installations still start.
 const MinRunnerTokenLen = 16

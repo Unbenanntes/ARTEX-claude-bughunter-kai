@@ -15,7 +15,7 @@ Buildx, port conflicts, a lost setup token) are covered in the
 - `docker compose logs --tail=120 artex` — startup errors. Remove the setup token line and any
   secrets before sharing logs.
 
-On Docker Desktop, pass `-f docker-compose.yml -f docker-compose.desktop.yml` to each of these
+On Docker Desktop, pass `-f docker-compose.yml -f deploy/compose/desktop.yml` to each of these
 `docker compose` commands. More diagnostics are listed in
 [Operations](index.md#5-diagnostics-and-local-verification).
 

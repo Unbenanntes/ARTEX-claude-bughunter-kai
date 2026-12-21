@@ -7,9 +7,9 @@ and updating to newer code. Read the fork caution below before updating: most of
 > [!WARNING]
 > **Updating this fork**
 > Upstream's one-click update paths do not update this fork as such. The prebuilt GHCR images
-> (`ghcr.io/baarai/artex*`, `docker-compose.ghcr.yml`) and the release binaries are **upstream ARTEX
+> (`ghcr.io/baarai/artex*`, `deploy/compose/ghcr.yml`) and the release binaries are **upstream ARTEX
 > builds without the Claude subscription bridge** (no `claude-bridge` sidecar, no fork migrations),
-> and `./update.sh` only runs `git pull --ff-only` from the branch's tracked remote (normally
+> and `scripts/update.sh` only runs `git pull --ff-only` from the branch's tracked remote (normally
 > `origin`, your fork) before rebuilding. To take in new upstream changes, fetch them, review them,
 > merge, and rebuild locally:
 >
@@ -20,7 +20,7 @@ and updating to newer code. Read the fork caution below before updating: most of
 > git merge upstream/main
 > docker compose build artex artex-runner
 > docker compose --profile build-only build artex-worker artex-egress-proxy
-> docker compose up -d                   # Docker Desktop: add -f docker-compose.yml -f docker-compose.desktop.yml
+> docker compose up -d                   # Docker Desktop: add -f docker-compose.yml -f deploy/compose/desktop.yml
 > ```
 >
 > ARTEX runs with access to your LLM credentials and launches offensive tooling, so read what a
@@ -50,14 +50,14 @@ The dump runs inside the bundled `postgres` Compose service. With an
 snapshots instead.
 
 > [!NOTE]
-> **With `docker-compose.desktop.yml` (named volumes)**
+> **With `deploy/compose/desktop.yml` (named volumes)**
 > `--with-data` archives the host `./data`
 > directory, not the Docker-managed `data` volume. Back up the named volume directly via
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`
-> (use `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` for GHCR), or archive it with
+> `docker compose -f docker-compose.yml -f deploy/compose/desktop.yml cp artex:/app/data ./data`
+> (use `--project-directory . -f deploy/compose/ghcr.yml -f deploy/compose/desktop.yml` for GHCR), or archive it with
 > `docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/artex-data.tar.gz -C /from .`
 > (where `<project>_data` is the Compose project's `data` volume — inspect volume names with
-> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` and
+> `docker compose -f docker-compose.yml -f deploy/compose/desktop.yml config --volumes` and
 > `docker volume ls`; back up the project's `keys` volume the same way). The runner still uses the
 > `./data/tasks` and `./data/egress-audit` bind mounts on the host.
 
@@ -104,9 +104,9 @@ the database before upgrading.
 > across upgrades the same way, but the `skills` volume is seeded from the image only when it is
 > first created, so a newer image's updated built-in skills do not reach an existing volume. After
 > upgrading, either refresh it from a local checkout with `docker compose -f docker-compose.yml -f
-> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, or — for GHCR installs without a
-> checkout — stop the stack first (`docker compose -f docker-compose.ghcr.yml -f
-> docker-compose.desktop.yml down`, or `-f docker-compose.yml` for local builds) before removing the
+> deploy/compose/desktop.yml cp ./skills/. artex:/app/skills`, or — for GHCR installs without a
+> checkout — stop the stack first (`docker compose --project-directory . -f deploy/compose/ghcr.yml -f
+> deploy/compose/desktop.yml down`, or `-f docker-compose.yml` for local builds) before removing the
 > volume (`docker volume rm <project>_skills`, checking the project's volume name via
 > `docker compose ... config --volumes` / `docker volume ls`) so the next start re-seeds built-in
 > skills from the new image (alternatively, bind-mount a host directory of custom skills).
@@ -125,7 +125,7 @@ install upstream builds without it.
 
 This applies to clones of upstream `BaaRai/ARTEX`. The repository history was rewritten that day
 to drop a personal email address from the commit
-metadata. A clone made before then cannot fast-forward, and `./update.sh` now stops instead of
+metadata. A clone made before then cannot fast-forward, and `scripts/update.sh` now stops instead of
 silently rebuilding stale code. Recover once, then upgrade normally:
 
 ```bash
@@ -141,7 +141,7 @@ Your data is unaffected: `./data`, the `pgdata` volume and `./skills` are not pa
 
 ```bash
 cd ARTEX-claude-bughunter-kai
-./update.sh
+scripts/update.sh
 ```
 
 The script optionally `git pull`s, then offers **① Docker update** (rebuilds the panel, runner and
@@ -162,20 +162,20 @@ docker image prune -f            # optional
 ```
 
 The `--profile build-only` build keeps the per-task sandbox images current with the checkout, the
-same as `./update.sh` does; without it a pull that changed `Dockerfile.worker` or
-`Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
+same as `scripts/update.sh` does; without it a pull that changed `docker/Dockerfile.worker` or
+`docker/Dockerfile.egress-proxy` would leave the running stack on the old images (#900).
 
 If running the prebuilt `ghcr.io/baarai/artex` container directly, pull the new tag (`docker pull
 ghcr.io/baarai/artex:latest` or a pinned `:v<version>`) and recreate the container with the same
 `/app/data` and `/app/keys` mounts. If you run the prebuilt Compose stack, the update is:
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --project-directory . -f deploy/compose/ghcr.yml --profile build-only pull
+docker compose --project-directory . -f deploy/compose/ghcr.yml up -d
 ```
 
 Before an image upgrade, merge changes from the target release's
-`docker-compose.ghcr.yml` into your local copy. Preserve your `.env` and local
+`deploy/compose/ghcr.yml` into your local copy. Preserve your `.env` and local
 overrides. For Landlock, the `artex-runner` environment needs
 `ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}`. Pulling images alone leaves
 older Compose files unchanged. The runner's startup log shows the configured
@@ -201,5 +201,5 @@ git pull
 cd web && npm ci && npm run build:static && cd ..
 rm -rf server/webui/dist && mkdir -p server/webui && cp -r web/out server/webui/dist
 CGO_ENABLED=0 go build -tags embedui -trimpath -o artex ./cmd/artex
-# restart ./start.sh
+# restart scripts/start.sh
 ```

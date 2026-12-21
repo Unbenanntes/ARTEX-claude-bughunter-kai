@@ -2,7 +2,7 @@
 # The tokens under test are commands and variables that must reach .env
 # unexpanded.
 # shellcheck disable=SC2016
-# Tests for ensure_runner_token in install.sh and update.sh. Each script's own
+# Tests for ensure_runner_token in scripts/install.sh and scripts/update.sh. Each script's own
 # ok, warn, rand, set_env and ensure_runner_token are sourced and run on a
 # throwaway .env in a temporary directory, so the checkout's .env is never
 # touched. A token that nothing expands must be replaced without either value
@@ -143,17 +143,17 @@ run_suite(){
   fi
 }
 
-for script in install.sh update.sh; do
+for script in scripts/install.sh scripts/update.sh; do
   run_suite "$script"
 done
 
-# install.sh and update.sh must treat the token the same way, or an installation
+# scripts/install.sh and scripts/update.sh must treat the token the same way, or an installation
 # that the first one accepts can stop at its first update.
 token_function(){ sed -n '/^ensure_runner_token(){/,/^}/p' "$1"; }
-if diff <(token_function install.sh) <(token_function update.sh) >/dev/null; then
-  ok_case "install.sh and update.sh treat the token identically"
+if diff <(token_function scripts/install.sh) <(token_function scripts/update.sh) >/dev/null; then
+  ok_case "scripts/install.sh and scripts/update.sh treat the token identically"
 else
-  bad_case "install.sh and update.sh treat the token identically"
+  bad_case "scripts/install.sh and scripts/update.sh treat the token identically"
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

@@ -1,4 +1,4 @@
-# ARTEX Sandbox MVP (`docker-compose.sandbox.yml`)
+# ARTEX Sandbox MVP (`deploy/compose/sandbox.yml`)
 
 The sandbox overlay separates the privileged **panel** (`artex`, holding
 PostgreSQL credentials, `jwt.key`, `secret.key`, `config.json`, and LLM keys)
@@ -68,8 +68,22 @@ See the [Landlock guide](landlock.md) for the worker filesystem policy and its s
    gets its banner relayed while the proxy waits. Only the first ClientHello or
    request head is read: the `Host` of a request inside TLS, a later request on
    a kept-alive plaintext tunnel, and HTTP/2 prior-knowledge streams are not
-   checked here (with traffic capture on, the recording proxy sends each
-   request it reads back through the direct leg, which checks it).
+   checked here. With traffic capture on, the recording proxy intercepts every
+   tunnel of a chained connection (also for a host it would pass through after
+   a failed interception, so such a host fails for workers instead of being
+   reached unrecorded and unchecked) and checks each request it reads, over
+   HTTP/1 and HTTP/2: inside TLS, a `Host` / `:authority` that is neither the
+   tunnel target nor allowed by the task policy on its own (the rule above,
+   with the task's current scope and block rules) gets `403` and the panel log
+   records `deny_inner_host_mismatch`; an allowed one is sent over the tunnel. A
+   request the tunnel cannot carry to the host it names (an absolute `http://`
+   URL inside TLS, another host or `https://` on a plaintext tunnel) goes on
+   its own connection through the direct leg, which checks it. Panel tools
+   pinned to the recording proxy get the same checks. Before this, the recording
+   proxy forwarded any inner `Host` over the tunnel and dialled an absolute
+   `http://` request inside TLS itself, past the direct leg. A tunnel that is
+   neither TLS nor HTTP is still relayed unchecked; an HTTP/2 prior-knowledge
+   preface in a plaintext tunnel is not relayed at all (it fails with `502`).
    Management overlay ranges `100.64.0.0/10` and `fd7a:115c:a1e0::/48`
    (including mapped/NAT64/6to4 forms) are also denied regardless of scope,
    including by panel tools using `EgressPolicy`. LLM/notification endpoint
@@ -90,12 +104,12 @@ See the [Landlock guide](landlock.md) for the worker filesystem policy and its s
 ## Running with the sandbox
 
 The runner, worker and proxy are part of `docker-compose.yml` and
-`docker-compose.ghcr.yml`. `install.sh` and `update.sh` generate
+`deploy/compose/ghcr.yml`. `scripts/install.sh` and `scripts/update.sh` generate
 `ARTEX_RUNNER_TOKEN` and build the three images:
 
 ```bash
-./install.sh   # first install
-./update.sh    # existing checkout
+scripts/install.sh   # first install
+scripts/update.sh    # existing checkout
 ```
 
 Manual, from a source checkout. Put `ARTEX_RUNNER_TOKEN` in `.env` once by pasting what
@@ -111,11 +125,11 @@ docker compose up -d
 From the published images:
 
 ```bash
-docker compose -f docker-compose.ghcr.yml --profile build-only pull
-docker compose -f docker-compose.ghcr.yml up -d
+docker compose --project-directory . -f deploy/compose/ghcr.yml --profile build-only pull
+docker compose --project-directory . -f deploy/compose/ghcr.yml up -d
 ```
 
-`docker-compose.sandbox.yml` is kept as a compatibility overlay; it is no longer
+`deploy/compose/sandbox.yml` is kept as a compatibility overlay; it is no longer
 required.
 
 ## Breaking change: `ARTEX_SANDBOX=required` by default
@@ -135,8 +149,8 @@ ARTEX_SANDBOX=off
 
 Task commands use the tools installed in the worker image. The stock worker
 includes Bash, curl, DNS utilities, Git, jq, Nmap, and Python. The panel and
-worker have separate package lists in [the panel Dockerfile](../../Dockerfile) and
-[the worker Dockerfile](../../Dockerfile.worker). The task egress policy also
+worker have separate package lists in [the panel Dockerfile](../../docker/Dockerfile) and
+[the worker Dockerfile](../../docker/Dockerfile.worker). The task egress policy also
 applies to any runtime dependency downloads initiated inside the worker.
 
 ### Android emulator (optional KVM)
@@ -319,8 +333,10 @@ traffic of a sandboxed worker's commands lands in the traffic store, as a local 
    intercepted tunnel or on a later request is ignored.
 3. The recording proxy has no destination check, so for a marked connection it never dials a target:
    every upstream connection of that client connection (the `CONNECT` target, a plain-HTTP request,
-   a request in the intercepted tunnel that names another host, a WebSocket) goes back to the same
-   egress proxy's direct leg on `:3129`, at the peer address of the marked connection. The direct
+   a request in the intercepted tunnel that the tunnel cannot carry, a WebSocket) goes back to the same
+   egress proxy's direct leg on `:3129`, at the peer address of the marked connection. A request
+   inside an intercepted TLS tunnel that names a host the task policy does not allow is refused
+   there and then (see the tunnel name check above). The direct
    leg is the same policy without the chain: it checks, pins and dials the target and logs
    `capture-http` / `capture-https-connect` entries (denials included).
 

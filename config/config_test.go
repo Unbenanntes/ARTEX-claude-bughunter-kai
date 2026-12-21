@@ -184,7 +184,7 @@ func TestRedactUnicodeCaseFoldedSecrets(t *testing.T) {
 
 func TestMalformedConfigIsAnError(t *testing.T) {
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
-	// What install.sh used to write for a password containing a double quote.
+	// What scripts/install.sh used to write for a password containing a double quote.
 	os.WriteFile(cfgPath, []byte(`{"database":{"host":"h","password":"a"b","dbname":"d"},"skill_dir":"/s"}`), 0o644)
 	t.Setenv("ARTEX_CONFIG", cfgPath)
 	t.Setenv("ARTEX_PG_DSN", "")

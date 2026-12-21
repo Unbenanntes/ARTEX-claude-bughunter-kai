@@ -1156,6 +1156,8 @@ export interface Settings {
   notify_assets_max_shown?: number; // asset names listed per finding, 0-50, default 3
   // Target noise profile; the stored setting wins over ARTEX_NOISE_PROFILE. Applies to the next request.
   noise_profile?: NoiseProfileName;
+  // Deadline (seconds) a task created without one gets, from ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS; 0 = none. Read-only.
+  default_task_timeout_seconds?: number;
 }
 
 export type NoiseProfileName = "off" | "quiet" | "balanced" | "aggressive";

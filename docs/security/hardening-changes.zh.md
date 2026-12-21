@@ -20,46 +20,74 @@
 
 ## 范围与审批
 
-- **Turbo 默认关闭**（`3d031f3d`、`e4d133e4`）。上游提交 `782f13fd` 让任务在省略 `turbo` 时开启 Turbo，chat 会话自 #1608 起也默认开启。Turbo 会自动通过审批请求，再加上已批准域名的后缀匹配，可能在没有任何提示的情况下批准某个已批准项目里被排除的子域。现在对 `POST /api/tasks`、`spawn_task` 和 `POST /api/conversations` 来说，省略、null 或 false 都表示关闭，UI 默认值与之一致。
-- **面板侧工具有硬性禁止列表**（`7f60d25d`）。WebFetch、HTTP 自定义工具、wire 工具、目标指纹识别、目标健康检查、录制代理的 pinned leg 和共享浏览器导航都在面板进程里运行。它们的出网策略原来没有禁止列表，所以一条覆盖 loopback、metadata 或 Docker 网络的已批准 scope CIDR 就能为它们打开这些地址。现在无论 scope 怎么写，它们都拒绝 loopback、`0.0.0.0/8`、link-local 和 metadata 地址、NAT64 / 6to4 / Teredo 形式，以及面板自己接口所在的网络。
-- **拒绝危险的 scope 前缀**（`8aed1bc8`）。task 和 company 的 scope 接口对宽于 `/8`（IPv4）或 `/16`（IPv6）的前缀、以及与禁止列表有重叠的任何前缀返回 `400`。
-- **隧道名称检查**（`73437680`）。出网代理放行 `CONNECT` 或 SOCKS5 目标后，会读取客户端发出的第一段数据：TLS ClientHello 的 SNI 或 HTTP/1 的 `Host`。这个名字既不是目标本身、也不在 scope 内时关闭隧道，这样就不能借共享 CDN 地址上的范围内主机访问范围外的站点。限制：TLS 内部的 `Host` 头、明文长连接隧道上的后续请求和 h2c prior-knowledge 都不检查。见[沙箱](sandbox.md)。
+- **Turbo 默认关闭**（`41fdc58b`、`e9579aea`）。上游提交 `782f13fd` 让任务在省略 `turbo` 时开启 Turbo，chat 会话自 #1608 起也默认开启。Turbo 会自动通过审批请求，再加上已批准域名的后缀匹配，可能在没有任何提示的情况下批准某个已批准项目里被排除的子域。现在对 `POST /api/tasks`、`spawn_task` 和 `POST /api/conversations` 来说，省略、null 或 false 都表示关闭，UI 默认值与之一致。
+- **面板侧工具有硬性禁止列表**（`75a5d5c7`）。WebFetch、HTTP 自定义工具、wire 工具、目标指纹识别、目标健康检查、录制代理的 pinned leg 和共享浏览器导航都在面板进程里运行。它们的出网策略原来没有禁止列表，所以一条覆盖 loopback、metadata 或 Docker 网络的已批准 scope CIDR 就能为它们打开这些地址。现在无论 scope 怎么写，它们都拒绝 loopback、`0.0.0.0/8`、link-local 和 metadata 地址、NAT64 / 6to4 / Teredo 形式，以及面板自己接口所在的网络。
+- **拒绝危险的 scope 前缀**（`98bd217e`）。task 和 company 的 scope 接口对宽于 `/8`（IPv4）或 `/16`（IPv6）的前缀、以及与禁止列表有重叠的任何前缀返回 `400`。
+- **隧道名称检查**（`800749b2`）。出网代理放行 `CONNECT` 或 SOCKS5 目标后，会读取客户端发出的第一段数据：TLS ClientHello 的 SNI 或 HTTP/1 的 `Host`。这个名字既不是目标本身、也不在 scope 内时关闭隧道，这样就不能借共享 CDN 地址上的范围内主机访问范围外的站点。限制：TLS 内部的 `Host` 头、明文长连接隧道上的后续请求和 h2c prior-knowledge 都不检查。见[沙箱](sandbox.md)。
 
 ## 控制台与网络暴露
 
-- **内容安全策略（CSP）**（`5de14d3d`）。每个响应现在都带 `default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`，外加原有的图片和 frame 规则。控制台页面按 SHA-256 只放行自己的内联脚本，因此脚本没有 `'unsafe-inline'`。会话 token 存在 `localStorage` 里；这条策略阻止注入的脚本加载代码，或用 `fetch` 把 token 发到别的源。
-- **Host 白名单**（`5de14d3d`、`94f6f2cc`）。`Host` 不是 `localhost`、`*.localhost`、IP 字面量、单标签主机名，也不在 `ARTEX_ALLOWED_HOSTS` 里的请求会收到 `421`。这可以挡住 DNS rebinding 页面。
-- **公开认证接口只接受 JSON**（`5de14d3d`）。`init`、`login` 和 `change-password`（以及带请求体的 `logout`）要求 `application/json`，所以跨站的 `text/plain` 表单提交不经过 CORS 预检就到不了这些接口。这可以防止恶意页面借登录限流把你锁在外面。
-- **录制代理**（`4f3f256a`）。没有任务凭据的客户端只允许从面板容器内部接入。其它容器和 Docker 宿主机都会被拒绝，除非设置 `ARTEX_CAPTURE_PROXY_OPEN=1`。
-- **开发服务器只绑定 loopback**（`61a07a37`）。`dev.sh` 和 `npm run dev` 监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP。
-- **浏览器扩展**（`ce615352`）。拒绝把操作者 token 发给不是 loopback 的明文 `http://` 服务器。
+- **内容安全策略（CSP）**（`ea094a2b`）。每个响应现在都带 `default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`，外加原有的图片和 frame 规则。控制台页面按 SHA-256 只放行自己的内联脚本，因此脚本没有 `'unsafe-inline'`。会话 token 存在 `localStorage` 里；这条策略阻止注入的脚本加载代码，或用 `fetch` 把 token 发到别的源。
+- **Host 白名单**（`ea094a2b`、`56d5c6e4`）。`Host` 不是 `localhost`、`*.localhost`、IP 字面量、单标签主机名，也不在 `ARTEX_ALLOWED_HOSTS` 里的请求会收到 `421`。这可以挡住 DNS rebinding 页面。
+- **公开认证接口只接受 JSON**（`ea094a2b`）。`init`、`login` 和 `change-password`（以及带请求体的 `logout`）要求 `application/json`，所以跨站的 `text/plain` 表单提交不经过 CORS 预检就到不了这些接口。这可以防止恶意页面借登录限流把你锁在外面。
+- **录制代理**（`30d8942d`）。没有任务凭据的客户端只允许从面板容器内部接入。其它容器和 Docker 宿主机都会被拒绝，除非设置 `ARTEX_CAPTURE_PROXY_OPEN=1`。
+- **开发服务器只绑定 loopback**（`3c35b592`）。`scripts/dev.sh` 和 `npm run dev` 监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP。
+- **浏览器扩展**（`8a492252`）。拒绝把操作者 token 发给不是 loopback 的明文 `http://` 服务器。
 
 ## 凭据与数据
 
-- **runner token 最小长度**（`71788b2d`）：至少 16 个字符。
-- **worker 环境变量过滤**（`fb1dde94`）：在原有的 `ARTEX_*`、`*_KEY`、`*_TOKEN` 和 `PG*` 规则之外，`DATABASE_URL`、`*_DSN`、`*APIKEY*`、`*SECRET*`、`*PASSWORD*`、`*_PASS`、`*CREDENTIAL*`、`ANTHROPIC_*` 和 `OPENAI_*` 也会从传给 worker 的面板环境变量里删掉。
-- **MITM CA**（`0ad0ce35`）：新生成的 CA 只用于服务器认证（原来还包含代码签名、电子邮件保护和时间戳）。已有的 CA 会保留；删除 `data/traffic/_ca` 即可重新生成。永远不要把它导入系统或浏览器的信任库。
-- **报告**（`2a6b1e3e`）：Markdown 导出里的单行字段（标题、发现名称、目标、备注）会被转义，目标植入的文本无法在查看器里注入 HTML、图片或链接。CSV 导出也会中和前导空白或换行之后的公式，以及全角的 `＝＋－＠`。
-- **不再有占位的 Postgres 密码**（`26bd9ec0`）：`.env.example` 里 `POSTGRES_PASSWORD` 留空，不设置的话 Compose 拒绝启动。
-- **容器日志**（`7536c3f4`）：daemon 使用 `json-file` 或 `local` 驱动时，runner 创建的容器会轮转日志（10 MB × 3）。
+- **runner token 最小长度**（`72d9bc3d`）：至少 16 个字符。
+- **worker 环境变量过滤**（`082c25db`）：在原有的 `ARTEX_*`、`*_KEY`、`*_TOKEN` 和 `PG*` 规则之外，`DATABASE_URL`、`*_DSN`、`*APIKEY*`、`*SECRET*`、`*PASSWORD*`、`*_PASS`、`*CREDENTIAL*`、`ANTHROPIC_*` 和 `OPENAI_*` 也会从传给 worker 的面板环境变量里删掉。
+- **MITM CA**（`8eeecda9`）：新生成的 CA 只用于服务器认证（原来还包含代码签名、电子邮件保护和时间戳）。已有的 CA 会保留；删除 `data/traffic/_ca` 即可重新生成。永远不要把它导入系统或浏览器的信任库。
+- **报告**（`ec7e9801`）：Markdown 导出里的单行字段（标题、发现名称、目标、备注）会被转义，目标植入的文本无法在查看器里注入 HTML、图片或链接。CSV 导出也会中和前导空白或换行之后的公式，以及全角的 `＝＋－＠`。
+- **不再有占位的 Postgres 密码**（`dacd1d72`）：`.env.example` 里 `POSTGRES_PASSWORD` 留空，不设置的话 Compose 拒绝启动。
+- **容器日志**（`a16432d1`）：daemon 使用 `json-file` 或 `local` 驱动时，runner 创建的容器会轮转日志（10 MB × 3）。
 
 ## Claude 订阅桥接
 
-- **拒答回退改为可选**（`f337385c`、`bfbc07b5`）。不设置 `ARTEX_CLAUDE_REFUSAL_FALLBACK` 时，被拒的回合作为错误返回，任务路由的重试和 worker 的 `model_error` 重跑都不会再发一次，所以同一个账号上不会重复触发拒答。见 [bridge 指南](../claude-oauth/index.zh.md)。
-- **卡住的回合会超时**（`4c4b7eae`）。一个回合在流空闲超时内（3 分钟；收到第一帧前为 5 分钟）没有收到任何事件就会被放弃并重试，而不是让 worker 一直阻塞到任务结束。sidecar 现在会转发 keep-alive ping 和 CLI 的重试通知，长时间思考和退避不会误触发超时。这是协议版本 5。
-- **关闭 CLI 的非必要流量**（`38f9f010`）。sidecar 设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_TELEMETRY`、`DISABLE_ERROR_REPORTING` 和 `DISABLE_AUTOUPDATER`。
-- **进程生命周期**（`b87aef0b`、`9d315adc`）。sidecar 运行在独立的进程组里，每次 kill 都会连同 CLI 进程一起结束；事件行双向都限制在 64 MiB；sidecar 退出时保留最后几行 stderr；sidecar 启动慢不再阻塞其它所有会话。
-- **图片类工具结果**（`c42f2c51`）。非文本内容块（例如 base64 截图）会换成简短的占位文本，不再作为 JSON 文本发给模型。
-- **输出上限**（`e7bf0f55`）。修改 `max_output_tokens` 会重建会话，不再悄悄沿用第一次的值。
+- **拒答回退改为可选**（`d2c87ecc`、`6c8a5657`）。不设置 `ARTEX_CLAUDE_REFUSAL_FALLBACK` 时，被拒的回合作为错误返回，任务路由的重试和 worker 的 `model_error` 重跑都不会再发一次，所以同一个账号上不会重复触发拒答。见 [bridge 指南](../claude-oauth/index.zh.md)。
+- **卡住的回合会超时**（`f64df506`）。一个回合在流空闲超时内（3 分钟；收到第一帧前为 5 分钟）没有收到任何事件就会被放弃并重试，而不是让 worker 一直阻塞到任务结束。sidecar 现在会转发 keep-alive ping 和 CLI 的重试通知，长时间思考和退避不会误触发超时。这是协议版本 5。
+- **关闭 CLI 的非必要流量**（`d372499f`）。sidecar 设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_TELEMETRY`、`DISABLE_ERROR_REPORTING` 和 `DISABLE_AUTOUPDATER`。
+- **进程生命周期**（`6cbc60fa`、`c935374a`）。sidecar 运行在独立的进程组里，每次 kill 都会连同 CLI 进程一起结束；事件行双向都限制在 64 MiB；sidecar 退出时保留最后几行 stderr；sidecar 启动慢不再阻塞其它所有会话。
+- **图片类工具结果**（`ad3f8be7`）。非文本内容块（例如 base64 截图）会换成简短的占位文本，不再作为 JSON 文本发给模型。
+- **输出上限**（`d673844e`）。修改 `max_output_tokens` 会重建会话，不再悄悄沿用第一次的值。
 
 ## 引擎健壮性
 
-- **panic 隔离**（`d02a80b0`）。任务 goroutine 里的 panic 会连同调用栈记入日志，只让这个任务失败，不再让服务器和所有运行中的任务一起崩溃。
-- **数据竞争**（`fdb16877`）。运行中修改任务的目标和 quiet mode 时，读取都在锁内进行。
-- **错误不再被吞掉**（`955e046e`）。领取工作时的数据库错误和调度器状态写入错误会记入日志，不再看起来像队列为空；调度器状态损坏时也不会再把每个已达成的目标重新触发一遍。
-- **数据库超时**（`22be6c86`、`bfbc07b5`）。除非 DSN 里已经设置，连接池会话默认 `idle_in_transaction_session_timeout=5min` 和 `lock_timeout=5min`；迁移和归档事务按设计不设等待上限。
-- **planner 每轮超时**（`89d15c25`）。planner agent 的 `run_seconds`（默认 1200 秒）现在和 worker 一样，限制每一轮 planner 的时长。
-- **调度器开销**（`2128e7fd`）。没有能触发的 trigger 时，不再每五秒加载一次工具调用的完整内容。
+- **panic 隔离**（`1b4512dd`）。任务 goroutine 里的 panic 会连同调用栈记入日志，只让这个任务失败，不再让服务器和所有运行中的任务一起崩溃。
+- **数据竞争**（`d8c65302`）。运行中修改任务的目标和 quiet mode 时，读取都在锁内进行。
+- **错误不再被吞掉**（`50978817`）。领取工作时的数据库错误和调度器状态写入错误会记入日志，不再看起来像队列为空；调度器状态损坏时也不会再把每个已达成的目标重新触发一遍。
+- **数据库超时**（`d836e68d`、`6c8a5657`）。除非 DSN 里已经设置，连接池会话默认 `idle_in_transaction_session_timeout=5min` 和 `lock_timeout=5min`；迁移和归档事务按设计不设等待上限。
+- **planner 每轮超时**（`cecddd12`）。planner agent 的 `run_seconds`（默认 1200 秒）现在和 worker 一样，限制每一轮 planner 的时长。
+- **调度器开销**（`0919d2ec`）。没有能触发的 trigger 时，不再每五秒加载一次工具调用的完整内容。
+
+## 第二轮
+
+第二轮跟进了 [Norma 审查](norma-review-2026-12.zh.md)和审查报告里的遗留项。
+
+### 升级时检查这些（第二轮）
+
+| 改动 | 你可能会注意到 | 怎么做 |
+|---|---|---|
+| 仓库布局 | Dockerfile 在 `docker/`，Compose 叠加文件在 `deploy/compose/`，运维脚本在 `scripts/` | 改用 `scripts/update.sh`、`-f deploy/compose/desktop.yml` 等，见[本分支与上游的差异](../reference/fork-vs-upstream.zh.md#仓库布局) |
+| 默认任务截止时间 | 没有指定超时的任务会用 `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS`（`.env.example` 中为 4 小时） | 需要更长时间就填超时；在表单里填 0 或负数表示不设截止时间 |
+| 持久化工具默认不绑定 | 新安装上 Auto agent 不能创建技能、自定义工具或 MCP 服务器 | 需要时在 系统 → 工具 里绑定 |
+| 隧道内层检查 | 开启捕获时，worker 隧道里发往 scope 以外主机的请求返回 `403`（面板日志里是 `deny_inner_host_mismatch`）；worker 隧道不再不经录制地透传 | 如果该主机确实在范围内，把它加入 scope |
+| 只能调用已提供的工具 | 调用模型本轮没有被提供的工具会被拒绝 | 不需要处理；收尾阶段和技能门控工具本来就应如此 |
+| 有歧义的工具输入 | JSON 里重复出现某个键（或仅大小写不同）的工具调用会被拒绝 | 不需要处理 |
+
+### 改动
+
+- **录制代理检查隧道里的每个请求**（`e200db26`）。开启捕获时，录制代理把被拦截隧道里的每个请求都发往 CONNECT 目标的连接，不管 `Host` 或 `:authority` 是什么；TLS 里发出的绝对 `http://` URL 还会由面板直接拨号，沙箱 worker 因此能访问到面板的 loopback。worker 还能故意让某个主机进入不录制的透传。现在走策略路由的连接里每个请求都会按任务 scope 检查，绝对 URL 改走出网代理，worker 的隧道一律拦截。
+- **默认任务截止时间**（`0967ba6d`）：通过 API、表单和 `spawn_task` 创建且没有指定超时的任务都使用 `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS`。操作者可以要求不设截止时间，agent 不行。
+- **持久化工具默认不绑定**（`f7e3d373`）：新安装不再把 `create_skill`、`create_custom_tool`、`create_mcp` 及对应的 `update_*` 绑定给 Auto agent。
+- **面板网关加入禁止列表**（`6fa1f110`）：面板的默认网关、Docker 宿主机（`host.docker.internal`、`gateway.docker.internal`、`host.containers.internal`）和 `172.17.0.1`。
+- **ARTEX 侧的 Norma 缓解措施**（`499961a5`、`d34ee519`、`cfdc5970`、`20b0d03d`、`941cc64c`）：拒绝调用模型本轮没有被提供的工具（收尾阶段和延迟加载工具）；审批风险分数按工具的方式解码输入，有歧义的键直接拒绝；WebFetch 不再绕过代理重试；配额 429 响应体最多读取 1 MiB；`ARTEX_RUNNER_TOKEN` 和 `ARTEX_GHIDRA_API_KEY` 从环境中清理；网页搜索套上 ARTEX 的 panic 保护。还需要 Norma 修改的部分见 [Norma 审查](norma-review-2026-12.zh.md)。
+- **整理仓库根目录**（`701318f4`）：见[仓库布局](../reference/fork-vs-upstream.zh.md#仓库布局)。
+
+### 端到端验证
+
+第二轮的代码用 Docker Compose 从本仓库部署，使用 Claude 订阅 profile（Sonnet），对一个隔离的 OWASP Juice Shop 跑了真实任务：关闭 Turbo，截止时间 20 分钟，预算设得很小。任务约 7 分钟完成，证明了 3 个 SQL 注入发现和 1 个暴露的 `/ftp` 目录，每个发现都绑定了录制的流量。agent 发出的所有请求都只访问了唯一在 scope 内的地址；从 worker 内部访问其他网站、面板、云 metadata 地址，以及 `Host` 不符的隧道，都被出网代理拒绝。同一部署上还验证了：启动时的隔离自检、首次设置与登录、Host 与 Content-Type 防护、CSP、录制代理拒绝外部客户端、scope 前缀防护，以及 `scripts/reset-password.sh`。
 
 ## 未修改
 
@@ -69,4 +97,4 @@
 - 共享浏览器（`ARTEX_SHARED_BROWSER`，默认关闭）仍在面板容器里以 `--no-sandbox` 运行 Chromium。面对恶意目标时保持关闭。
 - 审批和拦截规则仍然只是正则报警线；网络范围由出网代理强制执行，不靠它们。
 - 捕获的请求头在流量 SQLite 数据库里仍然不加密；数据目录权限为 `0700`。
-- agent 循环库（[BaaRai/Norma](https://github.com/BaaRai/Norma)）没有审查。
+- agent 循环库（[BaaRai/Norma](https://github.com/BaaRai/Norma)）后来单独做了审查，见 [Norma 审查](norma-review-2026-12.zh.md)。

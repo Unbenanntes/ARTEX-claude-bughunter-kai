@@ -451,7 +451,7 @@ const (
 	// sessionRecheck is how long a session row found active is trusted
 	// without reading it again. A revocation in this process (logout,
 	// password change) takes effect at once; one written by another process
-	// (rotate-secrets, reset-password.sh) within this time. The same holds
+	// (rotate-secrets, scripts/reset-password.sh) within this time. The same holds
 	// for a disabled user (the row read joins users): code in this process
 	// that calls db.DisableUser must call sessCache.revokedAll after it.
 	sessionRecheck       = 2 * time.Second

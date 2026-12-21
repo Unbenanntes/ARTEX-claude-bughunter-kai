@@ -103,6 +103,11 @@ func WithAdvisor(ctx context.Context, a Advisor) context.Context {
 func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	intercept.TouchStatefulHeartbeat(ctx)
 	cmd := toolAuditCommand(ev)
+	// First: every check below and the risk score of an approval read one value
+	// per key, and the tool must run the call they judged.
+	if keys, ambiguous := intercept.AmbiguousInputKeys(ev.ToolName, ev.Input); ambiguous {
+		return g.block(ev.ToolName, systemBlockMessage("the tool input names one parameter twice ("+keys+"); send each parameter once, spelled exactly as the tool schema declares it"), cmd)
+	}
 	var decided bool
 	res := g.applyIntercept(ctx, ev, cmd, &decided)
 	if res.Decision != "block" {

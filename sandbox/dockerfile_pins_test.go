@@ -13,11 +13,11 @@ import (
 // digest (tag@sha256:...), so a rebuild runs the reviewed base and not
 // whatever the tag points to that day. Dependabot keeps the digests current.
 func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "Dockerfile*"))
+	files, err := filepath.Glob(filepath.Join("..", "docker", "Dockerfile*"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	files = append(files, filepath.Join("..", "egress-guard", "Dockerfile"))
+	files = append(files, filepath.Join("..", "deploy", "egress-guard", "Dockerfile"))
 	for _, want := range []string{"Dockerfile", "Dockerfile.runner", "Dockerfile.worker", "Dockerfile.egress-proxy"} {
 		found := false
 		for _, f := range files {
@@ -26,7 +26,7 @@ func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Fatalf("%s not found next to the module root", want)
+			t.Fatalf("%s not found in docker/", want)
 		}
 	}
 	digest := regexp.MustCompile(`^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$`)
@@ -65,7 +65,7 @@ func TestDockerfileBaseImagesArePinnedByDigest(t *testing.T) {
 	}
 }
 
-// Dockerfile.worker must install the same pinned ffuf release and SHA-256
+// docker/Dockerfile.worker must install the same pinned ffuf release and SHA-256
 // checksums as the main Dockerfile, verify sha256sum before extracting, and
 // place the binary on /usr/local/bin/ffuf alongside /opt/wordlists.
 func TestWorkerDockerfilePinsFfufMatchingMainDockerfile(t *testing.T) {
@@ -90,8 +90,8 @@ func TestWorkerDockerfilePinsFfufMatchingMainDockerfile(t *testing.T) {
 		return text, args
 	}
 
-	_, mainArgs := parseArgs(filepath.Join("..", "Dockerfile"))
-	workerText, workerArgs := parseArgs(filepath.Join("..", "Dockerfile.worker"))
+	_, mainArgs := parseArgs(filepath.Join("..", "docker", "Dockerfile"))
+	workerText, workerArgs := parseArgs(filepath.Join("..", "docker/Dockerfile.worker"))
 
 	sha256Re := regexp.MustCompile(`^[0-9a-f]{64}$`)
 	for _, key := range []string{"FFUF_VERSION", "FFUF_SHA256_AMD64", "FFUF_SHA256_ARM64"} {
@@ -101,18 +101,18 @@ func TestWorkerDockerfilePinsFfufMatchingMainDockerfile(t *testing.T) {
 			t.Fatalf("Dockerfile missing ARG %s", key)
 		}
 		if got == "" {
-			t.Fatalf("Dockerfile.worker missing ARG %s", key)
+			t.Fatalf("docker/Dockerfile.worker missing ARG %s", key)
 		}
 		if got != want {
-			t.Errorf("Dockerfile.worker %s = %q, want %q (matching Dockerfile)", key, got, want)
+			t.Errorf("docker/Dockerfile.worker %s = %q, want %q (matching Dockerfile)", key, got, want)
 		}
 		if strings.Contains(key, "SHA256") && !sha256Re.MatchString(got) {
-			t.Errorf("Dockerfile.worker %s = %q is not a 64-hex SHA-256 digest", key, got)
+			t.Errorf("docker/Dockerfile.worker %s = %q is not a 64-hex SHA-256 digest", key, got)
 		}
 	}
 	for _, needle := range []string{"sha256sum", "/usr/local/bin/ffuf", "FFUF_WORDLISTS_DIR=/opt/wordlists"} {
 		if !strings.Contains(workerText, needle) {
-			t.Errorf("Dockerfile.worker missing expected %q", needle)
+			t.Errorf("docker/Dockerfile.worker missing expected %q", needle)
 		}
 	}
 }
@@ -128,13 +128,13 @@ func TestWorkerImageShipsSkillsAtPanelPath(t *testing.T) {
 		}
 		return strings.ReplaceAll(string(raw), "\r\n", "\n")
 	}
-	for _, f := range []string{"Dockerfile", "Dockerfile.worker"} {
+	for _, f := range []string{"docker/Dockerfile", "docker/Dockerfile.worker"} {
 		if !strings.Contains(read(f), "\nCOPY skills/ /app/skills/\n") {
 			t.Errorf("%s does not COPY skills/ to /app/skills/", f)
 		}
 	}
-	if !strings.Contains(read("Dockerfile.worker"), "\nRUN chmod -R a+rX /app/skills\n") {
-		t.Error("Dockerfile.worker does not make /app/skills readable by the worker user")
+	if !strings.Contains(read("docker/Dockerfile.worker"), "\nRUN chmod -R a+rX /app/skills\n") {
+		t.Error("docker/Dockerfile.worker does not make /app/skills readable by the worker user")
 	}
 
 	if _, err := os.Stat(filepath.Join("..", "skills", "api-recon", "wordlists", "api.txt")); err != nil {
@@ -231,16 +231,16 @@ func TestAndroidPlatformToolsPinnedInWorkerAndReaImages(t *testing.T) {
 		return stage{}
 	}
 
-	workerText, workerStages := parseStages(filepath.Join("..", "Dockerfile.worker"))
-	reaText, reaStages := parseStages(filepath.Join("..", "Dockerfile.mcp-rea"))
-	workerStage := findPlatformToolsStage("Dockerfile.worker", workerStages)
-	reaStage := findPlatformToolsStage("Dockerfile.mcp-rea", reaStages)
+	workerText, workerStages := parseStages(filepath.Join("..", "docker/Dockerfile.worker"))
+	reaText, reaStages := parseStages(filepath.Join("..", "docker/Dockerfile.mcp-rea"))
+	workerStage := findPlatformToolsStage("docker/Dockerfile.worker", workerStages)
+	reaStage := findPlatformToolsStage("docker/Dockerfile.mcp-rea", reaStages)
 
 	sha256Re := regexp.MustCompile(`^[0-9a-f]{64}$`)
 	for _, key := range []string{"ANDROID_PLATFORM_TOOLS_VERSION", "ANDROID_PLATFORM_TOOLS_SHA256"} {
 		want, got := workerStage.args[key], reaStage.args[key]
 		if want == "" || got == "" {
-			t.Fatalf("missing %s default in platform-tools stage of Dockerfile.worker or Dockerfile.mcp-rea", key)
+			t.Fatalf("missing %s default in platform-tools stage of docker/Dockerfile.worker or docker/Dockerfile.mcp-rea", key)
 		}
 		if want != got {
 			t.Errorf("%s differs between images: worker=%q rea=%q", key, want, got)
@@ -249,7 +249,7 @@ func TestAndroidPlatformToolsPinnedInWorkerAndReaImages(t *testing.T) {
 			t.Errorf("%s = %q is not a 64-hex SHA-256 digest", key, want)
 		}
 	}
-	for name, text := range map[string]string{"Dockerfile.worker": workerText, "Dockerfile.mcp-rea": reaText} {
+	for name, text := range map[string]string{"docker/Dockerfile.worker": workerText, "docker/Dockerfile.mcp-rea": reaText} {
 		for _, needle := range []string{
 			"platform-tools_r${ANDROID_PLATFORM_TOOLS_VERSION}-linux.zip",
 			"sha256sum -c -",
@@ -267,17 +267,17 @@ func TestAndroidPlatformToolsPinnedInWorkerAndReaImages(t *testing.T) {
 		"COPY --from=wrap-build /out/artex-adb-broker /usr/local/bin/artex-adb-broker",
 	} {
 		if !strings.Contains(workerText, needle) {
-			t.Errorf("Dockerfile.worker missing %q", needle)
+			t.Errorf("docker/Dockerfile.worker missing %q", needle)
 		}
 	}
 	if !strings.Contains(reaText, "COPY --from=build /out/ /usr/local/bin/") {
-		t.Error("Dockerfile.mcp-rea does not install /out binaries on PATH")
+		t.Error("docker/Dockerfile.mcp-rea does not install /out binaries on PATH")
 	}
 }
 
-// Dockerfile.mcp-rea runs npm ci --ignore-scripts so it must fetch and
+// docker/Dockerfile.mcp-rea runs npm ci --ignore-scripts so it must fetch and
 // SHA-256-verify frida's prebuilt N-API native binding matching the version
-// locked in sandbox/rea/package-lock.json, and Dockerfile.worker must install
+// locked in sandbox/rea/package-lock.json, and docker/Dockerfile.worker must install
 // the matching pinned Python frida + frida-tools client with --require-hashes.
 func TestFridaPinnedInWorkerAndReaImages(t *testing.T) {
 	rawLock, err := os.ReadFile(filepath.Join("rea", "package-lock.json"))
@@ -317,24 +317,24 @@ func TestFridaPinnedInWorkerAndReaImages(t *testing.T) {
 		return text, args
 	}
 
-	reaText, reaArgs := parseArgs(filepath.Join("..", "Dockerfile.mcp-rea"))
-	workerText, workerArgs := parseArgs(filepath.Join("..", "Dockerfile.worker"))
+	reaText, reaArgs := parseArgs(filepath.Join("..", "docker/Dockerfile.mcp-rea"))
+	workerText, workerArgs := parseArgs(filepath.Join("..", "docker/Dockerfile.worker"))
 
 	if reaArgs["FRIDA_VERSION"] != wantFrida {
-		t.Errorf("Dockerfile.mcp-rea FRIDA_VERSION = %q, want %q (matching sandbox/rea/package-lock.json)", reaArgs["FRIDA_VERSION"], wantFrida)
+		t.Errorf("docker/Dockerfile.mcp-rea FRIDA_VERSION = %q, want %q (matching sandbox/rea/package-lock.json)", reaArgs["FRIDA_VERSION"], wantFrida)
 	}
 	if workerArgs["FRIDA_VERSION"] != wantFrida {
-		t.Errorf("Dockerfile.worker FRIDA_VERSION = %q, want %q (matching sandbox/rea/package-lock.json)", workerArgs["FRIDA_VERSION"], wantFrida)
+		t.Errorf("docker/Dockerfile.worker FRIDA_VERSION = %q, want %q (matching sandbox/rea/package-lock.json)", workerArgs["FRIDA_VERSION"], wantFrida)
 	}
 	if workerArgs["FRIDA_TOOLS_VERSION"] == "" {
-		t.Error("Dockerfile.worker missing pinned ARG FRIDA_TOOLS_VERSION")
+		t.Error("docker/Dockerfile.worker missing pinned ARG FRIDA_TOOLS_VERSION")
 	}
 
 	sha256Re := regexp.MustCompile(`^[0-9a-f]{64}$`)
 	for _, key := range []string{"FRIDA_NAPI_SHA256_AMD64", "FRIDA_NAPI_SHA256_ARM64"} {
 		got := reaArgs[key]
 		if !sha256Re.MatchString(got) {
-			t.Errorf("Dockerfile.mcp-rea %s = %q is not a 64-hex SHA-256 digest", key, got)
+			t.Errorf("docker/Dockerfile.mcp-rea %s = %q is not a 64-hex SHA-256 digest", key, got)
 		}
 	}
 
@@ -346,7 +346,7 @@ func TestFridaPinnedInWorkerAndReaImages(t *testing.T) {
 		"require('/opt/rea/node_modules/frida')",
 	} {
 		if !strings.Contains(reaText, needle) {
-			t.Errorf("Dockerfile.mcp-rea missing %q", needle)
+			t.Errorf("docker/Dockerfile.mcp-rea missing %q", needle)
 		}
 	}
 
@@ -359,7 +359,7 @@ func TestFridaPinnedInWorkerAndReaImages(t *testing.T) {
 		"frida --version",
 	} {
 		if !strings.Contains(workerText, needle) {
-			t.Errorf("Dockerfile.worker missing %q", needle)
+			t.Errorf("docker/Dockerfile.worker missing %q", needle)
 		}
 	}
 }

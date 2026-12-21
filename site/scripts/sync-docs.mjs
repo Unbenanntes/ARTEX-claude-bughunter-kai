@@ -6,8 +6,8 @@
 // copies every page listed in manifest.mjs into src/content/docs/, and on the
 // way:
 //   - turns the leading H1 into frontmatter (Starlight renders the title),
-//   - adds the sidebar order, status badge and an "Edit page" link to the
-//     source file,
+//   - adds the sidebar order and an "Edit page" link to the source file (the
+//     sidebar itself, with labels and badges, is built in astro.config.mjs),
 //   - rewrites relative links: to another page → its site URL, to an asset →
 //     the copied file, to anything else in the repository → GitHub,
 //   - publishes `<name>.zh.md` siblings as the Simplified Chinese pages.
@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { sections, unpublished, assets, repo, upstreams } from "./manifest.mjs";
+import { sections, pagesOf, routeOf, unpublished, assets, repo, upstreams } from "./manifest.mjs";
 import { base } from "../site.config.mjs";
 import { generateSkills } from "./generate-skills.mjs";
 import { generateEnvironment } from "./generate-env.mjs";
@@ -66,9 +66,8 @@ function walk(dir) {
 // --- The page map: repository path → URL path, per locale. ---
 const pages = new Map(); // src → { route, zhRoute, section, order, item }
 for (const section of sections) {
-  section.items.forEach((item, order) => {
-    const name = item.slug ?? path.posix.basename(item.src).replace(/\.md$/, "");
-    const route = name === "index" ? section.dir : `${section.dir}/${name}`;
+  pagesOf(section).forEach((item, order) => {
+    const route = routeOf(section, item);
     const zhSrc = item.src.replace(/\.md$/, ".zh.md");
     const hasZh = !item.generated && zhSrc !== item.src && exists(zhSrc);
     if (pages.has(item.src)) problem(`${item.src} is listed twice in manifest.mjs`);
@@ -177,19 +176,23 @@ function takeTitle(text, src) {
     problem(`${src}: no leading "# Title"`);
     return { title: path.posix.basename(src, ".md"), body: text };
   }
-  const title = lines[i].replace(/^#\s+/, "").replace(/\s+#*\s*$/, "").trim();
+  // Starlight renders the title as plain text, so drop inline-code backticks.
+  const title = lines[i]
+    .replace(/^#\s+/, "")
+    .replace(/\s+#*\s*$/, "")
+    .replace(/`([^`]+)`/g, "$1")
+    .trim();
   lines.splice(i, 1);
   return { title, body: lines.join("\n").replace(/^\s*\n/, "") };
 }
 
 const yaml = (v) => JSON.stringify(v); // JSON strings are valid YAML scalars
 
-function frontmatter({ title, order, badge, editUrl, extra = {} }) {
+function frontmatter({ title, order, editUrl, extra = {} }) {
   const lines = ["---", `title: ${yaml(title)}`];
   if (editUrl) lines.push(`editUrl: ${yaml(editUrl)}`);
   lines.push("sidebar:", `  order: ${order}`);
-  if (badge) lines.push(`  badge:`, `    text: ${yaml(badge.text)}`, `    variant: ${yaml(badge.variant ?? "default")}`);
-  for (const [k, v] of Object.entries(extra)) lines.push(`${k}: ${yaml(v)}`);
+  for (const [k, v] of Object.entries(extra)) lines.push(`${k}: ${typeof v === "string" ? yaml(v) : JSON.stringify(v)}`);
   lines.push("---", "");
   return lines.join("\n");
 }
@@ -234,7 +237,11 @@ function creditNote(origin, zh) {
   // "cos7-translated" page it is cos7's original (handled by the zh flag above).
   const text = notes[origin];
   if (!text) return "";
-  return `\n\n:::note[${zh ? "来源与致谢" : "Source and credit"}]\n${text}\n:::\n`;
+  // A quiet footnote rather than an aside: it closes every upstream page, so
+  // it should not compete with the page's own notes (styled in custom.css).
+  const heading = zh ? "来源与致谢" : "Source and credit";
+  const lead = zh ? `**${heading}：**` : `**${heading}.** `;
+  return `\n\n<aside class="source-credit" aria-label="${heading}">\n\n${lead}${text}\n\n</aside>\n`;
 }
 
 // --- Build. ---
@@ -251,8 +258,8 @@ for (const [src, page] of pages) {
       problem(`no generator for ${item.src}`);
       continue;
     }
-    const { title, body } = gen(root);
-    writePage(route, frontmatter({ title, order, badge: item.badge }) + rewriteLinks(body, "README.md", false) + creditNote(item.origin, false));
+    const { title, body, frontmatter: extra } = gen(root);
+    writePage(route, frontmatter({ title, order, extra }) + rewriteLinks(body, "README.md", false) + creditNote(item.origin, false));
     continue;
   }
   if (!exists(src)) {
@@ -264,7 +271,7 @@ for (const [src, page] of pages) {
     const editUrl = githubUrl(file, "edit");
     if (!item.origin) problem(`${src}: no origin in manifest.mjs`);
     const credit = creditNote(item.origin, zh);
-    writePage(outRoute, frontmatter({ title: item.title ?? title, order, badge: item.badge, editUrl }) + rewriteLinks(body, file, zh) + credit);
+    writePage(outRoute, frontmatter({ title: item.title ?? title, order, editUrl }) + rewriteLinks(body, file, zh) + credit);
   }
 }
 

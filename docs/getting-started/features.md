@@ -13,7 +13,7 @@ workers across several LLM providers. For the loop itself, see [How it works](ho
 
 | Tasks | Findings |
 | :---: | :---: |
-| ![Tasks](../../screenshots/tasks.png) | ![Findings](../../screenshots/findings.png) |
+| ![Tasks](../assets/screenshots/tasks.png) | ![Findings](../assets/screenshots/findings.png) |
 
 ## Evidence, not chat logs
 
@@ -79,7 +79,7 @@ workers across several LLM providers. For the loop itself, see [How it works](ho
 For more on traffic, see the [traffic capture](../traffic/har.md) pages and
 [vulnerability traffic evidence](../guides/vulnerability-traffic-evidence.md).
 
-![Traffic recording](../../screenshots/traffic.png)
+![Traffic recording](../assets/screenshots/traffic.png)
 
 ## Control without slowing down
 
@@ -132,7 +132,7 @@ For more on traffic, see the [traffic capture](../traffic/har.md) pages and
 
 | Human-in-the-loop chat | Interception approvals |
 | :---: | :---: |
-| ![Chat](../../screenshots/chat.png) | ![Interception](../../screenshots/intercept.png) |
+| ![Chat](../assets/screenshots/chat.png) | ![Interception](../assets/screenshots/intercept.png) |
 
 ## Assets and coverage
 
@@ -149,7 +149,7 @@ For more on traffic, see the [traffic capture](../traffic/har.md) pages and
   - Import: rows are merged by company asset scope and become part of the asset graph.
 - **Task categories, templates, relations and archives** for repeatable engagements.
 
-![Assets](../../screenshots/assets.png)
+![Assets](../assets/screenshots/assets.png)
 
 ## Platform
 
@@ -175,9 +175,9 @@ For more on traffic, see the [traffic capture](../traffic/har.md) pages and
 
 | LLM configuration | Agent management |
 | :---: | :---: |
-| ![LLM](../../screenshots/llm.png) | ![Agent](../../screenshots/agents.png) |
+| ![LLM](../assets/screenshots/llm.png) | ![Agent](../assets/screenshots/agents.png) |
 
-![Backend logs](../../screenshots/logs.png)
+![Backend logs](../assets/screenshots/logs.png)
 
 ## Multi-provider workers
 

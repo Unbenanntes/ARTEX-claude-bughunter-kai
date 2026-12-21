@@ -8,12 +8,13 @@ import (
 )
 
 // stubLocalNetworks makes PanelNeverPrefixes see nets as the panel's
-// interface addresses for the rest of the test.
+// interface addresses, and no routes or /etc/hosts, for the rest of the test.
 func stubLocalNetworks(t *testing.T, nets ...localNetwork) {
 	t.Helper()
 	prev := localNetworks
 	localNetworks = func() []localNetwork { return nets }
 	t.Cleanup(func() { localNetworks = prev })
+	stubHostFiles(t, nil)
 }
 
 func testPanelNetworks(t *testing.T) {

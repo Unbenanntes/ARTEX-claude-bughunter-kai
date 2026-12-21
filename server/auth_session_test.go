@@ -518,7 +518,7 @@ func TestSessionReadsAndTouchesLimited(t *testing.T) {
 	}
 }
 
-// A revocation written by another process (rotate-secrets, reset-password.sh)
+// A revocation written by another process (rotate-secrets, scripts/reset-password.sh)
 // is seen once sessionRecheck has passed.
 func TestSessionRevokedElsewhereSeenAfterRecheck(t *testing.T) {
 	store := newMemSessions()
@@ -1218,7 +1218,7 @@ func TestLegacyTokenNeedsEnabledArtex(t *testing.T) {
 // auth.password_hash, and migration 0029 seeds ARTEX without it. At startup
 // the hash moves onto the ARTEX row: the old password signs in, a token from
 // before the upgrade stays valid, and the setup is not offered. A hash an
-// older reset-password.sh writes there later moves at the next start.
+// older scripts/reset-password.sh writes there later moves at the next start.
 func TestUpgradeMovesPasswordFromSetting(t *testing.T) {
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
@@ -1363,7 +1363,7 @@ func TestLegacyTokenOnlyForArtex(t *testing.T) {
 	}
 }
 
-// An older reset-password.sh writes the setting while this release serves;
+// An older scripts/reset-password.sh writes the setting while this release serves;
 // then the password is changed in the console; then the server restarts. The
 // setting's hash replaces the row's at the restart, and the sessions of the
 // replaced password are revoked with a new version.

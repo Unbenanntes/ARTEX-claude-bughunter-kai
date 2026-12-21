@@ -100,7 +100,7 @@ Options: `--resume PATH`, `--epochs N` (30), `--batch-size N` (256),
   code 3 and writes no checkpoint, unless `--allow-collapsed` is given.
 - The checkpoint is written atomically with mode 0600. A service that runs
   as another user than the trainer cannot read it as written: the
-  `jepa-train` job of `docker-compose.jepa.yml` runs in the group of the
+  `jepa-train` job of `deploy/compose/jepa.yml` runs in the group of the
   service and ends with `chmod 0640`.
 - `--device mps` trains on the GPU of an Apple Silicon Mac and `cuda` on an
   NVIDIA GPU. `auto` takes `cuda` when it is available, else `mps`, else
@@ -132,7 +132,7 @@ python -m jepa_service.fetch_weights --url URL --sha256 HEX --out PATH [--force]
 
 Downloads a published checkpoint and installs it at `PATH` once its SHA-256
 is `HEX`. The service never calls it: run it as its own short-lived process
-(the `jepa-fetch` service of `docker-compose.jepa.yml`, the Job of
+(the `jepa-fetch` service of `deploy/compose/jepa.yml`, the Job of
 `jepa.weights` in the Helm chart).
 
 - `https://` only, for the URL and every redirect (at most 5), without
@@ -206,7 +206,7 @@ Two lock files are committed:
   index, so `uv sync --extra model` on an Apple Silicon Mac installs the
   build with Metal (MPS) support.
 - `requirements.lock`, the hash-pinned export of `uv.lock` that
-  `Dockerfile.jepa` installs with `pip install --require-hashes`.
+  `docker/Dockerfile.jepa` installs with `pip install --require-hashes`.
 
 After a change to `pyproject.toml`, with network access, write both again
 with the version of `uv` the CI job pins (`UV_VERSION` in
