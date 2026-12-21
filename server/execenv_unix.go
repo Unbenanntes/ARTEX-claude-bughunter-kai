@@ -108,6 +108,13 @@ func agentProcessEnv(p ExecPrivilege) []string {
 	return executorEnv(os.Environ(), nil)
 }
 
+// mcpInheritEnv is what a local stdio MCP server inherits from the server: the
+// executor allowlist above, with or without the privilege drop. Norma's own default
+// (mcp.DefaultInheritEnv) would drop ARTEX_EXEC_HOME, which the drop shim reads,
+// and PLAYWRIGHT_BROWSERS_PATH, which the shared-browser MCP needs. Variables an
+// MCP server needs beyond these belong in its configured environment.
+func mcpInheritEnv() func(string) bool { return executorEnvAllowed }
+
 // withExecKeep adds envExecKeep to the configured environment of an MCP stdio
 // server that runs as the executor, so the drop shim keeps those variables.
 func withExecKeep(p ExecPrivilege, env map[string]string) map[string]string {

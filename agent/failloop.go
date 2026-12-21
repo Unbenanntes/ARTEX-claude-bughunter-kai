@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/Autumn-27/norma/harness"
 )
 
 // ErrFailLoopDetected is the sentinel for a repeated deterministic tool
@@ -106,12 +108,15 @@ func (d *failLoopDetector) onToolResult(toolUseID, output string, isError bool) 
 	if !ok {
 		return nil
 	}
-	if isError && (strings.Contains(output, WorkerBudgetWrapup) || strings.Contains(output, toolNotOfferedRefusal)) {
+	if isError && (strings.Contains(output, WorkerBudgetWrapup) || strings.Contains(output, toolNotOfferedRefusal) ||
+		strings.Contains(output, harness.HiddenToolRefusalMarker)) {
 		// The harness's budget wrap-up refusal (hook-prepended
 		// "Blocked by hook: " + WorkerBudgetWrapup), or the refusal of a
-		// tool the wrap-up phase hides: the call never ran, so this is not
-		// a tool failure. It neither counts toward the threshold nor clears
-		// an existing count.
+		// tool the wrap-up phase hides (by this package's offered-tool gate,
+		// or by Norma itself, which now refuses hidden and deferred tools
+		// before any hook runs): the call never ran, so this is not a tool
+		// failure. It neither counts toward the threshold nor clears an
+		// existing count.
 		return nil
 	}
 	if !isError {

@@ -100,7 +100,14 @@ func serve(name, encoded string) error {
 	}
 	ctx := context.Background()
 	initCtx, initCancel := context.WithTimeout(ctx, 90*time.Second)
-	client, err := mcp.NewStdioClient(initCtx, name, profile.Command, profile.Env, profile.Args...)
+	// The bridge runs in the MCP sandbox container, whose environment the runner
+	// builds (sandbox.mcpContainerEnv plus the image's ENV, e.g. JAVA_HOME) and
+	// which holds no host secrets, so the server keeps inheriting all of it as it
+	// did before Norma narrowed its default to an allowlist.
+	client, err := mcp.NewStdioClientWithOptions(initCtx, name, profile.Command, mcp.StdioOptions{
+		Env:        profile.Env,
+		InheritEnv: func(string) bool { return true },
+	}, profile.Args...)
 	initCancel()
 	if err != nil {
 		return err
