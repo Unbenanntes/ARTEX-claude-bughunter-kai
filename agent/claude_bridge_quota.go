@@ -321,8 +321,11 @@ func (e *bridgeCallError) PinnedToProfile() bool { return true }
 
 func pinBridgeError(err error) error {
 	// A cancelled call is the caller's own doing and already never fails over;
-	// it stays the bare context error callers compare against.
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	// it stays the bare context error callers compare against. A stalled turn
+	// (llmTimeoutError) unwraps to DeadlineExceeded too, but is the bridge's
+	// failure, so it is pinned like the rest.
+	var stall *llmTimeoutError
+	if err == nil || !errors.As(err, &stall) && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 		return err
 	}
 	var pinned interface{ PinnedToProfile() bool }

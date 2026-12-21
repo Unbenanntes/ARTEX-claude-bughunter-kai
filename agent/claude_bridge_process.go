@@ -158,6 +158,10 @@ type bridgeEvent struct {
 	Tools      []string         `json:"tools,omitempty"`  // session_init
 	Model      string           `json:"model,omitempty"`  // session_init
 	Models     []ClaudeModel    `json:"models,omitempty"` // models
+	// api_retry
+	Attempt      int   `json:"attempt,omitempty"`
+	RetryDelayMS int64 `json:"retry_delay_ms,omitempty"`
+	ErrorStatus  *int  `json:"error_status,omitempty"`
 
 	raw []byte // the line as received, for the raw-response capture
 }
@@ -276,6 +280,12 @@ type bridgeHost struct {
 	quotas      *bridgeQuotas  // the subscription holds, one per login (credential key)
 	windows     *bridgeWindows // the latest reading of each window, per login
 
+	// turnIdle and firstEventWait bound a turn's silence (claudeBridgeProvider.turn):
+	// ARTEX_LLM_STREAM_IDLE_TIMEOUT once the reply streams, before that the
+	// longer of it and ARTEX_LLM_RESPONSE_HEADER_TIMEOUT. Tests lower them.
+	turnIdle       time.Duration
+	firstEventWait time.Duration
+
 	mu        sync.Mutex
 	proc      *bridgeProc
 	gen       uint64
@@ -318,7 +328,9 @@ func newBridgeHost(launch func() (bridgeLaunch, error), idle time.Duration, maxS
 	if maxSessions <= 0 {
 		maxSessions = bridgeMaxSessions
 	}
-	return &bridgeHost{launch: launch, idle: idle, maxSessions: maxSessions, maxLine: bridgeMaxLine, quotas: newBridgeQuotas(claudeQuotaStop), windows: newBridgeWindows(),
+	turnIdle := LLMStreamIdleTimeout()
+	return &bridgeHost{launch: launch, idle: idle, maxSessions: maxSessions, maxLine: bridgeMaxLine,
+		turnIdle: turnIdle, firstEventWait: max(turnIdle, LLMResponseHeaderTimeout()), quotas: newBridgeQuotas(claudeQuotaStop), windows: newBridgeWindows(),
 		subs: map[string]*bridgeSub{}, sessions: map[string]*bridgeSession{}, creds: map[string]bridgeCred{}}
 }
 

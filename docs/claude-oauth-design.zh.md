@@ -89,7 +89,7 @@ CLI 自己的自动压缩（`DISABLE_AUTO_COMPACT=1`）和工具搜索（`ENABLE
 
 ## 6. 协议（v3）
 
-换行分隔的 JSON。sidecar 启动时先发一行 `ready`（带协议版本和 SDK 版本），版本不对宿主拒绝启动；stdin 一关就关掉所有会话并退出，宿主死了不会留下 CLI 进程。v2 比 v1 多了 `rate_limit`、`session_init` 两个事件和"非宿主工具即失步"的规则。v3 加了错误种类 `refusal`（带 `category`）：被拒的回复不再以 `turn_done` 结束，v2 的 sidecar 会把它当成正常回复交给新宿主，所以必须升版本（第 7.1 节）。
+换行分隔的 JSON。sidecar 启动时先发一行 `ready`（带协议版本和 SDK 版本），版本不对宿主拒绝启动；stdin 一关就关掉所有会话并退出，宿主死了不会留下 CLI 进程。v2 比 v1 多了 `rate_limit`、`session_init` 两个事件和"非宿主工具即失步"的规则。v3 加了错误种类 `refusal`（带 `category`）：被拒的回复不再以 `turn_done` 结束，v2 的 sidecar 会把它当成正常回复交给新宿主，所以必须升版本（第 7.1 节）。v5 在回合进行中转发 `ping` 帧并把 CLI 的 API 重试报成 `api_retry` 事件：bridge 绕过了 HTTP transport，也就绕过了 `llm_timeout.go` 的流超时，宿主改为自己给每个回合计时（回复开始前按响应头超时，开始后按流空闲超时，每个事件重置，`api_retry` 加上它的等待时间），超时就中断并丢掉会话、返回和 HTTP provider 一样的超时错误；v4 的 sidecar 不发这两种信号，安静但正常的回合（不显示思考内容的长思考、CLI 的退避重试）会被误判，所以升版本。
 
 | 方向 | 消息 | 作用 |
 |---|---|---|

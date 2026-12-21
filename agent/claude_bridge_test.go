@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/llmpolicy"
+	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
@@ -38,6 +39,10 @@ import (
 //	child                         starts a child process that sleeps (as a CLI would), then
 //	                              a text turn "child <pid>"
 //	hang                          message_start, then nothing until interrupt
+//	silent                        nothing at all until interrupt
+//	pings:<n>                     message_start, n pings 100ms apart, then a text turn "pinged"
+//	retry:<ms>                    an api_retry event announcing <ms>, that long of silence,
+//	                              then a text turn "retried"
 //	desync:<text>                 a text turn, then the session is closed while idle
 //	localfail:<kind>              a turn_error of that kind with no HTTP status, every time
 //	flaky:<kind>                  the same, but only the first time this exact prompt is seen
@@ -248,6 +253,21 @@ func runFakeBridge(in io.Reader, out io.Writer, logPath string) int {
 		case directive == "hang":
 			stream(c.Session, c.Turn, map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_" + c.Turn, "usage": usage}})
 			s.hung = c.Turn
+		case directive == "silent":
+			s.hung = c.Turn
+		case strings.HasPrefix(directive, "pings:"):
+			n, _ := strconv.Atoi(strings.TrimPrefix(directive, "pings:"))
+			stream(c.Session, c.Turn, map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_" + c.Turn + "_0", "usage": usage}})
+			for range n {
+				time.Sleep(100 * time.Millisecond)
+				stream(c.Session, c.Turn, map[string]any{"type": "ping"})
+			}
+			text(c.Session, c.Turn, "pinged")
+		case strings.HasPrefix(directive, "retry:"):
+			ms, _ := strconv.Atoi(strings.TrimPrefix(directive, "retry:"))
+			emit(map[string]any{"type": "api_retry", "session": c.Session, "turn": c.Turn, "attempt": 1, "max_retries": 10, "retry_delay_ms": ms, "error_status": 529})
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+			text(c.Session, c.Turn, "retried")
 		default:
 			text(c.Session, c.Turn, "ok")
 		}
@@ -724,6 +744,90 @@ func TestClaudeBridgeContextCancellation(t *testing.T) {
 	last := cmds[len(cmds)-1]
 	if last.Type != "open" || last.Session == hung {
 		t.Fatalf("commands %s", commandTypes(cmds))
+	}
+}
+
+// A turn that goes silent is cut off like a stalled HTTP stream (llm_timeout.go):
+// the session is interrupted and dropped, and the call fails with the same
+// timeout error the HTTP providers return (retryable, pinned to the profile).
+// Before the reply's first stream frame the response-header bound applies.
+func TestClaudeBridgeStalledTurnTimesOut(t *testing.T) {
+	for _, c := range []struct {
+		directive string
+		sentinel  error
+	}{
+		{"hang", ErrLLMStreamIdleTimeout},
+		{"silent", ErrLLMResponseHeaderTimeout},
+	} {
+		t.Run(c.directive, func(t *testing.T) {
+			logs := captureBridgeLogs(t)
+			h, logPath := newFakeBridgeHost(t, time.Hour)
+			h.turnIdle, h.firstEventWait = 300*time.Millisecond, 400*time.Millisecond
+			p := newFakeBridgeProvider(t, h)
+			ctx := transcript.WithSessionID(context.Background(), "exp1-worker-stall-"+c.directive)
+			tools := []llm.ToolSchema{bridgeLookupTool}
+			start := time.Now()
+			_, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: []llm.Message{llm.UserText(c.directive)}, Tools: tools})
+			if !errors.Is(err, c.sentinel) || !errors.Is(err, context.DeadlineExceeded) || !llmpool.Pinned(err) {
+				t.Fatalf("err %v", err)
+			}
+			if d := time.Since(start); d > 3*time.Second {
+				t.Fatalf("the stall took %v to notice", d)
+			}
+			cmds := waitForCommands(t, logPath, func(c []fakeBridgeCmd) bool { return hasCommand(c, "interrupt", "") })
+			stalled := cmds[0].Session
+			if len(bridgeLogs(logs, "[claude-bridge] turn stalled, session dropped")) != 1 {
+				t.Fatal("the stall was not logged")
+			}
+			// The dropped session is never reused.
+			if msg, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: []llm.Message{llm.UserText("say:after")}, Tools: tools}); err != nil || msg.Text() != "after" {
+				t.Fatalf("%q %v", msg.Text(), err)
+			}
+			if last := opensOf(fakeBridgeCommands(t, logPath)); len(last) != 2 || last[1].Session == stalled {
+				t.Fatalf("commands %s", commandTypes(fakeBridgeCommands(t, logPath)))
+			}
+		})
+	}
+}
+
+// Quiet but alive is not stalled: pings restart the timer, an announced API
+// retry extends it by its delay, and the time between turns (the host running
+// tools) is not a turn's to count.
+func TestClaudeBridgeQuietTurnsAreNotStalls(t *testing.T) {
+	h, logPath := newFakeBridgeHost(t, time.Hour)
+	h.turnIdle, h.firstEventWait = 300*time.Millisecond, 300*time.Millisecond
+	p := newFakeBridgeProvider(t, h)
+	ctx := transcript.WithSessionID(context.Background(), "exp1-worker-quiet")
+	tools := []llm.ToolSchema{bridgeLookupTool}
+	hist := []llm.Message{llm.UserText("pings:6")}
+	msg, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools})
+	if err != nil || msg.Text() != "pinged" {
+		t.Fatalf("pings: %q %v", msg.Text(), err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	hist = append(hist, msg, llm.UserText("retry:600"))
+	msg, _, _, err = bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools})
+	if err != nil || msg.Text() != "retried" {
+		t.Fatalf("retry: %q %v", msg.Text(), err)
+	}
+	if got := commandTypes(fakeBridgeCommands(t, logPath)); got != "open,continue" {
+		t.Fatalf("commands %s", got)
+	}
+}
+
+func TestBridgeRetryDelay(t *testing.T) {
+	for _, c := range []struct {
+		ev   bridgeEvent
+		want time.Duration
+	}{
+		{bridgeEvent{Type: "api_retry", RetryDelayMS: 2500}, 2500 * time.Millisecond},
+		{bridgeEvent{Type: "api_retry", RetryDelayMS: -1}, 0},
+		{bridgeEvent{Type: "api_retry", RetryDelayMS: 1 << 62}, bridgeMaxRetryDelay},
+		{bridgeEvent{Type: "stream", RetryDelayMS: 2500}, 0},
+	} {
+		if got := bridgeRetryDelay(c.ev); got != c.want {
+			t.Errorf("%+v: %v, want %v", c.ev, got, c.want)
+		}
 	}
 }
 

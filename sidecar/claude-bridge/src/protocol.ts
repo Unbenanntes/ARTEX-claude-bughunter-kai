@@ -2,7 +2,10 @@
 // stdin (commands) and stdout (events); stderr carries logs only. PROTOCOL.md
 // is the prose version of this file and must change with it.
 
-export const PROTOCOL_VERSION = 4;
+// Version 5: ping stream frames are forwarded during a turn and the CLI's
+// API retries are reported (api_retry), so the host can tell a quiet but
+// healthy turn from a stalled one.
+export const PROTOCOL_VERSION = 5;
 
 /** A host tool as norma describes it: the schema is served to the CLI byte-identical. */
 export interface HostTool {
@@ -129,6 +132,7 @@ export type BridgeEvent =
   | { type: "turn_error"; session: string; turn: string; error: BridgeError }
   | { type: "session_closed"; session: string; reason: string }
   | { type: "rate_limit"; session: string; turn?: string; info: RateLimitInfo }
+  | { type: "api_retry"; session: string; turn: string; attempt?: number; max_retries?: number; retry_delay_ms?: number; error_status?: number | null }
   | { type: "session_init"; session: string; tools: string[]; model?: string }
   | { type: "models"; id: string; models: ModelEntry[] }
   | { type: "error"; session?: string; id?: string; message: string; error?: BridgeError };

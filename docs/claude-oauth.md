@@ -50,6 +50,7 @@ Fixed runtime parameters:
 
 - **Session lifecycle**: Idle SDK sessions close after 30 minutes. The sidecar process stops automatically after 30 minutes with no active sessions or calls.
 - **Concurrency cap**: Each sidecar keeps up to 16 live CLI sessions. Opening another one evicts the least-recently-used idle session; busy sessions are never evicted, so the count can briefly exceed 16.
+- **Stall timeout**: A turn that receives nothing from the CLI (not even a keep-alive ping) for `ARTEX_LLM_STREAM_IDLE_TIMEOUT` (default 3 minutes; before the reply starts, the longer of that and `ARTEX_LLM_RESPONSE_HEADER_TIMEOUT`, default 5 minutes) is interrupted, its session dropped, and the call fails with the same retryable stream-timeout error as a stalled HTTP provider. Retries the CLI announces extend the wait by their delay; tool execution between turns does not count.
 - **Quota stop threshold**: New turns pause when any limiting usage window (five-hour, weekly or per-model) reaches 90%.
 - **Refusal fallback**: Off by default. With `ARTEX_CLAUDE_REFUSAL_FALLBACK=1`, turns halted by model safeguards switch that conversation to `claude-opus-5`; otherwise the refusal is returned as the call's error.
 - **Proxy handling**: Profile proxies must use `http://` or `https://`; the proxy is set as `HTTP(S)_PROXY` for that session's CLI process and is also used for the model list. Inherited `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` are ignored.

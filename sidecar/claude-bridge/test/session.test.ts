@@ -806,3 +806,25 @@ describe("command line limit", () => {
     await h.waitEvent("error", (e) => /longer than 1024 bytes/.test(e.message));
   });
 });
+
+describe("turn liveness", () => {
+  it("forwards pings and reports API retries during a turn only", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1", []));
+    const q = await h.query();
+    const retry = { type: "system", subtype: "api_retry", attempt: 1, max_retries: 10, retry_delay_ms: 2500, error_status: 529, error: "server_error", uuid: "u-retry", session_id: "cli" } as unknown as SDKMessage;
+    q.emit(retry, messageStart("msg_1"), se({ type: "ping" }), ...textBlock(0, "Hi"), se({ type: "ping" }), ...messageEnd("end_turn"));
+    await h.waitEvent("turn_done");
+    const r = await h.waitEvent("api_retry");
+    assert.deepEqual(r, { type: "api_retry", session: "s1", turn: "t1", attempt: 1, max_retries: 10, retry_delay_ms: 2500, error_status: 529 });
+    assert.deepEqual(
+      h.streamEvents("t1").map((e) => e.type),
+      ["message_start", "ping", "content_block_start", "content_block_delta", "content_block_stop", "ping", "message_delta", "message_stop"],
+    );
+    // Idle: nothing to report, nothing that could be mistaken for a turn.
+    const before = h.events.length;
+    q.emit(se({ type: "ping" }), retry, resultMsg());
+    await tick(30);
+    assert.deepEqual(h.events.slice(before), []);
+  });
+});
