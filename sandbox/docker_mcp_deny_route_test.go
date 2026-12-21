@@ -24,14 +24,14 @@ func TestMCPRouteKeepsTheTaskDenyRules(t *testing.T) {
 		t.Fatalf("proxy block rules after exec setup = %q, want %q", got, wantEnv)
 	}
 
-	rs, err := NewRunnerServer("token", "test", b)
+	rs, err := NewRunnerServer("test-runner-token", "test", b)
 	if err != nil {
 		t.Fatal(err)
 	}
 	post := func(body string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodPost, "/v1/tasks/t1/mcp", strings.NewReader(body))
-		r.Header.Set("Authorization", "Bearer token")
+		r.Header.Set("Authorization", "Bearer test-runner-token")
 		w := httptest.NewRecorder()
 		rs.Handler().ServeHTTP(w, r)
 		return w

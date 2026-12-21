@@ -43,11 +43,11 @@ func TestMCPProfilesAreAdministratorConfiguration(t *testing.T) {
 
 func TestMCPRouteRejectsRuntimeOverrides(t *testing.T) {
 	b := NewDockerBackend(DockerConfig{})
-	rs, _ := NewRunnerServer("token", "test", b)
+	rs, _ := NewRunnerServer("test-runner-token", "test", b)
 	base := `{"server":"rea","method":"list","timeout_ms":1000`
 	for _, extra := range []string{`,"image":"attacker:latest"`, `,"command":"/bin/sh"`, `,"env":{"PATH":"/workspace"}`, `,"mounts":["/:/host"]`, `,"memory_mib":32768`} {
 		r := httptest.NewRequest("POST", "/v1/tasks/task/mcp", strings.NewReader(base+extra+`}`))
-		r.Header.Set("Authorization", "Bearer token")
+		r.Header.Set("Authorization", "Bearer test-runner-token")
 		w := httptest.NewRecorder()
 		rs.Handler().ServeHTTP(w, r)
 		if w.Code != 400 {
@@ -153,9 +153,9 @@ func TestMCPActiveTimeoutResetsOnlyMCP(t *testing.T) {
 func TestMCPSetupTimeoutIsNotRunnerOutage(t *testing.T) {
 	b := newFakeDockerBackend(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 	seedMCP(t, b)
-	rs, _ := NewRunnerServer("token", "test", b)
+	rs, _ := NewRunnerServer("test-runner-token", "test", b)
 	r := httptest.NewRequest("POST", "/v1/tasks/t1/mcp", strings.NewReader(`{"server":"fixture","method":"list","timeout_ms":20}`))
-	r.Header.Set("Authorization", "Bearer token")
+	r.Header.Set("Authorization", "Bearer test-runner-token")
 	w := httptest.NewRecorder()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()

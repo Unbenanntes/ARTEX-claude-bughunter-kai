@@ -176,3 +176,40 @@ func TestOpenRefusesCertificateWithoutKey(t *testing.T) {
 		t.Errorf("a key was created beside the stale certificate: %v", err)
 	}
 }
+
+// A new CA may only issue TLS server certificates: no code signing, e-mail
+// or time stamping usage that a client trusting it would also accept. The host
+// certificates it signs still verify for server authentication.
+func TestNewCAServerAuthOnly(t *testing.T) {
+	data, err := newCAFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := parseCA(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := &ca.RootCert
+	if len(root.ExtKeyUsage) != 1 || root.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth || len(root.UnknownExtKeyUsage) != 0 {
+		t.Fatalf("CA extended key usage = %v %v, want server auth only", root.ExtKeyUsage, root.UnknownExtKeyUsage)
+	}
+	if !root.IsCA || root.KeyUsage&x509.KeyUsageCertSign == 0 {
+		t.Fatalf("not a signing CA: IsCA=%v KeyUsage=%v", root.IsCA, root.KeyUsage)
+	}
+	leaf, err := ca.DummyCert("target.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	crt, err := x509.ParseCertificate(leaf.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(root)
+	if _, err := crt.Verify(x509.VerifyOptions{DNSName: "target.example", Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}); err != nil {
+		t.Fatalf("host certificate does not verify for server auth: %v", err)
+	}
+	if _, err := crt.Verify(x509.VerifyOptions{DNSName: "target.example", Roots: pool, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}}); err == nil {
+		t.Fatal("host certificate verifies for code signing")
+	}
+}

@@ -159,13 +159,39 @@ func ValidateEnv(env map[string]string) error {
 	return nil
 }
 
+// isPanelSecretEnvName reports whether name looks like a credential beyond the
+// contract patterns of IsForbiddenEnvName: connection strings (DATABASE_URL,
+// *_DSN), *APIKEY*, *SECRET*, *PASSWORD* / *PASSWD*, *_PASS, *CREDENTIAL*, and
+// the LLM providers' ANTHROPIC_* and OPENAI_* (base URLs and organisation ids
+// included: the worker talks to targets, never to the panel's model). Only
+// FilterPanelEnv drops these: the panel's own environment holds the database
+// URL and the model keys, and a worker runs whatever the model or a target
+// gets it to run, so none of it may reach a worker. The runner's ValidateEnv
+// keeps to the contract, so an MCP profile an administrator configured
+// explicitly is not refused by these broader names.
+func isPanelSecretEnvName(name string) bool {
+	u := toUpperFast(strings.TrimSpace(name))
+	if u == "DATABASE_URL" || strings.HasSuffix(u, "_DSN") || strings.HasSuffix(u, "_PASS") ||
+		strings.HasPrefix(u, "ANTHROPIC_") || strings.HasPrefix(u, "OPENAI_") {
+		return true
+	}
+	for _, part := range []string{"APIKEY", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL"} {
+		if strings.Contains(u, part) {
+			return true
+		}
+	}
+	return false
+}
+
 // FilterPanelEnv strips forbidden variables from an ambient/session env slice before
 // sending additive env vars from the panel to the runner (the runner still validates strictly).
+// Besides the names the runner refuses, it drops credential-looking names
+// (isPanelSecretEnvName).
 func FilterPanelEnv(kvs []string) map[string]string {
 	out := make(map[string]string)
 	for _, kv := range kvs {
 		k, v, ok := strings.Cut(kv, "=")
-		if !ok || !isValidEnvName(k) || IsForbiddenEnvName(k) || isReservedEnvName(k) || len(v) > MaxEnvValueBytes || strings.IndexByte(v, 0) >= 0 {
+		if !ok || !isValidEnvName(k) || IsForbiddenEnvName(k) || isReservedEnvName(k) || isPanelSecretEnvName(k) || len(v) > MaxEnvValueBytes || strings.IndexByte(v, 0) >= 0 {
 			continue
 		}
 		// Never override worker home variables from panel process env.

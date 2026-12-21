@@ -171,7 +171,12 @@ func TestRunnerTokenRefusesAMissingOrUnexpandedToken(t *testing.T) {
 			t.Errorf("the refusal of %q prints the token: %s", bad, msg)
 		}
 	}
-	for _, ok := range []string{"testtoken", strings.Repeat("0123456789abcdef", 4), "pa$$word"} {
+	// A short token is refused too (sandbox.MinRunnerTokenLen).
+	t.Setenv(sandbox.EnvRunnerToken, "testtoken")
+	if token, err := runnerToken(); err == nil || token != "" || strings.Contains(err.Error(), "testtoken") {
+		t.Errorf("runnerToken() with a short token: token %q, error %v; want a refusal that does not print it", token, err)
+	}
+	for _, ok := range []string{"testtoken-for-the-runner", strings.Repeat("0123456789abcdef", 4), "pa$$word-for-the-runner"} {
 		t.Setenv(sandbox.EnvRunnerToken, "  "+ok+"\n")
 		if token, err := runnerToken(); err != nil || token != ok {
 			t.Errorf("runnerToken() with %q: token %q, error %v; want the token", ok, token, err)

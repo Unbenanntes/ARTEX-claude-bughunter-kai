@@ -35,7 +35,7 @@ cd ARTEX-claude-bughunter
 Edit `.env` and set the required secrets:
 
 - `POSTGRES_PASSWORD`: Choose a strong database password.
-- `ARTEX_RUNNER_TOKEN`: Required shared secret between the panel and `artex-runner`. It is empty in `.env.example` on purpose, so each installation gets its own value: paste what `openssl rand -hex 32` prints after `ARTEX_RUNNER_TOKEN=`. Compose refuses to start if this is empty, and it runs no command it finds in `.env`, so `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` is refused too.
+- `ARTEX_RUNNER_TOKEN`: Required shared secret between the panel and `artex-runner`. It is empty in `.env.example` on purpose, so each installation gets its own value: paste what `openssl rand -hex 32` prints after `ARTEX_RUNNER_TOKEN=`. Compose refuses to start if this is empty, and it runs no command it finds in `.env`, so `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` is refused too. The panel and the runner refuse a token shorter than 16 characters.
 
 In PowerShell, where `cp` and `openssl` may be missing:
 
@@ -160,7 +160,9 @@ By default, ARTEX binds `127.0.0.1:8787`. To access an instance running on a rem
 ssh -L 8787:127.0.0.1:8787 user@server
 ```
 
-Then browse to `http://localhost:8787` locally. If you explicitly need to listen on external interfaces, set `ARTEX_BIND_ADDR=0.0.0.0` in `.env` and recreate the container (`docker compose up -d artex`, adding the `-f` pair on Docker Desktop), placing the service behind a firewall or authenticated reverse proxy. The one-time setup token only guards initial account creation.
+Then browse to `http://localhost:8787` locally. If you explicitly need to listen on external interfaces, set `ARTEX_BIND_ADDR=0.0.0.0` in `.env` and recreate the container (`docker compose up -d artex`, adding the `-f` pair on Docker Desktop), placing the service behind a firewall or authenticated reverse proxy. The one-time setup token only guards initial account creation. The console answers only to `localhost`, IP addresses and single-label host names (a guard against DNS rebinding); if you open it under a domain name, for example through a reverse proxy, add that name to `ARTEX_ALLOWED_HOSTS` in `.env` (comma-separated), or requests get `421 Misdirected Request`.
+
+The recording proxy published on `127.0.0.1:8788` serves the panel's own tools and the sandbox egress proxies, which authenticate. A client without credentials from outside the `artex` container, such as a browser on the host pointed at it to record manual browsing, is refused unless `ARTEX_CAPTURE_PROXY_OPEN=1` is set in `.env`.
 
 ---
 

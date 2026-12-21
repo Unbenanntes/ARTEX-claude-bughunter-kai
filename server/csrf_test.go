@@ -17,6 +17,10 @@ import (
 // host) with the given headers. A "Cookie" value is the artex_token cookie.
 func csrfRequest(method, path, body string, headers map[string]string) *http.Request {
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		// As the console sends it; the public auth endpoints require it (requestGuard).
+		r.Header.Set("Content-Type", "application/json")
+	}
 	for k, v := range headers {
 		if k == "Cookie" {
 			r.AddCookie(&http.Cookie{Name: "artex_token", Value: v})
@@ -175,15 +179,19 @@ func TestCookieCSRFThroughRealMux(t *testing.T) {
 	// change-password is under /api/auth/*, which requireAuth exempts; the
 	// handler validates the session itself. A cross-origin form post that
 	// carries only the cookie (and knows the old password) must not rotate it.
+	// A text/plain body is refused before the handler (requestGuard, 415).
 	change := `{"old_password":"correct-horse-1","new_password":"attacker-chosen-9"}`
-	for _, headers := range []map[string]string{
-		{"Cookie": tok, "Origin": "https://evil.example", "Content-Type": "text/plain"},
-		{"Cookie": tok, "Origin": "http://example.com", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"},
+	for _, tc := range []struct {
+		headers map[string]string
+		want    int
+	}{
+		{map[string]string{"Cookie": tok, "Origin": "https://evil.example", "Content-Type": "text/plain"}, 415},
+		{map[string]string{"Cookie": tok, "Origin": "http://example.com", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json"}, 401},
 	} {
 		rec = httptest.NewRecorder()
-		h.ServeHTTP(rec, csrfRequest("POST", "/api/auth/change-password", change, headers))
-		if rec.Code != 401 {
-			t.Errorf("change-password with the cookie only (%v): status=%d, want 401", headers["Origin"], rec.Code)
+		h.ServeHTTP(rec, csrfRequest("POST", "/api/auth/change-password", change, tc.headers))
+		if rec.Code != tc.want {
+			t.Errorf("change-password with the cookie only (%v): status=%d, want %d", tc.headers["Origin"], rec.Code, tc.want)
 		}
 	}
 	rec = httptest.NewRecorder()

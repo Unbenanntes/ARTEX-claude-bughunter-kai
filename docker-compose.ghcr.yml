@@ -101,6 +101,14 @@ services:
       # first start).
       ARTEX_SECRET_KEY: ${ARTEX_SECRET_KEY:-}
       ARTEX_TRUSTED_PROXIES: ${ARTEX_TRUSTED_PROXIES:-}
+      # Host names the console answers to besides localhost, IP literals and
+      # single-label names (DNS-rebinding guard): set the domain a reverse
+      # proxy serves it under, comma-separated.
+      ARTEX_ALLOWED_HOSTS: ${ARTEX_ALLOWED_HOSTS:-}
+      # 1 lets clients outside this container (a browser on the host through
+      # the published 127.0.0.1:8788) use the recording proxy without task
+      # credentials; off by default.
+      ARTEX_CAPTURE_PROXY_OPEN: ${ARTEX_CAPTURE_PROXY_OPEN:-}
       # Untrusted-output boundary: on by default (empty = on); set 0 to disable.
       ARTEX_UNTRUSTED_BOUNDARY: ${ARTEX_UNTRUSTED_BOUNDARY:-}
       ARTEX_UPDATE_CHECK: ${ARTEX_UPDATE_CHECK:-}
