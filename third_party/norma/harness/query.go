@@ -655,6 +655,11 @@ func (l *loop) beginSettlement(reason TerminalReason, schemas *[]llm.ToolSchema)
 	return true
 }
 
+// HiddenToolRefusalMarker is part of every refusal of a hidden tool (ARTEX patch
+// N1), so a host can tell such a refusal, which never ran the tool, from a tool
+// failure (for example to keep it out of a repeated-failure count).
+const HiddenToolRefusalMarker = "was not offered to the model on this turn"
+
 // hideTools makes execOne refuse the named tools with reason (ARTEX patch N1).
 // Withholding a schema only stops the model from seeing a tool; a model that
 // names it anyway (prompt injection, or a name remembered from earlier turns)

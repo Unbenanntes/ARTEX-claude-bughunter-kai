@@ -52,7 +52,7 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 	// (ARTEX patch N1): Settlement.DisabledTools during wrap-up, and DeferredTools,
 	// which only ExecuteExtraTool may run (it checks the unlock set).
 	if reason, hidden := l.hiddenReason(use.Name); hidden {
-		return llm.ToolResultText(use.ID, fmt.Sprintf("Error: tool %q is not available: %s", use.Name, reason), true), nil
+		return llm.ToolResultText(use.ID, fmt.Sprintf("Error: tool %q %s (%s), so the call was not executed.", use.Name, HiddenToolRefusalMarker, reason), true), nil
 	}
 	// Arguments that were not valid JSON (malformed or cut off) were replaced by {}
 	// so the history stays replayable; running the tool on {} would act on input

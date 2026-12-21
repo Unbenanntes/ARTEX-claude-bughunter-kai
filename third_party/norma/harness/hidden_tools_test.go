@@ -95,7 +95,7 @@ func TestSettlementDisabledToolIsRefusedDuringWrapUp(t *testing.T) {
 	res := toolResults(term.Messages)
 	for _, id := range []string{"c2", "c3"} {
 		r, ok := res[id]
-		if !ok || !r.IsError || !strings.Contains(resultText(r), "disabled for the wrap-up phase") {
+		if !ok || !r.IsError || !strings.Contains(resultText(r), "disabled for the wrap-up phase") || !strings.Contains(resultText(r), HiddenToolRefusalMarker) {
 			t.Fatalf("wrap-up call %s: result %+v, want an error refusing the disabled tool", id, r)
 		}
 	}
@@ -134,7 +134,7 @@ func TestDeferredToolRunsOnlyThroughExecuteExtraTool(t *testing.T) {
 	}
 	res := toolResults(term.Messages)
 	for _, id := range []string{"x2", "x3"} {
-		if r := res[id]; !r.IsError || !strings.Contains(resultText(r), "deferred tool") {
+		if r := res[id]; !r.IsError || !strings.Contains(resultText(r), "deferred tool") || !strings.Contains(resultText(r), HiddenToolRefusalMarker) {
 			t.Fatalf("direct call %s: %+v, want a deferred-tool refusal", id, r)
 		}
 	}
