@@ -2,8 +2,32 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import mermaid from "astro-mermaid";
-import { sections, repo } from "./scripts/manifest.mjs";
+import fs from "node:fs";
+import { sections, routeOf, repo } from "./scripts/manifest.mjs";
 import { site, base } from "./site.config.mjs";
+
+const repoRoot = new URL("..", import.meta.url);
+const hasChinese = (item) =>
+  !item.generated && item.src.endsWith(".md") && fs.existsSync(new URL(item.src.replace(/\.md$/, ".zh.md"), repoRoot));
+
+// The sidebar, built from the manifest: one group per section, sub-groups
+// where the manifest has them, and each page under its short label in both
+// languages. Pages without a Chinese version are marked so the Chinese
+// sidebar can flag them (see custom.css).
+const sidebarItem = (section) => (item) =>
+  item.group
+    ? {
+        label: item.group.en,
+        translations: { "zh-CN": item.group["zh-CN"] },
+        collapsed: item.collapsed ?? false,
+        items: item.items.map(sidebarItem(section)),
+      }
+    : {
+        slug: routeOf(section, item),
+        ...(item.label && { label: item.label.en, translations: { "zh-CN": item.label["zh-CN"] } }),
+        ...(item.badge && { badge: item.badge }),
+        attrs: hasChinese(item) ? {} : { "data-en-only": "" },
+      };
 
 export default defineConfig({
   site,
@@ -30,14 +54,16 @@ export default defineConfig({
       customCss: ["./src/styles/custom.css"],
       // Adds the upstream credit line under every page.
       components: { Footer: "./src/components/Footer.astro" },
-      // One sidebar group per manifest section; pages inside are ordered by the
-      // `sidebar.order` that scripts/sync-docs.mjs writes from the manifest.
       sidebar: sections.map((s) => ({
         label: s.label.en,
         translations: { "zh-CN": s.label["zh-CN"] },
-        collapsed: s.dir === "archive" || s.dir === "development",
-        items: [{ autogenerate: { directory: s.dir } }],
+        collapsed: s.collapsed ?? false,
+        items: s.items.map(sidebarItem(s)),
       })),
+      // Code blocks: a touch smaller than body text, with room between lines.
+      expressiveCode: {
+        styleOverrides: { codeFontSize: "0.875rem", codeLineHeight: "1.65", borderRadius: "0.5rem" },
+      },
       pagination: true,
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
     }),
