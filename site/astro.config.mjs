@@ -14,7 +14,7 @@ export default defineConfig({
     // It must run before Starlight's Markdown processing.
     mermaid({ theme: "neutral", autoTheme: true, enableLog: false }),
     starlight({
-      title: "ARTEX claude-oauth fork",
+      title: "ARTEX-claude-bughunter-kai",
       description:
         "Self-hosted multi-agent pentest platform, running on a Claude subscription. Documentation for the hannesgao fork of ARTEX.",
       logo: { src: "./public/logo.svg", alt: "ARTEX" },

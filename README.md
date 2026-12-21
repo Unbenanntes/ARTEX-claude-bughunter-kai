@@ -2,11 +2,11 @@
 
 <img src="web/public/logo.svg" width="84" alt="ARTEX logo" />
 
-# ARTEX (claude-oauth fork)
+# ARTEX-claude-bughunter-kai
 
-Run [ARTEX](https://github.com/BaaRai/ARTEX) on a personal Claude subscription instead of a pay-per-token API key.
+Run [ARTEX](https://github.com/BaaRai/ARTEX) on a personal Claude subscription instead of a pay-per-token API key. *Kai* (改, "modified") marks this hardened and documented fork.
 
-**[Documentation](https://hannesgao.github.io/ARTEX-claude-bughunter/)** · [中文文档](https://hannesgao.github.io/ARTEX-claude-bughunter/zh-cn/) · [简体中文 README](README.zh.md) · [Upstream ARTEX](https://github.com/BaaRai/ARTEX)
+**[Documentation](https://hannesgao.github.io/ARTEX-claude-bughunter-kai/)** · [中文文档](https://hannesgao.github.io/ARTEX-claude-bughunter-kai/zh-cn/) · [简体中文 README](README.zh.md) · [Upstream ARTEX](https://github.com/BaaRai/ARTEX)
 
 </div>
 
@@ -16,7 +16,7 @@ Run [ARTEX](https://github.com/BaaRai/ARTEX) on a personal Claude subscription i
 
 ![Bridge deployment view](docs/claude-oauth/diagrams/bridge-deployment.svg)
 
-This repository is [hannesgao/ARTEX-claude-bughunter](https://github.com/hannesgao/ARTEX-claude-bughunter), a fork of [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter), which built the Claude subscription bridge on top of [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX).
+This repository is [hannesgao/ARTEX-claude-bughunter-kai](https://github.com/hannesgao/ARTEX-claude-bughunter-kai), a fork of [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter), which built the Claude subscription bridge on top of [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX).
 
 > Check Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) and your plan's terms before using subscription login this way. Standard API-key profiles still work as usual.
 
@@ -25,8 +25,8 @@ This repository is [hannesgao/ARTEX-claude-bughunter](https://github.com/hannesg
 Requires Docker (Compose v2 and Buildx), plus the Claude Code CLI on any machine with a browser to generate a token.
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter.git
-cd ARTEX-claude-bughunter
+git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+cd ARTEX-claude-bughunter-kai
 cp .env.example .env
 # Edit .env: set POSTGRES_PASSWORD (openssl rand -hex 24) and ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
 
@@ -47,7 +47,7 @@ Build from this checkout: upstream's GHCR images and release binaries do not con
 
 ## Documentation
 
-The docs site is at **https://hannesgao.github.io/ARTEX-claude-bughunter/**. The same pages are in [`docs/`](docs/):
+The docs site is at **https://hannesgao.github.io/ARTEX-claude-bughunter-kai/**. The same pages are in [`docs/`](docs/):
 
 - Getting started: [Overview](docs/getting-started/overview.md) · [Quick start](docs/getting-started/quick-start.md) · [Install guide](docs/getting-started/install.md) · [Bug bounty setup](docs/getting-started/bug-bounty-setup.md) · [How it works](docs/getting-started/how-it-works.md) · [Features](docs/getting-started/features.md)
 - Claude subscription bridge: [Usage guide](docs/claude-oauth/index.md) · [Design](docs/claude-oauth/design.md) · [Implementation notes](docs/claude-oauth/implementation-notes.md) · [Sidecar protocol](sidecar/claude-bridge/PROTOCOL.md)

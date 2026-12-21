@@ -27,8 +27,8 @@ ARTEX is self-hosted. The primary deployment method is Docker Compose, which bui
 ### 1. Clone and Configure `.env`
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter.git
-cd ARTEX-claude-bughunter
+git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+cd ARTEX-claude-bughunter-kai
 [ -f .env ] || cp .env.example .env   # keeps an existing .env
 ```
 
@@ -101,8 +101,8 @@ curl -sS http://127.0.0.1:8787/api/health
 On native Linux hosts, `./install.sh` automates `.env` creation, random secret generation, version stamping, and image builds:
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter.git
-cd ARTEX-claude-bughunter
+git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+cd ARTEX-claude-bughunter-kai
 ./install.sh
 ```
 
@@ -188,7 +188,7 @@ Source builds: re-run `npm ci && npm run build` in `sidecar/claude-bridge` after
 Back up three items together (see [docs/operations/index.md](../operations/index.md) for full operational procedures):
 
 1. The PostgreSQL database (`pg_dump`).
-2. `./data` (on Docker Desktop: the `<project>_data` volume, e.g. `artex-claude-bughunter_data`, plus the `./data/tasks` and `./data/egress-audit` bind mounts the runner still uses).
+2. `./data` (on Docker Desktop: the `<project>_data` volume, e.g. `artex-claude-bughunter-kai_data`, plus the `./data/tasks` and `./data/egress-audit` bind mounts the runner still uses).
 3. `./keys/` (`secret.key` and `jwt.key`; or `ARTEX_SECRET_KEY` / the `<project>_keys` volume on Docker Desktop). Encrypted credentials—including `claude-oauth` tokens and API keys—cannot be decrypted from a database dump without `secret.key`.
 
 ---

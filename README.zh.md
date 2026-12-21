@@ -2,11 +2,11 @@
 
 <img src="web/public/logo.svg" width="84" alt="ARTEX logo" />
 
-# ARTEX (claude-oauth fork)
+# ARTEX-claude-bughunter-kai
 
-让 [ARTEX](https://github.com/BaaRai/ARTEX) 直接跑在 Claude 个人订阅上，替代按量计费的 API Key。
+让 [ARTEX](https://github.com/BaaRai/ARTEX) 直接跑在 Claude 个人订阅上，替代按量计费的 API Key。名字里的 *Kai*（改）表示这是经过加固、补全文档的改版。
 
-**[中文文档](https://hannesgao.github.io/ARTEX-claude-bughunter/zh-cn/)** · [English docs](https://hannesgao.github.io/ARTEX-claude-bughunter/) · [English README](README.md) · [上游 ARTEX](https://github.com/BaaRai/ARTEX)
+**[中文文档](https://hannesgao.github.io/ARTEX-claude-bughunter-kai/zh-cn/)** · [English docs](https://hannesgao.github.io/ARTEX-claude-bughunter-kai/) · [English README](README.md) · [上游 ARTEX](https://github.com/BaaRai/ARTEX)
 
 </div>
 
@@ -16,7 +16,7 @@
 
 ![部署视图](docs/claude-oauth/diagrams/bridge-deployment.svg)
 
-本仓库是 [hannesgao/ARTEX-claude-bughunter](https://github.com/hannesgao/ARTEX-claude-bughunter)，fork 自 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter)——Claude 订阅桥接由后者在 [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) 之上实现。
+本仓库是 [hannesgao/ARTEX-claude-bughunter-kai](https://github.com/hannesgao/ARTEX-claude-bughunter-kai)，fork 自 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter)——Claude 订阅桥接由后者在 [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) 之上实现。
 
 > 使用前请自行阅读 Anthropic [法律与合规条款](https://code.claude.com/docs/en/legal-and-compliance)及所属订阅协议；有顾虑可在面板中改配常规 API Key。
 
@@ -25,8 +25,8 @@
 需要 Docker（含 Compose v2、Buildx），并在任意有浏览器的机器上装好 Claude Code CLI 用于生成令牌。
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter.git
-cd ARTEX-claude-bughunter
+git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+cd ARTEX-claude-bughunter-kai
 cp .env.example .env
 # 编辑 .env：填入 POSTGRES_PASSWORD（openssl rand -hex 24）和 ARTEX_RUNNER_TOKEN（openssl rand -hex 32）
 
@@ -47,7 +47,7 @@ docker compose up -d
 
 ## 文档
 
-文档站：**https://hannesgao.github.io/ARTEX-claude-bughunter/zh-cn/**。同样的页面也在 [`docs/`](docs/) 下：
+文档站：**https://hannesgao.github.io/ARTEX-claude-bughunter-kai/zh-cn/**。同样的页面也在 [`docs/`](docs/) 下：
 
 - 入门：[概览](docs/getting-started/overview.zh.md) · [快速开始](docs/getting-started/quick-start.zh.md) · [安装指南](docs/getting-started/install.md) · [Bug bounty 安全配置](docs/getting-started/bug-bounty-setup.zh.md) · [工作原理](docs/getting-started/how-it-works.md) · [功能一览](docs/getting-started/features.md)
 - Claude 订阅桥接：[使用说明](docs/claude-oauth/index.zh.md) · [架构设计](docs/claude-oauth/design.zh.md) · [实现笔记](docs/claude-oauth/implementation-notes.zh.md) · [sidecar 协议](sidecar/claude-bridge/PROTOCOL.md)

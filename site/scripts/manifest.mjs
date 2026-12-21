@@ -164,6 +164,6 @@ export const assets = ["docs/claude-oauth/diagrams/*.svg", "screenshots/*.png"];
 
 export const repo = {
   owner: "hannesgao",
-  name: "ARTEX-claude-bughunter",
+  name: "ARTEX-claude-bughunter-kai",
   branch: "main",
 };

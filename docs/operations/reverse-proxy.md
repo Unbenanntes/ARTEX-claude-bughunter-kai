@@ -64,7 +64,7 @@ default) to the address ARTEX sees the proxy connect from:
   with `ARTEX_TRUSTED_PROXIES=127.0.0.1/32`.
 - **nginx on the host, ARTEX in Docker** (`docker-compose.yml`): the connection reaches the
   container from the Docker bridge gateway (a `172.x` address), not from `127.0.0.1`. Find it with
-  `docker network inspect artex-claude-bughunter_default --format '{{(index .IPAM.Config 0).Gateway}}'`
+  `docker network inspect artex-claude-bughunter-kai_default --format '{{(index .IPAM.Config 0).Gateway}}'`
   (the network is `<project directory>_default`, so adjust the name if your checkout directory
   differs), put `ARTEX_TRUSTED_PROXIES=<gateway>/32` in `.env`, then `docker compose up -d`.
 

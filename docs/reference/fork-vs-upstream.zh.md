@@ -1,6 +1,6 @@
 # 本分支与上游的差异
 
-本仓库（[hannesgao/ARTEX-claude-bughunter](https://github.com/hannesgao/ARTEX-claude-bughunter)）fork 自 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter)；后者在上游 [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) 的基础上加了 Claude 订阅桥接，并定期合并上游。本页列出与上游 ARTEX 的差异、如何合并上游更新，以及需要注意的地方。
+本仓库（[hannesgao/ARTEX-claude-bughunter-kai](https://github.com/hannesgao/ARTEX-claude-bughunter-kai)）fork 自 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter)；后者在上游 [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) 的基础上加了 Claude 订阅桥接，并定期合并上游。本页列出与上游 ARTEX 的差异、如何合并上游更新，以及需要注意的地方。
 
 这里没列出的部分（planner/worker 循环、工具、沙箱、审批、流量捕获、技能、API）都是上游 ARTEX 原样。
 
@@ -70,7 +70,7 @@ remote 的配置如下：
 
 | Remote | 仓库 | 用途 |
 |---|---|---|
-| `origin` | `hannesgao/ARTEX-claude-bughunter` | 本分支，推送到这里 |
+| `origin` | `hannesgao/ARTEX-claude-bughunter-kai` | 本分支，推送到这里 |
 | `upstream` | `cos7/ARTEX-claude-bughunter` | 本分支跟随的桥接 fork，它会合并 `BaaRai/ARTEX` |
 
 用 `git remote -v` 确认。合并新改动：

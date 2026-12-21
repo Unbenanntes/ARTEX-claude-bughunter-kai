@@ -81,7 +81,7 @@ when the database holds encrypted secrets and no key is available.
 Daily cron example (03:20, operator crontab):
 
 ```
-20 3 * * * cd /path/to/ARTEX-claude-bughunter && scripts/backup.sh --with-data >> backups/backup.log 2>&1
+20 3 * * * cd /path/to/ARTEX-claude-bughunter-kai && scripts/backup.sh --with-data >> backups/backup.log 2>&1
 ```
 
 Restore rehearsal, forward-only migrations and key rotation are covered in
@@ -140,7 +140,7 @@ Your data is unaffected: `./data`, the `pgdata` volume and `./skills` are not pa
 ### Option 1: one-click update script
 
 ```bash
-cd ARTEX-claude-bughunter
+cd ARTEX-claude-bughunter-kai
 ./update.sh
 ```
 
@@ -153,7 +153,7 @@ Option ② does not rebuild the `claude-bridge` sidecar; run `npm ci && npm run 
 ### Option 2: Docker (Compose or GHCR image)
 
 ```bash
-cd ARTEX-claude-bughunter
+cd ARTEX-claude-bughunter-kai
 git pull
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
