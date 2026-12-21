@@ -4,7 +4,7 @@ Status: **the former Go/bubblewrap implementation prerequisite is superseded**.
 Reconciled 2026-12-02 against main
 [`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643).
 The historical filename is retained so existing PR/issue links keep working.
-Companion: [scope/audit design and completion matrix](managed-execution-scope-and-audit.md).
+Companion: [scope/audit design and completion matrix](../security/managed-execution-scope-and-audit.md).
 
 ## Decision
 
@@ -22,13 +22,13 @@ alternative backend requires a concrete unmet need and separate acceptance.
 
 ## Implemented execution boundary
 
-Main's [Compose configuration](../docker-compose.yml) and
-[sandbox mode contract](../sandbox/types.go) default to `ARTEX_SANDBOX=required`.
+Main's [Compose configuration](../../docker-compose.yml) and
+[sandbox mode contract](../../sandbox/types.go) default to `ARTEX_SANDBOX=required`.
 `off` is an explicit degraded mode with warnings, not a fallback when Docker fails.
 The panel authenticates to `artex-runner`; the runner controls Docker via its socket.
 The worker receives neither that socket nor the runner's bearer token.
 
-For each task, [DockerBackend](../sandbox/docker.go) creates:
+For each task, [DockerBackend](../../sandbox/docker.go) creates:
 
 - One worker container for that task's command executions, including concurrent
   logical workers. It runs as UID/GID 10001, with a read-only root filesystem,
@@ -50,7 +50,7 @@ task mutually untrusted peers with private per-run credentials/workspaces.
 
 | Area | Main implementation | Remaining acceptance boundary |
 | --- | --- | --- |
-| Runner API | Bearer-authenticated health, exec, kill and delete; structured argv, cwd, filtered environment, timeout and scope fields | This is the actual API in [runner.go](../sandbox/runner.go) and [types.go](../sandbox/types.go), not the old proposed versioned policy/capability/session API. |
+| Runner API | Bearer-authenticated health, exec, kill and delete; structured argv, cwd, filtered environment, timeout and scope fields | This is the actual API in [runner.go](../../sandbox/runner.go) and [types.go](../../sandbox/types.go), not the old proposed versioned policy/capability/session API. |
 | Admission | Required-mode checks fail without a usable runner/Docker; no automatic local execution fallback | Diagnose missing images, credentials, networking and effective host capabilities; startup success alone does not qualify every isolation property. |
 | Worker limits | 2 GiB memory, 2 CPUs, PID limit 512; exec output bounded by the runner | Settings are container-level, shared by sibling executions. They are not an end-to-end task network budget or aggregate accounting for panel/MCP work. |
 | Proxy limits | 256 MiB memory, 0.5 CPU, PID limit 128 | Attribute proxy costs separately; audit/network saturation and failure behavior still need explicit contracts. |
@@ -63,7 +63,7 @@ CPU/memory/PID settings are applied through Docker container creation before
 commands execute. The support matrix must still verify that a particular host
 actually enforces them. Existing task/intent token, turn and wall-clock budgets
 remain authoritative; use their ledger rather than introduce competing accounting.
-The larger budget contract is in the [main design](managed-execution-scope-and-audit.md#remaining-policy-and-authorization-contract).
+The larger budget contract is in the [main design](../security/managed-execution-scope-and-audit.md#remaining-policy-and-authorization-contract).
 
 ## Lifecycle work now merged
 
@@ -80,16 +80,16 @@ different operation. Do not turn process cleanup tests into a claim that every
 existing proxy tunnel is synchronously revoked by a scope edit. Scope revocation,
 long-lived channels and control-plane/policy failure remain explicit test cases.
 
-Relevant regressions: [exec cleanup](../sandbox/exec_cleanup_test.go),
-[concurrency](../sandbox/exec_concurrency_test.go),
-[delete/kill retry](../sandbox/docker_cleanup_test.go),
-[real Docker containment](../sandbox/docker_e2e_test.go) and
-[exec wrapper implementation](../cmd/artex-exec-wrap/main.go).
+Relevant regressions: [exec cleanup](../../sandbox/exec_cleanup_test.go),
+[concurrency](../../sandbox/exec_concurrency_test.go),
+[delete/kill retry](../../sandbox/docker_cleanup_test.go),
+[real Docker containment](../../sandbox/docker_e2e_test.go) and
+[exec wrapper implementation](../../cmd/artex-exec-wrap/main.go).
 
 ## Compatibility and qualification
 
 Preserve the five controller release targets and the Linux amd64/arm64 container
-builds in the [release workflow](../.github/workflows/release.yml). Those are build
+builds in the [release workflow](../../.github/workflows/release.yml). Those are build
 contracts, not evidence of native Windows/macOS isolation. Linux containers on a
 Desktop/VM/remote daemon execute Linux tools; host sharing, credentials, mounts,
 networking, restart/revocation and effective limits need separate tests.

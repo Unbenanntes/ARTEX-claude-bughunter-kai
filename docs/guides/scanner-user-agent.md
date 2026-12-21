@@ -26,7 +26,7 @@ If your configuration has the pre-release key `assessment_identification`, move 
 }
 ```
 
-On their listed origins, task `123` uses `ARTEX-Assessment/1.0 (engagement=FS-17)` and task `456` uses `ARTEX-Assessment/1.0`. Use a reference that both teams can share and that is safe for the receiving service, intermediaries, and their logs. Keep credentials, personal data, and confidential ticket numbers in the private engagement record. See the configuration file search order in the [operations guide](OPS.md#2-configuration-precedence).
+On their listed origins, task `123` uses `ARTEX-Assessment/1.0 (engagement=FS-17)` and task `456` uses `ARTEX-Assessment/1.0`. Use a reference that both teams can share and that is safe for the receiving service, intermediaries, and their logs. Keep credentials, personal data, and confidential ticket numbers in the private engagement record. See the configuration file search order in the [operations guide](../operations/index.md#2-configuration-precedence).
 
 ## Phase 1 coverage
 
@@ -34,13 +34,13 @@ The first phase covers ARTEX HTTP custom-tool requests with a matching live task
 
 The origin list also applies with the target gate or noise profile off. Check the approved scope and origin list before enabling the label. The HTTP custom tool retains the generated label while a redirect chain stays on its initial origin. A change of origin removes the label for the rest of the chain, even if the next origin is listed. When enabled, the target gate evaluates each hop under its existing rules. The enrichment probe stops at redirects. Capture can help inspect the request where the route supports it.
 
-The HTTP custom tool's existing explicit User-Agent setting takes precedence over the assessment label, including an explicitly empty value. With a noise profile active, a configured `ARTEX_TARGET_USER_AGENT` can still fill an empty value. See [configuration precedence](OPS.md#2-configuration-precedence).
+The HTTP custom tool's existing explicit User-Agent setting takes precedence over the assessment label, including an explicitly empty value. With a noise profile active, a configured `ARTEX_TARGET_USER_AGENT` can still fill an empty value. See [configuration precedence](../operations/index.md#2-configuration-precedence).
 
 WebFetch uses the Norma client's own User-Agent. Shell and external tools, browser traffic, model and search providers, MCP, and management calls sit outside this phase.
 
 ### Manual replay
 
-Manual replay can resend an operator-selected assessment label from a capture even after the URL is edited. Review the destination and headers before sending and remove the label when it is inappropriate for that destination. Automatic label generation applies only to the task request paths above. [Replay behavior](traffic-rewrite-rules.md#replay)
+Manual replay can resend an operator-selected assessment label from a capture even after the URL is edited. Review the destination and headers before sending and remove the label when it is inappropriate for that destination. Automatic label generation applies only to the task request paths above. [Replay behavior](../traffic/rewrite-rules.md#replay)
 
 Phase 1 acceptance uses local HTTP receivers to verify the exact wire value for each covered client, with the noise profile on and off and with direct and recorded routes where supported. Include unconfigured tasks, empty references, explicit User-Agents, listed and unlisted destinations, redirects, and requests without a matching task context. Check that a task ID missing at startup stays disabled for that process, generated labels stay within their configured task and origins, and manual replay sends the selected User-Agent without generating an assessment label.
 
@@ -90,8 +90,8 @@ Run the comparison locally with Python 3.9 or newer. The example uses the seven 
 python3 scripts/assessment_waf_check.py docs/examples/assessment-run.json docs/examples/assessment-waf-events.json
 ```
 
-1. The tester prepares a [run record](examples/assessment-run.json) from their own evidence. For a recorded exchange, open **Traffic**, select the request, and copy the agreed public `X-Request-ID` from its response headers. Include the receiver that issues the IDs (`source`), the approved origin, the UTC window, and one entry per request with its public ID, method and exact request target, including its query. Record retries separately. The tester can supply the program's User-Agent, their own value, or omit `expected_user_agent`.
-2. The defender prepares [receiver events](examples/assessment-waf-events.json) independently from that receiver's log. Use the same source name and preserve exact IDs, methods and targets. Use `null` for unavailable fields. The window includes its start and excludes its end. An application log, a reverse proxy or a local HTTP receiver can supply these events.
+1. The tester prepares a [run record](../examples/assessment-run.json) from their own evidence. For a recorded exchange, open **Traffic**, select the request, and copy the agreed public `X-Request-ID` from its response headers. Include the receiver that issues the IDs (`source`), the approved origin, the UTC window, and one entry per request with its public ID, method and exact request target, including its query. Record retries separately. The tester can supply the program's User-Agent, their own value, or omit `expected_user_agent`.
+2. The defender prepares [receiver events](../examples/assessment-waf-events.json) independently from that receiver's log. Use the same source name and preserve exact IDs, methods and targets. Use `null` for unavailable fields. The window includes its start and excludes its end. An application log, a reverse proxy or a local HTTP receiver can supply these events.
 3. Review the JSON report together. A unique ID with matching source, scope, time and activity is **corroborated**, including a block or challenge. A UA-only match is a **candidate**. Duplicate IDs, missing records and conflicting details need investigation. A match identifies a request in the supplied records. The engagement record establishes authorization.
 
 If a program specifies an exact User-Agent, add `--check-required-ua`. In each receiver event, supply `user_agent_values` only when the receiver retained **every** occurrence. For example, `["ExampleResearch/1.0"]` records one value, `[]` records absence, and two entries record duplicate fields. A flattened log field can support a search, but leaves exact delivery indeterminate. This option evaluates the exports offline and has no effect on sending requests.

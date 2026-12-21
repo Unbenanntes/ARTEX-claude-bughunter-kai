@@ -2,7 +2,7 @@
 
 Deterministic, evidence-gated lessons distilled from a multi-week black-box
 external assessment of a governed carrier-tech estate (multiple zones, cloud
-fleet, API gateways, monitoring stacks). Like [rsi-lessons.md](rsi-lessons.md),
+fleet, API gateways, monitoring stacks). Like [rsi-lessons.md](../archive/rsi-lessons.md),
 every rule below carries the mechanic that produced it: each was born from a
 false positive we nearly reported, a negative we nearly mislabelled, or a find
 that no scanner produced. Client details are removed; the mechanics are not.

@@ -54,7 +54,7 @@ An invalid value is a startup error.
    docker compose -f docker-compose.yml -f docker-compose.jepa.yml up -d --build
    ```
 
-`Dockerfile.jepa` installs the Python dependencies from `jepa_service/requirements.lock` with `pip install --require-hashes --only-binary :all:`: every file is checked against a pinned hash and nothing is compiled. That file is the export of `jepa_service/uv.lock`, in which PyTorch is the CPU build on Linux. [jepa_service/README.md](../jepa_service/README.md#dependencies-and-locks) says how to change a dependency.
+`Dockerfile.jepa` installs the Python dependencies from `jepa_service/requirements.lock` with `pip install --require-hashes --only-binary :all:`: every file is checked against a pinned hash and nothing is compiled. That file is the export of `jepa_service/uv.lock`, in which PyTorch is the CPU build on Linux. [jepa_service/README.md](../../jepa_service/README.md#dependencies-and-locks) says how to change a dependency.
 
 The overlay builds that image as `artex-jepa:local`, the way `docker-compose.yml` builds its own. Releases also publish it as `ghcr.io/baarai/artex-jepa`, starting with the first release that has the sidecar, with the tags of the panel image. To pull it instead of building, set `ARTEX_JEPA_IMAGE` in `.env` and start without `--build`, for example on the released images:
 
@@ -65,7 +65,7 @@ docker compose -f docker-compose.ghcr.yml -f docker-compose.jepa.yml up -d
 
 Use the tag of the panel image (`ARTEX_IMAGE_TAG`): the two come from the same commit. The variable also names the image of the one-off jobs below. With `--build`, Compose builds `Dockerfile.jepa` under the name the variable gives instead of pulling it.
 
-The overlay starts the `jepa` service on a dedicated `jepa-internal` network marked `internal: true`, which the panel also joins. Its bridge is isolated like the bridge of a task ([SANDBOX.md](SANDBOX.md)): the IPv4 and IPv6 gateway modes are `isolated` and the bridge gets no IPv4 address, so on that network the service reaches the panel and nothing else, the Docker host included. Like the task bridges, this needs Docker Engine 28 or later. The service publishes no host port and is attached to no other network. It runs as uid 10002 with `read_only: true`, a bounded `tmpfs` for `/tmp`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit: 256`, `mem_limit: 2g` and `cpus: 1.0`, and mounts the checkpoint volume `jepa-model` read-only at `/data/jepa`.
+The overlay starts the `jepa` service on a dedicated `jepa-internal` network marked `internal: true`, which the panel also joins. Its bridge is isolated like the bridge of a task ([SANDBOX.md](../security/sandbox.md)): the IPv4 and IPv6 gateway modes are `isolated` and the bridge gets no IPv4 address, so on that network the service reaches the panel and nothing else, the Docker host included. Like the task bridges, this needs Docker Engine 28 or later. The service publishes no host port and is attached to no other network. It runs as uid 10002 with `read_only: true`, a bounded `tmpfs` for `/tmp`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit: 256`, `mem_limit: 2g` and `cpus: 1.0`, and mounts the checkpoint volume `jepa-model` read-only at `/data/jepa`.
 
 The overlay sets the panel's `ARTEX_JEPA_URL=http://jepa:8790`, passes `ARTEX_JEPA_TOKEN` (Compose stops with an error when it is unset), and defaults `ARTEX_JEPA_MODE` to `shadow` and `ARTEX_JEPA_RECORD` to `true`. A value in `.env` wins. Keep these two defaults for the first tasks (see [Modes](#modes)).
 

@@ -65,7 +65,7 @@ spec:
 {{- if .Values.jepa.enabled }}
 {{- $full := include "artex.fullname" . }}
 {{- $weights := include "artex.jepaWeights" . }}
-# Optional world model sidecar (docs/jepa.md). Only the panel calls it; it
+# Optional world model sidecar (docs/guides/world-model.md). Only the panel calls it; it
 # calls nothing, the Kubernetes API included.
 apiVersion: v1
 kind: ServiceAccount

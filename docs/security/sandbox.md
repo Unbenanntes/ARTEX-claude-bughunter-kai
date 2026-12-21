@@ -4,7 +4,7 @@ The sandbox overlay separates the privileged **panel** (`artex`, holding
 PostgreSQL credentials, `jwt.key`, `secret.key`, `config.json`, and LLM keys)
 from disposable per-task **worker** containers (`artex-worker:local`).
 
-See the [Landlock guide](LANDLOCK.md) for the worker filesystem policy and its scope.
+See the [Landlock guide](landlock.md) for the worker filesystem policy and its scope.
 
 ## Components
 
@@ -52,7 +52,7 @@ See the [Landlock guide](LANDLOCK.md) for the worker filesystem policy and its s
    including by panel tools using `EgressPolicy`. LLM/notification endpoint
    exceptions do not open task egress. On upgrade, replace and verify existing
    task proxies before resuming tasks; a runner restart alone is insufficient.
-   See [management-network destinations](../SECURITY.md#management-network-destinations).
+   See [management-network destinations](../../SECURITY.md#management-network-destinations).
    `ARTEX_TASK_DNS` can pin the proxy's resolver; the worker never resolves
    names. A `deny_rules` list (`exact_domain`, `domain_suffix`, `fuzzy_domain`,
    `exact_ip`, `cidr`) is applied **before** the allowlists and to resolved
@@ -112,8 +112,8 @@ ARTEX_SANDBOX=off
 
 Task commands use the tools installed in the worker image. The stock worker
 includes Bash, curl, DNS utilities, Git, jq, Nmap, and Python. The panel and
-worker have separate package lists in [the panel Dockerfile](../Dockerfile) and
-[the worker Dockerfile](../Dockerfile.worker). The task egress policy also
+worker have separate package lists in [the panel Dockerfile](../../Dockerfile) and
+[the worker Dockerfile](../../Dockerfile.worker). The task egress policy also
 applies to any runtime dependency downloads initiated inside the worker.
 
 ### Android emulator (optional KVM)
@@ -160,7 +160,7 @@ existing exact-IP allowance, block-rule precedence and `allow_adb`/`deny_adb`
 audit decisions are unchanged.
 
 `nmap` on the worker PATH is a TCP connect scan through the task proxy
-([cmd/artex-nmap](../cmd/artex-nmap), installed as `/usr/local/bin/nmap`). The
+([cmd/artex-nmap](../../cmd/artex-nmap), installed as `/usr/local/bin/nmap`). The
 worker has no default route and stock nmap ignores `ALL_PROXY`, so
 `/usr/bin/nmap` reports every port of an approved target `filtered
 (net-unreach)`. The shim makes one SOCKS5 CONNECT through the task proxy per
@@ -255,7 +255,7 @@ ARTEX_SANDBOX_DOCKER_TEST=1 go test ./sandbox -run TestDockerTimeoutRemovesDetac
 ```
 
 - **Tamper-proof egress audit log**: `artex-egress-<id>` writes JSONL connection logs to a proxy-only bind mount (`/app/data/egress-audit/<id>/egress.jsonl`, mounted at `/audit:rw` inside the proxy) and stdout. The worker container only mounts `/app/data/tasks/<id>:/workspace:rw` and cannot read, truncate, or forge the egress audit log.
-- **Worker filesystem policy (Linux Landlock)**. In releases with [#1394](https://github.com/BaaRai/ARTEX/pull/1394), the [worker policy](LANDLOCK.md#what-is-enforced) can restrict filesystem access for commands and their descendants. Mount options and file permissions can further limit access. Keep sensitive data out of worker mounts. [Runner health](LANDLOCK.md#runner-health) cannot confirm isolation for an individual worker. See [policy modes](LANDLOCK.md#modes) for behavior when enforcement is unavailable.
+- **Worker filesystem policy (Linux Landlock)**. In releases with [#1394](https://github.com/BaaRai/ARTEX/pull/1394), the [worker policy](landlock.md#what-is-enforced) can restrict filesystem access for commands and their descendants. Mount options and file permissions can further limit access. Keep sensitive data out of worker mounts. [Runner health](landlock.md#runner-health) cannot confirm isolation for an individual worker. See [policy modes](landlock.md#modes) for behavior when enforcement is unavailable.
 - **Kernel-backed kill-switch (no agent-writable state)**: `artex-worker-<id>` runs `/usr/local/bin/artex-exec-wrap --init` as PID 1 (reaping all orphaned children). On `POST /v1/tasks/{id}/kill`, `artex-runner` executes `/usr/local/bin/artex-exec-wrap --kill-uid 10001` as uid `10001` (preserving `--cap-drop ALL`) scanning `/proc` directly (defeating `setsid`, `nohup`, nested double-forked daemons, `trap '' TERM`, and `/tmp` tampering), verifies zero non-PID-1 uid-10001 processes remain, and falls back to force-removing the worker container if any check fails.
 - **Browser & `WebFetch` containment**: In `ARTEX_SANDBOX=required` mode, local stdio MCP servers (including the default private browser MCP) are skipped on the panel; `WebFetch` enforces the task's `sandbox.EgressPolicy` on every URL, redirect hop, and pinned dial (with direct retry disabled); and the opt-in panel-hosted shared browser MCP is only attached when `target_gate` is enabled or an explicit egress proxy is configured, with every browser navigation URL gated against the task's `sandbox.EgressPolicy` (execution containment + scope-gated panel fetch/browser; full subresource browser network isolation requires running the shared browser behind `egress-guard` in `EGRESS_MODE=enforce`).
 
@@ -274,7 +274,7 @@ their previous limits, even after a runner restart. A replacement worker for
 the same task uses the current setting.
 
 Kubernetes uses `ARTEX_KUBE_WORKER_MEMORY_LIMIT` (default `2Gi`). The Docker
-egress proxy keeps its 256 MiB limit, and [MCP containers](MCP-CONTAINERS.md)
+egress proxy keeps its 256 MiB limit, and [MCP containers](mcp-containers.md)
 use the `memory_mib` value from their own profiles.
 
 ### Traffic capture of worker commands

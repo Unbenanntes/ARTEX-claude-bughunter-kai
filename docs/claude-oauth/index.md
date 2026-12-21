@@ -161,9 +161,9 @@ If the CLI ever initiates an unrequested turn or attempts to invoke a non-`mcp__
 
 For deeper architectural references:
 
-- Wire specification: [`sidecar/claude-bridge/PROTOCOL.md`](../sidecar/claude-bridge/PROTOCOL.md)
+- Wire specification: [`sidecar/claude-bridge/PROTOCOL.md`](../../sidecar/claude-bridge/PROTOCOL.md)
 - Go & TypeScript class structure: [`diagrams/claude-bridge-classes.svg`](diagrams/claude-bridge-classes.svg)
-- Architecture & design rationale (Chinese): [`claude-oauth-design.zh.md`](claude-oauth-design.zh.md)
+- Architecture & design rationale (Chinese): [`claude-oauth-design.zh.md`](design.zh.md)
 - Diagram generator script: `docs/diagrams/gen_bridge_diagrams.py`
 
 ---

@@ -26,10 +26,10 @@ what this revision replaces and what remains an acceptance requirement.
 
 | Original requirement | Current status | Evidence and remaining boundary |
 | --- | --- | --- |
-| Isolated command execution and no silent host fallback | **Main: implemented with Docker** | [agent/sandbox.go](../agent/sandbox.go), [server/sandbox.go](../server/sandbox.go), [sandbox/docker.go](../sandbox/docker.go). `ARTEX_SANDBOX=required` is the default; `off` explicitly degrades isolation. One worker container per task, not per logical worker/run. |
-| Private execution network and final-dial scope checks | **Main: implemented for enrolled paths** | [sandbox/policy.go](../sandbox/policy.go), [sandbox/proxy.go](../sandbox/proxy.go), [docker-compose.yml](../docker-compose.yml). Per-task internal network and domain/CIDR proxy; panel HTTP/WebFetch have separate scope checks. This is not the entire proposed policy gateway. |
-| Operator scope cannot be widened by agent-discovered assets | **Main: implemented with regression coverage** | [server/sandbox.go](../server/sandbox.go), [scope-drift tests](../server/sandbox_scope_drift_test.go), [company-grant tests](../server/sandbox_company_egress_test.go). Operator-approved scope and approved company snapshots; task intercept allow rules also enter the egress scope. Target-gate approval alone does not widen task egress. |
-| Execution failure/timeout cleanup and deletion | **Main: hardened by merged #764** | [PR #764](https://github.com/BaaRai/ARTEX/pull/764), [exec cleanup tests](../sandbox/exec_cleanup_test.go), [concurrency tests](../sandbox/exec_concurrency_test.go). Unprovable completion/timeouts remove the captured worker; Delete removes worker before network and retains failed cleanup state. This does not prove all policy-revocation/tunnel semantics. |
+| Isolated command execution and no silent host fallback | **Main: implemented with Docker** | [agent/sandbox.go](../../agent/sandbox.go), [server/sandbox.go](../../server/sandbox.go), [sandbox/docker.go](../../sandbox/docker.go). `ARTEX_SANDBOX=required` is the default; `off` explicitly degrades isolation. One worker container per task, not per logical worker/run. |
+| Private execution network and final-dial scope checks | **Main: implemented for enrolled paths** | [sandbox/policy.go](../../sandbox/policy.go), [sandbox/proxy.go](../../sandbox/proxy.go), [docker-compose.yml](../../docker-compose.yml). Per-task internal network and domain/CIDR proxy; panel HTTP/WebFetch have separate scope checks. This is not the entire proposed policy gateway. |
+| Operator scope cannot be widened by agent-discovered assets | **Main: implemented with regression coverage** | [server/sandbox.go](../../server/sandbox.go), [scope-drift tests](../../server/sandbox_scope_drift_test.go), [company-grant tests](../../server/sandbox_company_egress_test.go). Operator-approved scope and approved company snapshots; task intercept allow rules also enter the egress scope. Target-gate approval alone does not widen task egress. |
+| Execution failure/timeout cleanup and deletion | **Main: hardened by merged #764** | [PR #764](https://github.com/BaaRai/ARTEX/pull/764), [exec cleanup tests](../../sandbox/exec_cleanup_test.go), [concurrency tests](../../sandbox/exec_concurrency_test.go). Unprovable completion/timeouts remove the captured worker; Delete removes worker before network and retains failed cleanup state. This does not prove all policy-revocation/tunnel semantics. |
 | Process and resource containment | **Main: baseline limits implemented** | Non-root worker, read-only rootfs, dropped capabilities, no-new-privileges, Docker CPU/memory/PID limits and bounded exec output. Whole-task network quotas, accounting across panel/MCP/proxy paths and a complete capability matrix remain open. |
 | Connection metadata outside worker control | **Main: implemented** | Proxy-only `egress.jsonl` contains task, host/port, resolved address, decision/protocol and bytes. Main's CONNECT/SOCKS are opaque; these logs are not a full URL index. |
 | Capture-independent HTTP(S) URL/time search | **Pending PR #596: implemented, not merged** | [#596](https://github.com/BaaRai/ARTEX/pull/596), reviewed head `203185f`. Includes existing producers, Docker HTTPS inspection, task proxy authentication, trusted collection and SQLite search/UI. Read the limitations below before calling audit complete. |
@@ -38,7 +38,7 @@ what this revision replaces and what remains an acceptance requirement.
 | One authoritative action/policy/budget contract for every executor | **Partial / open** | Scope checks, target gate, judge and scheduler budgets already exist. Typed deny/port/protocol/method/path rules, independent indirect-action authorization, cross-path consistency and bounded revocation need further implementation/qualification. |
 | Remote-content prompt-injection protection | **Existing layers; end-to-end qualification incomplete** | Code-owned prompt tails, nonce framing and judge warnings exist. Docker bounds some resulting actions; neither Docker nor successful boundary unit tests proves model immunity or complete summary/handoff provenance. |
 | Strict audit durability and complete coverage intervals | **Open** | #596 uses bounded best-effort queues/spools and reports detected loss. It does not stop all work on audit loss or implement a durable, complete coverage-interval ledger. |
-| New Go/bubblewrap runtime as a release prerequisite | **Replaced by Docker** | [Backend decision](bubblewrap-backend-plan.md). Preserve the old document path for links; a future alternative requires its own demonstrated need and qualification. |
+| New Go/bubblewrap runtime as a release prerequisite | **Replaced by Docker** | [Backend decision](../archive/bubblewrap-backend-plan.md). Preserve the old document path for links; a future alternative requires its own demonstrated need and qualification. |
 
 ## Current architecture and trust boundaries
 
@@ -82,10 +82,10 @@ that every browser subresource/socket is confined. Shared/remote MCP and file-to
 paths need their own ownership, confinement and attribution evidence. Wrapping
 Bash must not be described as wrapping every tool, service or goroutine.
 
-See [agent/sandbox.go](../agent/sandbox.go),
-[server/customtool.go](../server/customtool.go),
-[server/sharedbrowser_guard.go](../server/sharedbrowser_guard.go) and
-[server/mcpdiscover_sandbox_test.go](../server/mcpdiscover_sandbox_test.go).
+See [agent/sandbox.go](../../agent/sandbox.go),
+[server/customtool.go](../../server/customtool.go),
+[server/sharedbrowser_guard.go](../../server/sharedbrowser_guard.go) and
+[server/mcpdiscover_sandbox_test.go](../../server/mcpdiscover_sandbox_test.go).
 
 ## Scope enforcement already in main
 
@@ -193,9 +193,9 @@ storage quotas. Those omitted areas must not acquire an unsupported guarantee.
 
 ## Remote-content injection and indirect-access investigation
 
-Retain the existing [code-owned prompt rules](../agent/untrusted_prompt.go),
-[nonce framing](../agent/untrusted_boundary.go), MCP-description boundaries and
-[judge input rules](../intercept/prompt.go). Returned pages, headers, MCP output,
+Retain the existing [code-owned prompt rules](../../agent/untrusted_prompt.go),
+[nonce framing](../../agent/untrusted_boundary.go), MCP-description boundaries and
+[judge input rules](../../intercept/prompt.go). Returned pages, headers, MCP output,
 scanner output, downloaded artifacts and their summaries are untrusted data even
 when the destination was approved. Source IDs and roles must be assigned outside
 that text. Compaction, memory and handoff must preserve the distinction; neither
@@ -238,7 +238,7 @@ These are basic investigation requirements, not a new automatic honeypot detecto
 Keep target claims, observations, operator/judge assessments and corroboration
 separate. Do not turn a fabricated success response into a verified finding or use
 suspected honeytokens automatically. The existing
-[advisory review guide](operator-advisory-review.md) helps check vulnerability
+[advisory review guide](../guides/operator-advisory-review.md) helps check vulnerability
 claims; it does not implement an automated deception/evidence engine.
 
 ## Audit contract still to complete
@@ -271,14 +271,14 @@ execution with diagnostics; management/audit features do not thereby gain a new
 bwrap dependency. Preserve the explicitly degraded local mode and its warnings.
 
 Keep all five controller release targets: Linux amd64/arm64, macOS amd64/arm64 and
-Windows amd64. See [release workflow](../.github/workflows/release.yml). Container
+Windows amd64. See [release workflow](../../.github/workflows/release.yml). Container
 build targets are Linux amd64/arm64; image publication is not equivalent to runtime
 qualification on every architecture/host. A controller ZIP does not bundle a
 Docker daemon or establish native macOS/Windows tool isolation. Docker Desktop,
 Linux guests and separately hosted runners require their own mount/network/trust
 and failure tests; only claim platforms actually qualified.
 
-The [runtime evaluation](sandbox-runtime-evaluation.md) keeps earlier alternatives
+The [runtime evaluation](../archive/sandbox-runtime-evaluation.md) keeps earlier alternatives
 as dated research. Native non-Linux sandboxes, VM/gVisor profiles, general browser
 or nested-container support and fleet orchestration are separate proposals, not
 prerequisites for claiming the Docker baseline that already exists.

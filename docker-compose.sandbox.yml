@@ -72,7 +72,7 @@ services:
       # Worker filesystem policy (Linux Landlock): "enforce" (default) confines
       # every agent command and degrades with a stderr warning where the kernel
       # or runtime cannot enforce it; "required" fails such an exec closed;
-      # "off" skips the policy. See docs/SANDBOX.md.
+      # "off" skips the policy. See docs/security/sandbox.md.
       ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}
       ARTEX_EGRESS_NET: ${ARTEX_EGRESS_NET:-egress-net}
       ARTEX_TASK_DNS: ${ARTEX_TASK_DNS:-}

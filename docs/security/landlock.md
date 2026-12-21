@@ -311,7 +311,7 @@ pending request for an operator.
 These rollout steps apply to Docker and Kubernetes releases that include #1394.
 
 **Panel upgrades with [#1506](https://github.com/BaaRai/ARTEX/pull/1506).**
-[Back up the database and key directory](OPS.md#3-backup-and-restore)
+[Back up the database and key directory](../operations/index.md#3-backup-and-restore)
 before upgrading. The panel applies the migrations included in #1506 on startup.
 A panel without those migrations will refuse to start against the upgraded
 database. The runner changes in #1394 alone require no database migration.
@@ -325,7 +325,7 @@ processes and interactive tmux sessions were started under the old policy.
 `/workspace` is the volume and survives.
 
 1. Update `artex-worker`, `artex-runner` and `artex-egress-proxy` together as
-   described in [SANDBOX.md](SANDBOX.md). For releases with #1506, update
+   described in [SANDBOX.md](sandbox.md). For releases with #1506, update
    the panel (`artex`) in the same rollout.
    For GHCR installations, merge the release's `docker-compose.ghcr.yml`
    into your local copy so the runner receives `ARTEX_LANDLOCK` from `.env`.

@@ -3,7 +3,7 @@
 Reconciled 2026-12-02 against main
 [`8f91643`](https://github.com/BaaRai/ARTEX/tree/8f91643).
 **Current execution backend: Docker, already integrated upstream.**
-Companions: [scope/audit status](managed-execution-scope-and-audit.md) and
+Companions: [scope/audit status](../security/managed-execution-scope-and-audit.md) and
 [backend decision](bubblewrap-backend-plan.md).
 
 ## Evidence and scope
@@ -38,7 +38,7 @@ Docker is not declared universally superior, and existing integration is not
 proof of complete security qualification. Keep hardening the current implementation
 against its stated guarantees. The exact distinction between main and pending
 [#596](https://github.com/BaaRai/ARTEX/pull/596) is maintained in the
-[completion matrix](managed-execution-scope-and-audit.md#completion-assessment).
+[completion matrix](../security/managed-execution-scope-and-audit.md#completion-assessment).
 
 ## Four different portability claims
 

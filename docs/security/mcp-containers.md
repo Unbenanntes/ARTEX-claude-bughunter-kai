@@ -19,7 +19,7 @@ This installs the lockfile-pinned REA 6.8.0 dependency tree with lifecycle scrip
 disabled, Node, a full JDK 21 and the checksum-verified JADX MCP
 JAR at build time. It includes static APK/JADX analysis and the pinned adb
 client shim used with a runner-configured ADB server endpoint (see Android ADB
-access in [SANDBOX.md](SANDBOX.md#android-adb-endpoint-worker-and-rea-mcp));
+access in [SANDBOX.md](sandbox.md#android-adb-endpoint-worker-and-rea-mcp));
 Android emulators and devices themselves, Ghidra and other optional REA
 providers are not provisioned by this example. No package installation or
 registry access is needed to start it.
@@ -100,7 +100,7 @@ Each profile has an independent memory limit and a fixed 2-CPU/256-PID cap;
 swap is disabled for it. This is not host-wide resource reservation: operators
 must budget the sum of active tasks/profiles and leave JVM native-memory headroom.
 MCP containers use their per-profile `memory_mib` independently of the
-[Docker worker memory limit](SANDBOX.md#worker-memory-limits).
+[Docker worker memory limit](sandbox.md#worker-memory-limits).
 
 ## Sessions, failures and verification
 

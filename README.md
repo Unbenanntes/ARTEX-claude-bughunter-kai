@@ -6,7 +6,7 @@
 
 Run [ARTEX](https://github.com/BaaRai/ARTEX) on a personal Claude subscription instead of a pay-per-token API key.
 
-[简体中文](README.zh.md) · [Bridge Docs](docs/claude-oauth.md) · [Sidecar Protocol](sidecar/claude-bridge/PROTOCOL.md) · [Install Guide](INSTALL.md) · [Upstream](https://github.com/BaaRai/ARTEX)
+[简体中文](README.zh.md) · [Bridge Docs](docs/claude-oauth/index.md) · [Sidecar Protocol](sidecar/claude-bridge/PROTOCOL.md) · [Install Guide](docs/getting-started/install.md) · [Upstream](https://github.com/BaaRai/ARTEX)
 
 </div>
 
@@ -16,11 +16,11 @@ Upstream [ARTEX](https://github.com/BaaRai/ARTEX) is a self-hosted multi-agent p
 
 Subscription tokens only work through the Claude Code binary, while ARTEX is written in Go. To bridge the two, Go talks over stdio JSON Lines to a Node.js sidecar running the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the stock `claude` CLI:
 
-![Bridge deployment view](docs/diagrams/bridge-deployment.svg)
+![Bridge deployment view](docs/claude-oauth/diagrams/bridge-deployment.svg)
 
 Claude Code's built-in tools are disabled; ARTEX exposes its own tools over an in-process MCP server and executes every command inside its normal sandbox. Because ARTEX resends the full chat history on each call while CLI sessions keep state, the Go provider hashes seen messages and forwards only new turns so the prompt cache stays intact. When any usage window hits 90%, runs out, or enters paid overage, tasks pause after the active turn, freeze their timeout clock, and resume once the window resets without failing over to paid API profiles. Window usage is shown on the dashboard.
 
-See [docs/claude-oauth.md](docs/claude-oauth.md) for full details (session rebuilds, safeguard refusal fallback, credential isolation, and limitations).
+See [docs/claude-oauth.md](docs/claude-oauth/index.md) for full details (session rebuilds, safeguard refusal fallback, credential isolation, and limitations).
 
 > Check Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) and your plan's terms before using subscription login this way. Standard API-key profiles still work as usual.
 
@@ -52,11 +52,11 @@ Once running:
 2. Run `claude setup-token` on a machine with a browser and copy the `sk-ant-oat01-...` token.
 3. Go to **LLM → Model profiles → Create**, select **Claude OAuth**, paste the token, run **Test connection**, and click **Set as active** on the profile card.
 
-Profiles default to `opus` (`high` effort). If parallel workers drain your window too quickly, create a second `claude-oauth` profile with the same token set to `sonnet` and bind workers to it. For source builds, compile the sidecar once with Node.js 22+ (`cd sidecar/claude-bridge && npm ci && npm run build`) and follow [INSTALL.md](INSTALL.md).
+Profiles default to `opus` (`high` effort). If parallel workers drain your window too quickly, create a second `claude-oauth` profile with the same token set to `sonnet` and bind workers to it. For source builds, compile the sidecar once with Node.js 22+ (`cd sidecar/claude-bridge && npm ci && npm run build`) and follow [INSTALL.md](docs/getting-started/install.md).
 
 ## Code layout
 
-Bridge changes live in `agent/claude_bridge*.go`, `sidecar/claude-bridge/` (wire protocol in [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)), `server/task_llm_wait.go`, and `server/claude_usage.go`. Fork database migrations sit in `db/migrations_fork/` under their own tracking table so upstream merges do not collide on migration numbers. For ARTEX itself, see [Architecture](docs/ARCHITECTURE.md), [Sandbox](docs/SANDBOX.md), and [Operations](docs/OPS.md).
+Bridge changes live in `agent/claude_bridge*.go`, `sidecar/claude-bridge/` (wire protocol in [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)), `server/task_llm_wait.go`, and `server/claude_usage.go`. Fork database migrations sit in `db/migrations_fork/` under their own tracking table so upstream merges do not collide on migration numbers. For ARTEX itself, see [Architecture](docs/development/architecture.md), [Sandbox](docs/security/sandbox.md), and [Operations](docs/operations/index.md).
 
 ## License
 

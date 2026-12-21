@@ -41,6 +41,7 @@ jobs:
               - '**'
               - '!web/**'
               - '!docs/**'
+              - '!site/**'
               - '!extension/**'
               - '!screenshots/**'
               - '!scripts/benchmark/**'
@@ -353,7 +354,7 @@ jobs:
             !${{ runner.temp }}/helm-check/kc-cache
           retention-days: 7
 
-  # The world model sidecar (jepa_service, docs/jepa.md): its lock files, then
+  # The world model sidecar (jepa_service, docs/guides/world-model.md): its lock files, then
   # its tests in the locked environment, with the CPU build of PyTorch that
   # Dockerfile.jepa installs.
   jepa:

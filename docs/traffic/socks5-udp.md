@@ -14,7 +14,7 @@ ARTEX extends the opt-in SOCKS5 inbound listener with **RFC 1928 `UDP ASSOCIATE`
   - With all SOCKS5 flags unset/off, no SOCKS5 listener and no UDP relay socket are started.
   - With SOCKS5 TCP enabled and `ARTEX_SOCKS5_UDP_ENABLED` off, `UDP ASSOCIATE` (`0x03`) is refused with RFC 1928 reply `0x07` (*Command not supported*) and no UDP socket is opened.
 - **Requires traffic recorder**: like P4.1a and P4.1b, the server only starts the SOCKS5 listener when the traffic recorder is enabled (inside the traffic proxy block in `server/manager.go`).
-- **Loopback clients only**: as described in [docs/traffic-socks5.md](traffic-socks5.md), the control connection that requests `UDP ASSOCIATE` is accepted from loopback clients only, whichever authentication method it offers.
+- **Loopback clients only**: as described in [docs/traffic-socks5.md](socks5.md), the control connection that requests `UDP ASSOCIATE` is accepted from loopback clients only, whichever authentication method it offers.
 
 ## Protocol Scope & Lifetime
 

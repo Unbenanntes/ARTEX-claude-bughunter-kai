@@ -155,7 +155,7 @@ jobs:
   # ④ Sandbox images: the runner, the per-task worker and the egress proxy.
   # The panel image above is useless for agent execution without them when
   # ARTEX_SANDBOX=required, so they are published from the same tag. The
-  # optional world model sidecar (artex-jepa, docs/jepa.md) is published with
+  # optional world model sidecar (artex-jepa, docs/guides/world-model.md) is published with
   # them: the Helm chart pulls it by the release tag.
   sandbox-images:
     runs-on: ubuntu-latest

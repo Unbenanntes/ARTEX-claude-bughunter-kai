@@ -3,7 +3,7 @@
 Discussion: [issue #1254](https://github.com/BaaRai/ARTEX/issues/1254).
 
 > This document records the original display-only proposal for #1255.
-> See [current Dreamer behavior](dreamer-background.md) for automatic additions
+> See [current Dreamer behavior](../guides/dreamer-background.md) for automatic additions
 > to the task and what remains after Dreamer is disabled.
 
 Scope: display-only memory consolidation. Candidates are stored separately from
@@ -29,9 +29,9 @@ the background processing and opt-in changes are installed and enabled.
 ## Motivation and existing behavior
 
 The planner already receives a graph overview and recent facts, can page older
-facts, and has [continuation lookup](../agent/planner_focus.go) and
-[graph compaction](../agent/compaction.go). It also has a
-[periodic heartbeat](../server/engine.go). The gap to investigate is whether useful
+facts, and has [continuation lookup](../../agent/planner_focus.go) and
+[graph compaction](../../agent/compaction.go). It also has a
+[periodic heartbeat](../../server/engine.go). The gap to investigate is whether useful
 observations remain buried in activity logs, or relationships across older facts
 remain unnoticed between planning rounds. This proposal does not assume that
 the planner lacks a global view altogether.
@@ -115,7 +115,7 @@ first proposal.
 
 ## Minimal prototype
 
-[`agent.Dreamer`](../agent/dreamer.go) implements one reflection pass. Its zero
+[`agent.Dreamer`](../../agent/dreamer.go) implements one reflection pass. Its zero
 value is disabled. A test or experimental caller must set `Enabled: true`, supply
 an existing `llm.Provider`, and pass a `DreamerSnapshot` to `Reflect`.
 
@@ -150,11 +150,11 @@ prototype cannot yet be enabled through a server setting in this first layer.
 
 ## Validation and discussion
 
-The [unit tests](../agent/dreamer_test.go) use synthetic task records and a fake
+The [unit tests](../../agent/dreamer_test.go) use synthetic task records and a fake
 provider. They cover opt-in/inactive skips, task isolation, source/input bounds,
 fact-link direction, literal citations, invalid/truncated completions, tool-call
 rejection, usage on failure and cancellation followed by late success. The
-[provenance regression](../agent/dreamer_provenance_test.go) checks candidate status,
+[provenance regression](../../agent/dreamer_provenance_test.go) checks candidate status,
 the program-assigned origin, exact source identity/time/text and independence from
 later changes to the caller's snapshot. These tests do not establish model quality,
 planner benefit or end-to-end background processing. Storage/API tests cover

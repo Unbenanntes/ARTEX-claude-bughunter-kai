@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerates the bridge-layer UML diagrams in docs/diagrams/ (stdlib only).
 
-    python docs/diagrams/gen_bridge_diagrams.py
+    python docs/claude-oauth/diagrams/gen_bridge_diagrams.py
 
 Diagrams (kept deliberately small; the details are in the docs):
   bridge-deployment.svg      what runs on the host, in Docker, and on the internet

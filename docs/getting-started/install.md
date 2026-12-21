@@ -137,7 +137,7 @@ Running the `artex` binary directly on the host requires **Go 1.26+**, **Node.js
 
 3. **Configure and run**: copy `config.example.json` to `config.json` (or set `ARTEX_PG_DSN`), then start `./artex` as root (for example `sudo ./start.sh`): agent processes run as an unprivileged executor (uid 10001), and startup stops when that isolation cannot be checked. A standalone binary defaults to `ARTEX_SANDBOX=required` and refuses to run tasks unless it can reach an `artex-runner` (`ARTEX_RUNNER_URL`, `ARTEX_RUNNER_TOKEN`); `ARTEX_SANDBOX=off` runs without a sandbox in degraded mode.
 
-   For config.json details, degraded mode, systemd service units and production host configuration, see [docs/local-systemd-deployment.md](docs/local-systemd-deployment.md).
+   For config.json details, degraded mode, systemd service units and production host configuration, see [docs/local-systemd-deployment.md](../operations/systemd.md).
 
 ---
 
@@ -148,7 +148,7 @@ Running the `artex` binary directly on the host requires **Go 1.26+**, **Node.js
 3. Paste the token into `CLAUDE_CODE_OAUTH_TOKEN`.
 4. Leave Model and Effort at their defaults (`opus` and `high`) or customize them, click **Test connection** to verify with a live call, save the profile, then click **Set as active** on its card (new profiles are not activated automatically) or bind it to specific agents.
 
-See [docs/claude-oauth.md](docs/claude-oauth.md) for quota hold behavior, usage tracking, and refusal fallback details.
+See [docs/claude-oauth.md](../claude-oauth/index.md) for quota hold behavior, usage tracking, and refusal fallback details.
 
 ---
 
@@ -183,7 +183,7 @@ Source builds: re-run `npm ci && npm run build` in `sidecar/claude-bridge` after
 
 ### Backups
 
-Back up three items together (see [docs/OPS.md](docs/OPS.md) for full operational procedures):
+Back up three items together (see [docs/OPS.md](../operations/index.md) for full operational procedures):
 
 1. The PostgreSQL database (`pg_dump`).
 2. `./data` (on Docker Desktop: the `<project>_data` volume, e.g. `artex-claude-bughunter_data`, plus the `./data/tasks` and `./data/egress-audit` bind mounts the runner still uses).

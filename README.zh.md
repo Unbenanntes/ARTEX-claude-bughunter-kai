@@ -6,7 +6,7 @@
 
 让 [ARTEX](https://github.com/BaaRai/ARTEX) 直接跑在 Claude 个人订阅上，替代按量计费的 API Key。
 
-[English](README.md) · [详细说明](docs/claude-oauth.md) · [架构设计](docs/claude-oauth-design.zh.md) · [安装指南](INSTALL.md) · [上游仓库](https://github.com/BaaRai/ARTEX)
+[English](README.md) · [详细说明](docs/claude-oauth/index.md) · [架构设计](docs/claude-oauth/design.zh.md) · [安装指南](docs/getting-started/install.md) · [上游仓库](https://github.com/BaaRai/ARTEX)
 
 </div>
 
@@ -16,11 +16,11 @@
 
 因为订阅令牌只能通过原版 Claude Code 二进制使用，而 ARTEX 是 Go 写的，这里挂了一个 Node.js sidecar 去跑 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) 和 CLI：
 
-![部署视图](docs/diagrams/bridge-deployment.svg)
+![部署视图](docs/claude-oauth/diagrams/bridge-deployment.svg)
 
 Claude Code 自带的内置工具被全部禁用，只通过进程内 MCP 暴露 ARTEX 的工具，命令照旧在 ARTEX 沙箱里跑。Go 侧按消息哈希做增量续接来保留 Prompt Cache；任一额度窗口用到 90%、耗尽或触发付费超额时，任务在当前轮次结束后自动挂起并冻结超时计时，等窗口重置后自行恢复，不会切到其它付费 API 配置。仪表盘可查看各窗口余量。
 
-完整机制与边界条件（拒答回退、会话重建、凭据隔离等）见 [docs/claude-oauth.md](docs/claude-oauth.md) 和 [docs/claude-oauth-design.zh.md](docs/claude-oauth-design.zh.md)。
+完整机制与边界条件（拒答回退、会话重建、凭据隔离等）见 [docs/claude-oauth.md](docs/claude-oauth/index.md) 和 [docs/claude-oauth-design.zh.md](docs/claude-oauth/design.zh.md)。
 
 > 使用前请自行阅读 Anthropic [法律与合规条款](https://code.claude.com/docs/en/legal-and-compliance)及所属订阅协议；有顾虑可在面板中改配常规 API Key。
 
@@ -52,11 +52,11 @@ docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 2. 在有浏览器的机器上运行 `claude setup-token`，复制 `sk-ant-oat01-...` 令牌。
 3. 进入 **LLM → Model profiles → Create**，Format 选 **Claude OAuth**，填入令牌，点 **Test connection** 测试后在卡片上点 **Set as active**。
 
-默认模型是 `opus`（`high` effort），多 worker 并发时额度掉得快，可以用同一令牌再建一个 `sonnet` 配置绑给 worker。源码编译运行需先在 `sidecar/claude-bridge` 下执行 `npm ci && npm run build`（Node 22+），其余见 [INSTALL.md](INSTALL.md)。
+默认模型是 `opus`（`high` effort），多 worker 并发时额度掉得快，可以用同一令牌再建一个 `sonnet` 配置绑给 worker。源码编译运行需先在 `sidecar/claude-bridge` 下执行 `npm ci && npm run build`（Node 22+），其余见 [INSTALL.md](docs/getting-started/install.md)。
 
 ## 代码位置
 
-桥接相关代码集中在 `agent/claude_bridge*.go`、`sidecar/claude-bridge/`（协议见 [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)）、`server/task_llm_wait.go`、`server/claude_usage.go`，分支专属迁移放在独立的 `db/migrations_fork/` 下以避免合并上游时撞号。ARTEX 本身的用法见上游文档（[架构](docs/ARCHITECTURE.md)、[沙箱](docs/SANDBOX.md)、[运维](docs/OPS.md)）。
+桥接相关代码集中在 `agent/claude_bridge*.go`、`sidecar/claude-bridge/`（协议见 [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)）、`server/task_llm_wait.go`、`server/claude_usage.go`，分支专属迁移放在独立的 `db/migrations_fork/` 下以避免合并上游时撞号。ARTEX 本身的用法见上游文档（[架构](docs/development/architecture.md)、[沙箱](docs/security/sandbox.md)、[运维](docs/operations/index.md)）。
 
 ## 许可证
 
