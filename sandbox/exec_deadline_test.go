@@ -54,13 +54,13 @@ func TestRunnerExecDeadlineAfterCleanupIsToolTimeout(t *testing.T) {
 			}))
 			tc := seedTask(b, "t1", "worker-1", "proxy-1", "artex-task-t1")
 			tc.scopeHash = scopeFingerprint(nil, nil, nil)
-			runner, err := NewRunnerServer("fixture", "test", b)
+			runner, err := NewRunnerServer("fixture-runner-token", "test", b)
 			if err != nil {
 				t.Fatal(err)
 			}
 			srv := httptest.NewServer(runner.Handler())
 			defer srv.Close()
-			client := NewClient(srv.URL, "fixture")
+			client := NewClient(srv.URL, "fixture-runner-token")
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 			res, err := client.Exec(ctx, "t1", ExecRequest{Argv: []string{"sleep", "60"}, TimeoutMS: 1})

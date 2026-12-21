@@ -63,13 +63,13 @@ func TestWrappedAndKubeExecArgvIncludeExecIDAndCallToken(t *testing.T) {
 
 func TestRunnerCancelExecEndpointAndClient(t *testing.T) {
 	fb := newFakeBackend()
-	rs, err := NewRunnerServer("tok-cancel-exec", "test", fb)
+	rs, err := NewRunnerServer("tok-cancel-exec-runner", "test", fb)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(rs.Handler())
 	defer srv.Close()
-	c := NewClient(srv.URL, "tok-cancel-exec")
+	c := NewClient(srv.URL, "tok-cancel-exec-runner")
 
 	const execID = "0123456789abcdef0123456789abcdef"
 	if _, err := c.Exec(context.Background(), "task-1", ExecRequest{Argv: []string{"true"}, ExecID: execID}); err != nil {

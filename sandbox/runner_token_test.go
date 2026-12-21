@@ -19,14 +19,22 @@ var unexpandedTokens = []string{
 // use, what the documented command and the install scripts print, and a
 // dollar sign that opens neither a command nor a variable.
 var plainTokens = []string{
-	"token",
-	"testtoken",
 	"super-runner-tok",
 	strings.Repeat("0123456789abcdef", 4), // openssl rand -hex 32
 	strings.Repeat("aB3", 8),              // install.sh: letters and digits only
+	strings.Repeat("aB", 11),              // install.sh after tr dropped two of its 24 characters
+	"pa$$word-for-the-runner",
+	"cost$-of-a-runner-token",
+	"a(b){c}-runner-token-x",
+}
+
+// Tokens shorter than MinRunnerTokenLen: words an operator typed in.
+var shortTokens = []string{
+	"token",
+	"testtoken",
+	"  changeme\n",
 	"pa$$word",
-	"cost$",
-	"a(b){c}",
+	strings.Repeat("x", MinRunnerTokenLen-1),
 }
 
 // printsToken reports whether a refusal repeats the token or a part of it
@@ -55,6 +63,30 @@ func TestCheckRunnerTokenRefusesWhatNothingExpanded(t *testing.T) {
 		if err := CheckRunnerToken(ok); err != nil {
 			t.Errorf("CheckRunnerToken(%q) = %v, want nil", ok, err)
 		}
+	}
+}
+
+func TestCheckRunnerTokenRefusesShortTokens(t *testing.T) {
+	for _, short := range shortTokens {
+		err := CheckRunnerToken(short)
+		if err == nil {
+			t.Errorf("CheckRunnerToken(%q) = nil, want a refusal", short)
+			continue
+		}
+		if !strings.Contains(err.Error(), EnvRunnerToken) || !strings.Contains(err.Error(), "openssl rand -hex 32") {
+			t.Errorf("the refusal of %q does not say what to set: %v", short, err)
+		}
+		if strings.Contains(err.Error(), strings.TrimSpace(short)) {
+			t.Errorf("the refusal of %q prints the token: %v", short, err)
+		}
+		if rs, err := NewRunnerServer(short, "test", newFakeBackend()); err == nil || rs != nil {
+			t.Errorf("NewRunnerServer(%q): server %t, error %v; want a refusal", short, rs != nil, err)
+		}
+	}
+	// An empty token is the caller's to judge: the panel takes one with the
+	// sandbox off, the runner refuses it itself.
+	if err := CheckRunnerToken(""); err != nil {
+		t.Errorf("CheckRunnerToken(\"\") = %v, want nil", err)
 	}
 }
 
