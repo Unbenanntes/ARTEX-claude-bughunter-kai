@@ -169,8 +169,9 @@ For deeper architectural references:
 
 - Wire specification: [`sidecar/claude-bridge/PROTOCOL.md`](../../sidecar/claude-bridge/PROTOCOL.md)
 - Go & TypeScript class structure: [`diagrams/claude-bridge-classes.svg`](diagrams/claude-bridge-classes.svg)
-- Architecture & design rationale (Chinese): [`claude-oauth-design.zh.md`](design.zh.md)
-- Diagram generator script: `docs/claude-oauth/diagrams/gen_bridge_diagrams.py`
+- Architecture & design rationale: [design](design.md) ([中文原文](design.zh.md))
+- Implementation notes: [implementation notes](implementation-notes.md)
+- Diagram generator script: [`diagrams/gen_bridge_diagrams.py`](diagrams/gen_bridge_diagrams.py)
 
 ---
 
