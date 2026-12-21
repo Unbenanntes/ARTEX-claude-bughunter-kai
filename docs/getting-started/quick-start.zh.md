@@ -4,7 +4,7 @@
 
 > [!WARNING]
 > **第一次打真实目标前必读**
-> 默认配置适合在靶场里用。在把 ARTEX 对准漏洞赏金项目或任何真实目标之前，请先看完[漏洞赏金配置](bug-bounty-setup.md)：范围、审批、速率限制和项目规则都要先设好。
+> 默认配置适合在靶场里用。在把 ARTEX 对准漏洞赏金项目或任何真实目标之前，请先看完[Bug bounty 安全配置](bug-bounty-setup.zh.md)：范围、审批、速率限制和项目规则都要先设好。
 
 ## 前置条件
 
@@ -108,6 +108,6 @@ curl -sS http://127.0.0.1:8787/api/health   # {"ok":true}
 
 ## 下一步
 
-- [漏洞赏金配置](bug-bounty-setup.md)：为真实项目配置 ARTEX。
+- [Bug bounty 安全配置](bug-bounty-setup.zh.md)：为真实项目配置 ARTEX。
 - [用 Claude 订阅运行 ARTEX](../claude-oauth/index.zh.md)：profile 选项、额度挂起、拒答回退和桥接的限制。
 - [安装指南](install.md)：更新、备份和故障排查。

@@ -32,7 +32,7 @@ ARTEX 是给单个操作者或小团队用的自托管工具，不是托管服�
 ## 下一步
 
 - [快速开始](quick-start.md)：用 Docker Compose 构建并启动、登录、接入 Claude 订阅。
-- [漏洞赏金配置](bug-bounty-setup.md)：第一次打真实目标之前，要检查的范围、审批、速率限制和取证设置。
+- [Bug bounty 安全配置](bug-bounty-setup.zh.md)：第一次打真实目标之前，要检查的范围、审批、速率限制和取证设置。
 - [安装指南](install.md)：所有安装方式、Docker Desktop、源码构建和故障排查。
 - [沙箱](../security/sandbox.md)：命令如何隔离，隔离能防什么、不能防什么。
 - [环境变量参考](../../.env.example)：`.env` 里的所有配置项。

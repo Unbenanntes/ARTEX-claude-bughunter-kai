@@ -62,7 +62,7 @@
 
 ## 安全加固（本分支）
 
-见[安全加固改动](../security/hardening-changes.md)。
+见[安全加固改动](../security/hardening-changes.zh.md)。
 
 ## 合并上游
 
@@ -112,6 +112,6 @@ git merge artex/main
 
 ### 存在 claude-oauth profile 时无法降级到上游
 
-上游的 `db/schema.sql` 每次启动都会执行，并重新创建不含 `claude-oauth` 的 `llm_profiles_format_check`。只要数据库里还有 `claude-oauth` profile，添加这个约束就会失败，上游构建无法在这个数据库上启动。[2026 年 12 月安全审查](../security/security-review-2026-12.md)里记录了这一点。
+上游的 `db/schema.sql` 每次启动都会执行，并重新创建不含 `claude-oauth` 的 `llm_profiles_format_check`。只要数据库里还有 `claude-oauth` profile，添加这个约束就会失败，上游构建无法在这个数据库上启动。回退到上游构建之前，先删除或改掉这些 `claude-oauth` profile。
 
 在让上游构建连接一个用过本分支的数据库之前，先备份，然后在 Web 界面里删掉所有 `claude-oauth` profile（或改成其它格式）。本分支留下的其它东西——`task_llm_waits` 和 `fork_schema_migrations` 两张表——上游会直接忽略。

@@ -112,6 +112,6 @@ None of these include the `claude-bridge` sidecar or the fork migrations, so `cl
 
 ### Downgrading to upstream fails while claude-oauth profiles exist
 
-Upstream's `db/schema.sql` runs on every start and re-creates `llm_profiles_format_check` without `claude-oauth`. If the database holds any `claude-oauth` profile, adding that constraint fails and an upstream build does not start against the database. This was noted in the [December 2026 security review](../security/security-review-2026-12.md).
+Upstream's `db/schema.sql` runs on every start and re-creates `llm_profiles_format_check` without `claude-oauth`. If the database holds any `claude-oauth` profile, adding that constraint fails and an upstream build does not start against the database. Delete or convert the `claude-oauth` profiles before going back to an upstream build.
 
 Before pointing an upstream build at a database this fork has used, delete the `claude-oauth` profiles in the web UI (or switch them to another format), and take a backup first. The fork's other leftovers, the `task_llm_waits` and `fork_schema_migrations` tables, are ignored by upstream.

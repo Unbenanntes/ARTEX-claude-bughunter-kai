@@ -43,15 +43,15 @@ docker compose up -d
 2. 在有浏览器的机器上运行 `claude setup-token`，复制 `sk-ant-oat01-...` 令牌。
 3. 进入 **LLM → Model profiles → Create**，Format 选 **Claude OAuth**，填入令牌，点 **Test connection** 测试后在卡片上点 **Set as active**。
 
-请从本仓库源码构建：上游的 GHCR 镜像和 release 二进制不含桥接。完整步骤见[快速开始](docs/getting-started/quick-start.zh.md)；第一次打真实目标前请先读[漏洞赏金配置](docs/getting-started/bug-bounty-setup.md)。
+请从本仓库源码构建：上游的 GHCR 镜像和 release 二进制不含桥接。完整步骤见[快速开始](docs/getting-started/quick-start.zh.md)；第一次打真实目标前请先读[Bug bounty 安全配置](docs/getting-started/bug-bounty-setup.zh.md)。
 
 ## 文档
 
 文档站：**https://hannesgao.github.io/ARTEX-claude-bughunter/zh-cn/**。同样的页面也在 [`docs/`](docs/) 下：
 
-- 入门：[概览](docs/getting-started/overview.zh.md) · [快速开始](docs/getting-started/quick-start.zh.md) · [安装指南](docs/getting-started/install.md) · [漏洞赏金配置](docs/getting-started/bug-bounty-setup.md) · [工作原理](docs/getting-started/how-it-works.md) · [功能一览](docs/getting-started/features.md)
+- 入门：[概览](docs/getting-started/overview.zh.md) · [快速开始](docs/getting-started/quick-start.zh.md) · [安装指南](docs/getting-started/install.md) · [Bug bounty 安全配置](docs/getting-started/bug-bounty-setup.zh.md) · [工作原理](docs/getting-started/how-it-works.md) · [功能一览](docs/getting-started/features.md)
 - Claude 订阅桥接：[使用说明](docs/claude-oauth/index.zh.md) · [架构设计](docs/claude-oauth/design.zh.md) · [实现笔记](docs/claude-oauth/implementation-notes.zh.md) · [sidecar 协议](sidecar/claude-bridge/PROTOCOL.md)
-- 安全：[沙箱](docs/security/sandbox.md) · [安全策略](SECURITY.md) · [安全加固改动](docs/security/hardening-changes.md)
+- 安全：[沙箱](docs/security/sandbox.md) · [安全策略](SECURITY.md) · [安全加固改动](docs/security/hardening-changes.zh.md)
 - 运维：[运维](docs/operations/index.md) · [配置](docs/operations/configuration.md) · [备份与更新](docs/operations/backups-and-updates.md) · [故障排查](docs/operations/troubleshooting.md)
 - 参考：[环境变量](.env.example) · [本分支与上游的差异](docs/reference/fork-vs-upstream.zh.md) · [许可证与免责声明](docs/reference/legal.md) · [更新日志](CHANGELOG.md)
 
