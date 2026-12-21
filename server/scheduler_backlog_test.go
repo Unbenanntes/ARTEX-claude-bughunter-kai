@@ -86,6 +86,9 @@ func (c *fakeSchedConn) QueryContext(_ context.Context, query string, args []dri
 			}
 		}
 		return rows, nil
+	case strings.Contains(query, "MAX(r.id)"):
+		since, _ := args[0].Value.(int64)
+		return &fakeSchedRows{cols: []string{"max"}, data: [][]driver.Value{{since}}}, nil
 	case strings.Contains(query, "n.kind='goal'"):
 		rows := &fakeSchedRows{cols: []string{"id", "task_id", "description", "goal", "payload", "created_at"}}
 		for _, id := range c.store.metGoals {

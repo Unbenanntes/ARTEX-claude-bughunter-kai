@@ -424,6 +424,40 @@ func TestFindingTrafficFailedReportDoesNotTrigger(t *testing.T) {
 	}
 }
 
+// With no on_tool_call trigger the watermark still advances (cheap MAX scan,
+// no input/output load), and a tick with nothing new writes nothing.
+func TestToolCallWatermarkAdvancesWithoutTriggers(t *testing.T) {
+	s, f, _ := trafficEvidenceServer(t)
+	finding, err := s.m.pg.GetFinding(f.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := s.m.pg.GetTask(*finding.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last int64
+	if err = s.m.pg.QueryRow(`SELECT COALESCE(max(id),0) FROM activity`).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.m.pg.SetSchedState(schedKeyLastToolCall, strconv.FormatInt(last, 10)); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.m.pg.Exploration(task.ExplorationID).AppendActivity(db.Activity{Kind: "tool_result", Tool: "http_request", ToolUseID: "watermark-fixture", Detail: "ok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduler := &Scheduler{pg: s.m.pg}
+	scheduler.fireToolCalls(nil)
+	if got := scheduler.mustState(schedKeyLastToolCall); got != strconv.FormatInt(id, 10) {
+		t.Fatalf("watermark = %s, want %d", got, id)
+	}
+	scheduler.fireToolCalls(nil)
+	if got := scheduler.mustState(schedKeyLastToolCall); got != strconv.FormatInt(id, 10) {
+		t.Fatalf("watermark moved without new tool calls: %s, want %d", got, id)
+	}
+}
+
 func TestFindingTrafficUTF8SegmentsAndInheritedWrites(t *testing.T) {
 	s, f, req := trafficEvidenceServer(t)
 	ctx := context.Background()

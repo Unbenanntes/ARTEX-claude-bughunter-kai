@@ -94,14 +94,7 @@ func (sc *Scheduler) init() {
 		sc.saveFiredSet(schedKeyFiredTimeouts, set)
 	}
 	if sc.mustState(schedKeyLastToolCall) == "" {
-		var maxID int64
-		if evs, err := sc.pg.NewToolCallsSince(0); err == nil {
-			for _, e := range evs {
-				if e.NodeID > maxID {
-					maxID = e.NodeID
-				}
-			}
-		}
+		maxID, _ := sc.pg.MaxToolCallIDSince(0)
 		sc.setState(schedKeyLastToolCall, strconv.FormatInt(maxID, 10))
 	}
 	if sc.mustState(schedKeyLastTaskCreate) == "" {
@@ -366,18 +359,27 @@ func (sc *Scheduler) fireToolCalls(triggers []*db.AgentTrigger) {
 	if corrupt {
 		want = nil // re-seed the watermark from the current maximum, firing nothing
 	}
+	if len(want) == 0 {
+		// Nothing can fire: advance the watermark without loading every new
+		// call's input and output (the common case, polled every tick).
+		maxID, err := sc.pg.MaxToolCallIDSince(last)
+		if err != nil {
+			log.Printf("[scheduler] tool-call watermark scan failed: %v", err)
+			return
+		}
+		if maxID > last || corrupt {
+			sc.setState(schedKeyLastToolCall, strconv.FormatInt(maxID, 10))
+		}
+		return
+	}
 	events, err := sc.pg.NewToolCallsSince(last)
 	if err != nil || len(events) == 0 {
 		return
 	}
-	// Advance the watermark even with no active trigger — see fireFindings.
 	maxID := last
 	for _, e := range events {
 		if e.NodeID > maxID {
 			maxID = e.NodeID
-		}
-		if len(want) == 0 {
-			continue
 		}
 		// A failed finding write has no committed finding to report. Keep other
 		// tool-error triggers available for user-defined automation.
