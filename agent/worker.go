@@ -651,6 +651,18 @@ func renderWorkerGraphOverview(data map[string]any, env dataEnvelope) string {
 		sections
 }
 
+// loadIntentAssets loads an intent's anchored assets restricted to the task's
+// approved scope (current task plus direct source tasks). The asset library is
+// global and rows carry auth/params, so an intent whose asset_ids point at
+// another program's asset must never surface it in a worker prompt: out-of-scope
+// ids are dropped, and without a task there is no scope, so nothing is loaded.
+func loadIntentAssets(as *db.AssetStore, taskID int64, ids []int64) ([]*db.Asset, error) {
+	if as == nil || taskID <= 0 || len(ids) == 0 {
+		return nil, nil
+	}
+	return as.GetByIDsInScope(taskID, ids)
+}
+
 // writeIntentAutoScope records the intent's target assets as auto scope when
 // coverage is on. coverageEnabled is fail-open: a failed flag read is true, so
 // an outage still writes, including when the stored flag is off.
@@ -798,7 +810,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	dynamicTail += renderIntentTask(intent)
 	if as != nil {
 		if ids := intentAssetIDs(intent); len(ids) > 0 {
-			if assets, err := as.GetByIDs(ids); err == nil && len(assets) > 0 {
+			if assets, err := loadIntentAssets(as, taskID, ids); err == nil && len(assets) > 0 {
 				if block := renderWorkerIntentAssets(assets, workerEnv); block != "" {
 					if strings.TrimSpace(overview) == "" {
 						overview = workerEnv.intro() + block
