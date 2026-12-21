@@ -10,7 +10,15 @@ import (
 // sufficient for tool inputs: object type, required properties, and per-property
 // primitive type checks (string/number/integer/boolean/array/object). It never
 // panics; a non-nil error means the input is invalid (FR-04.5, NFR-07).
+//
+// Objects with duplicate keys, or keys that differ only by case, are rejected
+// whatever the schema (ARTEX patch N2, see RejectAmbiguousKeys).
 func ValidateInput(schema map[string]any, raw json.RawMessage) error {
+	if len(raw) > 0 {
+		if err := RejectAmbiguousKeys(raw); err != nil {
+			return err
+		}
+	}
 	if schema == nil {
 		return nil
 	}

@@ -24,6 +24,12 @@ func acceptsRawInput(t tool.CoreTool) bool {
 // a rewritten input.
 func validateToolInput(t tool.CoreTool, input json.RawMessage) error {
 	if acceptsRawInput(t) {
+		// A raw-input tool repairs malformed JSON itself, but well-formed JSON with
+		// ambiguous keys is never repaired: it reads differently to an exact-key
+		// reader (a hook, an approval display) than to the tool (ARTEX patch N2).
+		if len(input) > 0 && json.Valid(input) {
+			return tool.RejectAmbiguousKeys(input)
+		}
 		return nil
 	}
 	return tool.ValidateInput(t.InputSchema(), input)
