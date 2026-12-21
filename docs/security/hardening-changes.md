@@ -178,6 +178,18 @@ A second pass followed the [Norma review](norma-review-2026-12.md) and the revie
   a Norma change.
 - **Repository root tidied** (`701318f4`): see [Repository layout](../reference/fork-vs-upstream.md#repository-layout).
 
+### Verified end to end
+
+Round 2 was deployed from this checkout with Docker Compose and run against an isolated OWASP
+Juice Shop on a Claude subscription profile (Sonnet), with Turbo off, a 20-minute deadline and
+small budgets. The task finished in about seven minutes with three proven SQL injection findings
+and an exposed `/ftp` directory, each bound to captured traffic. Every request the agent made
+went to the one scoped address; probes from inside the worker to another site, the panel, the
+cloud metadata address and a tunnel with a mismatched `Host` were refused by the egress proxy.
+The startup isolation self-test, the setup and login flow, the Host and Content-Type guards, the
+CSP, the recording proxy refusing outside clients, the scope prefix guard and
+`scripts/reset-password.sh` were checked on the same deployment.
+
 ## Not changed
 
 Some findings of the review are design decisions or need larger work:

@@ -85,6 +85,10 @@
 - **ARTEX 侧的 Norma 缓解措施**（`499961a5`、`d34ee519`、`cfdc5970`、`20b0d03d`、`941cc64c`）：拒绝调用模型本轮没有被提供的工具（收尾阶段和延迟加载工具）；审批风险分数按工具的方式解码输入，有歧义的键直接拒绝；WebFetch 不再绕过代理重试；配额 429 响应体最多读取 1 MiB；`ARTEX_RUNNER_TOKEN` 和 `ARTEX_GHIDRA_API_KEY` 从环境中清理；网页搜索套上 ARTEX 的 panic 保护。还需要 Norma 修改的部分见 [Norma 审查](norma-review-2026-12.zh.md)。
 - **整理仓库根目录**（`701318f4`）：见[仓库布局](../reference/fork-vs-upstream.zh.md#仓库布局)。
 
+### 端到端验证
+
+第二轮的代码用 Docker Compose 从本仓库部署，使用 Claude 订阅 profile（Sonnet），对一个隔离的 OWASP Juice Shop 跑了真实任务：关闭 Turbo，截止时间 20 分钟，预算设得很小。任务约 7 分钟完成，证明了 3 个 SQL 注入发现和 1 个暴露的 `/ftp` 目录，每个发现都绑定了录制的流量。agent 发出的所有请求都只访问了唯一在 scope 内的地址；从 worker 内部访问其他网站、面板、云 metadata 地址，以及 `Host` 不符的隧道，都被出网代理拒绝。同一部署上还验证了：启动时的隔离自检、首次设置与登录、Host 与 Content-Type 防护、CSP、录制代理拒绝外部客户端、scope 前缀防护，以及 `scripts/reset-password.sh`。
+
 ## 未修改
 
 审查中有些发现属于设计决定，或需要更大的改造：
