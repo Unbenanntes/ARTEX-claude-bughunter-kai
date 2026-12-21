@@ -9,8 +9,8 @@ hero:
     - text: Quick start
       link: /ARTEX-claude-bughunter-kai/getting-started/quick-start/
       icon: right-arrow
-    - text: Claude subscription bridge
-      link: /ARTEX-claude-bughunter-kai/claude-oauth/
+    - text: Read the overview
+      link: /ARTEX-claude-bughunter-kai/getting-started/overview/
       variant: secondary
     - text: GitHub
       link: https://github.com/hannesgao/ARTEX-claude-bughunter-kai
@@ -24,44 +24,36 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 ARTEX runs real offensive tools. Use it only against systems you own or have explicit permission to test.
 :::
 
-## Explore the docs
+## What it is
 
 <CardGrid>
-  <Card title="Getting started" icon="rocket">
-    What ARTEX is, how the planner and workers explore a target, and how to install it and run a first task.
-
-    [Overview](/ARTEX-claude-bughunter-kai/getting-started/overview/) · [Quick start](/ARTEX-claude-bughunter-kai/getting-started/quick-start/)
+  <Card title="An autonomous pentest team" icon="random">
+    A planner splits a goal into intents; workers execute them with real tools and write the results back into two linked graphs.
   </Card>
-  <Card title="Claude subscription bridge" icon="puzzle">
-    How the `claude-oauth` format runs ARTEX through the Claude Agent SDK, waits out quota limits and isolates your token.
-
-    [Usage guide](/ARTEX-claude-bughunter-kai/claude-oauth/) · [Design](/ARTEX-claude-bughunter-kai/claude-oauth/design/)
+  <Card title="Evidence for every finding" icon="document">
+    Every finding can carry the captured request and response that prove it.
   </Card>
-  <Card title="User guides" icon="open-book">
-    Methodology for external surfaces, network access, identity diffing, advisory review, side questions, chat bridges and more.
-
-    [Browse the guides](/ARTEX-claude-bughunter-kai/guides/external-surface-methodology/)
+  <Card title="On your Claude subscription" icon="puzzle">
+    The `claude-oauth` format runs every model call through the Claude Agent SDK, and waits out quota limits instead of switching to a paid key.
   </Card>
-  <Card title="Traffic capture" icon="random">
-    Record and replay HTTP traffic as evidence: HAR import, rewrite rules, tamper hooks, SOCKS5 and transparent capture.
-
-    [HAR and recording](/ARTEX-claude-bughunter-kai/traffic/har/)
-  </Card>
-  <Card title="Security and isolation" icon="approve-check">
-    How commands are sandboxed, how scope is enforced, and the security review and hardening done in this fork.
-
-    [Sandbox](/ARTEX-claude-bughunter-kai/security/sandbox/) · [Security policy](/ARTEX-claude-bughunter-kai/security/policy/)
-  </Card>
-  <Card title="Deployment and operations" icon="setting">
-    Configuration, external PostgreSQL, reverse proxies, backups, updates, local models and troubleshooting.
-
-    [Operations](/ARTEX-claude-bughunter-kai/operations/)
+  <Card title="Isolated and scoped" icon="padlock">
+    Commands run in per-task worker containers, and every autonomous action passes through scope rules, approval gates and budgets.
   </Card>
 </CardGrid>
 
-## Before you start
+## Start here
 
 <CardGrid>
+  <LinkCard
+    title="Overview"
+    description="What ARTEX is, what this fork adds, and who it is for."
+    href="/ARTEX-claude-bughunter-kai/getting-started/overview/"
+  />
+  <LinkCard
+    title="Quick start"
+    description="Start the stack with Docker Compose, log in and connect a Claude subscription."
+    href="/ARTEX-claude-bughunter-kai/getting-started/quick-start/"
+  />
   <LinkCard
     title="Bug bounty setup"
     description="Scope, approvals, rate limits and evidence settings to review before your first real target."
@@ -69,9 +61,56 @@ ARTEX runs real offensive tools. Use it only against systems you own or have exp
   />
   <LinkCard
     title="Fork vs. upstream"
-    description="What this fork changes in ARTEX, how to merge upstream, and which upstream builds lack the bridge."
+    description="What this fork changes in ARTEX, and how it follows upstream."
     href="/ARTEX-claude-bughunter-kai/reference/fork-vs-upstream/"
   />
+</CardGrid>
+
+## Browse by topic
+
+The sections follow the sidebar, from first use to the design archive.
+
+<CardGrid>
+  <Card title="Claude subscription bridge" icon="puzzle">
+    How `claude-oauth` runs ARTEX on a subscription token, waits out quota limits and keeps the token isolated.
+
+    [Usage guide](/ARTEX-claude-bughunter-kai/claude-oauth/) · [Architecture](/ARTEX-claude-bughunter-kai/claude-oauth/design/) · [Wire protocol](/ARTEX-claude-bughunter-kai/claude-oauth/protocol/)
+  </Card>
+  <Card title="User guides" icon="open-book">
+    Methodology and reporting, target access and tools, chat and integrations, and optional services.
+
+    [Attack-surface methodology](/ARTEX-claude-bughunter-kai/guides/external-surface-methodology/) · [Network access](/ARTEX-claude-bughunter-kai/guides/network-access/) · [Side questions](/ARTEX-claude-bughunter-kai/guides/side-questions/)
+  </Card>
+  <Card title="Traffic capture" icon="random">
+    Record and replay HTTP traffic as evidence: HAR, rewrite rules, tamper hooks, SOCKS5 and transparent capture.
+
+    [HAR import and export](/ARTEX-claude-bughunter-kai/traffic/har/) · [Rewrite rules](/ARTEX-claude-bughunter-kai/traffic/rewrite-rules/)
+  </Card>
+  <Card title="Agent capabilities" icon="star">
+    The skills, knowledge pack and wordlists the agents work with.
+
+    [Skills catalog](/ARTEX-claude-bughunter-kai/agent/skills/) · [Knowledge pack](/ARTEX-claude-bughunter-kai/agent/knowledge-pack/)
+  </Card>
+  <Card title="Security and isolation" icon="approve-check">
+    Sandboxing, scope and approvals, and this fork's security review and hardening.
+
+    [Sandbox](/ARTEX-claude-bughunter-kai/security/sandbox/) · [Security review](/ARTEX-claude-bughunter-kai/security/security-review-2026-12/) · [Hardening changes](/ARTEX-claude-bughunter-kai/security/hardening-changes/)
+  </Card>
+  <Card title="Deployment and operations" icon="setting">
+    Configuration, reverse proxies, PostgreSQL, backups and updates, self-hosted models and troubleshooting.
+
+    [Overview](/ARTEX-claude-bughunter-kai/operations/) · [Configuration](/ARTEX-claude-bughunter-kai/operations/configuration/) · [Troubleshooting](/ARTEX-claude-bughunter-kai/operations/troubleshooting/)
+  </Card>
+  <Card title="Reference" icon="list-format">
+    Every `.env` setting, the changelog, credits and the license.
+
+    [Environment variables](/ARTEX-claude-bughunter-kai/reference/environment/) · [Changelog](/ARTEX-claude-bughunter-kai/reference/changelog/)
+  </Card>
+  <Card title="Development and archive" icon="pencil">
+    Code architecture, contributing, benchmarks, and past designs and research.
+
+    [Architecture](/ARTEX-claude-bughunter-kai/development/architecture/) · [Contributing](/ARTEX-claude-bughunter-kai/development/contributing/) · [Design archive](/ARTEX-claude-bughunter-kai/archive/)
+  </Card>
 </CardGrid>
 
 ## Built on
@@ -89,4 +128,4 @@ ARTEX runs real offensive tools. Use it only against systems you own or have exp
   />
 </CardGrid>
 
-See [Credits](/ARTEX-claude-bughunter-kai/reference/credits/) for who built what.
+See [Credits](/ARTEX-claude-bughunter-kai/reference/credits/) for who built what. 中文文档：[简体中文](/ARTEX-claude-bughunter-kai/zh-cn/)
