@@ -8,6 +8,7 @@ import { modelEntries } from "../src/models.js";
 import { CLI_BUILTIN_TOOLS, ToolNameMap } from "../src/names.js";
 import type { HostTool } from "../src/protocol.js";
 import { rateLimitInfo, SERVER_TIMEOUT_MS } from "../src/session.js";
+import { LineSplitter } from "../src/util.js";
 import {
   assistantError,
   disposeAll,
@@ -91,6 +92,9 @@ describe("open and plain text turn", () => {
     assert.equal(env.PATH, "/bin");
     assert.equal(env.ENABLE_CLAUDEAI_MCP_SERVERS, "false");
     assert.equal(env.ENABLE_TOOL_SEARCH, "false");
+    for (const name of ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "DISABLE_AUTOUPDATER"]) {
+      assert.equal(env[name], "1", `${name} keeps the CLI to inference traffic`);
+    }
     assert.equal(env.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "4096");
     assert.equal(env.CLAUDE_AUTO_BACKGROUND_TASKS, undefined);
     assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, TOKEN);
@@ -583,6 +587,8 @@ describe("error classification", () => {
         CLAUDE_CONFIG_DIR: "/home/u/.claude",
         CLAUDE_SECURESTORAGE_CONFIG_DIR: "",
         CLAUDE_CODE_REMOTE_SESSION_ID: "r",
+        DISABLE_TELEMETRY: "0",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "",
         HOME: "/h",
       },
       { oauthToken: TOKEN, configDir: "/tmp/private", proxy: "http://p:3128" },
@@ -592,6 +598,8 @@ describe("error classification", () => {
     assert.equal(env.ANTHROPIC_UNIX_SOCKET, undefined);
     assert.equal(env.CLAUDE_CODE_USE_BEDROCK, undefined);
     assert.equal(env.CLAUDE_CODE_REMOTE_SESSION_ID, undefined);
+    assert.equal(env.DISABLE_TELEMETRY, "1", "an inherited value cannot turn telemetry back on");
+    assert.equal(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, "1");
     assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, TOKEN);
     assert.equal(env.CLAUDE_CONFIG_DIR, "/tmp/private");
     assert.equal(env.CLAUDE_SECURESTORAGE_CONFIG_DIR, "/tmp/private");
@@ -759,5 +767,64 @@ describe("models command", () => {
     assert.equal(h.queries.length, 0);
     assert.deepEqual(modelEntries([{ value: " " }, null, { value: "haiku", displayName: 7 }, "x"]), [{ value: "haiku" }]);
     assert.deepEqual(modelEntries(undefined), []);
+  });
+});
+
+describe("command line limit", () => {
+  it("splits lines across chunks and skips an oversized one without buffering it", () => {
+    const lines: string[] = [];
+    const heads: string[] = [];
+    const sp = new LineSplitter(16, (l) => lines.push(l), (h) => heads.push(h));
+    sp.push(Buffer.from('{"a":1}\n{"b"'));
+    sp.push(Buffer.from(':2}\r\n'));
+    sp.push(Buffer.from('{"type":"open","session":"s9"'));
+    sp.push(Buffer.from(',"x":"' + "y".repeat(100) + '"}\n{"c":3}\n'));
+    sp.push(Buffer.from('{"d":4}'));
+    sp.end();
+    assert.deepEqual(lines, ['{"a":1}', '{"b":2}', '{"c":3}', '{"d":4}']);
+    assert.equal(heads.length, 1);
+    assert.ok(heads[0].startsWith('{"type":"open","session":"s9"'), heads[0]);
+  });
+
+  it("fails the turn an oversized command names and closes its session", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1", []));
+    const q = await h.query();
+    q.emit(...textTurn("msg_1", "Hi"), resultMsg());
+    await h.waitEvent("turn_done");
+    h.bridge.rejectOversized('{"type":"continue","session":"s1","turn":"t2","prompt":[{"type":"text","text":"xxxx', 1024);
+    const err = await h.waitEvent("turn_error", (e) => e.turn === "t2");
+    assert.equal(err.error.kind, "bad_request");
+    assert.match(err.error.message, /longer than 1024 bytes/);
+    await h.waitEvent("session_closed", (e) => e.session === "s1");
+    assert.equal(h.bridge.sessions.size, 0);
+    // An open for a new id: only its turn fails.
+    h.bridge.rejectOversized('{"type":"open","session":"s9","turn":"t9","options":{"model":"', 1024);
+    assert.equal((await h.waitEvent("turn_error", (e) => e.turn === "t9")).session, "s9");
+    // Nothing to attribute it to: a plain error.
+    h.bridge.rejectOversized("xxxxxxxx", 1024);
+    await h.waitEvent("error", (e) => /longer than 1024 bytes/.test(e.message));
+  });
+});
+
+describe("turn liveness", () => {
+  it("forwards pings and reports API retries during a turn only", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1", []));
+    const q = await h.query();
+    const retry = { type: "system", subtype: "api_retry", attempt: 1, max_retries: 10, retry_delay_ms: 2500, error_status: 529, error: "server_error", uuid: "u-retry", session_id: "cli" } as unknown as SDKMessage;
+    q.emit(retry, messageStart("msg_1"), se({ type: "ping" }), ...textBlock(0, "Hi"), se({ type: "ping" }), ...messageEnd("end_turn"));
+    await h.waitEvent("turn_done");
+    const r = await h.waitEvent("api_retry");
+    assert.deepEqual(r, { type: "api_retry", session: "s1", turn: "t1", attempt: 1, max_retries: 10, retry_delay_ms: 2500, error_status: 529 });
+    assert.deepEqual(
+      h.streamEvents("t1").map((e) => e.type),
+      ["message_start", "ping", "content_block_start", "content_block_delta", "content_block_stop", "ping", "message_delta", "message_stop"],
+    );
+    // Idle: nothing to report, nothing that could be mistaken for a turn.
+    const before = h.events.length;
+    q.emit(se({ type: "ping" }), retry, resultMsg());
+    await tick(30);
+    assert.deepEqual(h.events.slice(before), []);
   });
 });

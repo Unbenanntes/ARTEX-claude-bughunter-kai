@@ -159,6 +159,6 @@ Thank you for helping make ARTEX safer.
   `IsolationSelfTest` that `keys/`, `jwt.key`, `secret.key`, and `config.json`
   are unreadable by the executor UID, and refuses to start if isolation checks
   fail unless `ARTEX_ALLOW_UNISOLATED=1` is explicitly set.
-- **Secret rotation**: Use `scripts/rotate-secrets.sh` (see `docs/OPS.md`) to
+- **Secret rotation**: Use `scripts/rotate-secrets.sh` (see `docs/operations/index.md`) to
   atomically rotate `jwt.key` and `secret.key`, re-encrypt all database secrets
   at rest in one transaction, and invalidate all active JWT sessions.

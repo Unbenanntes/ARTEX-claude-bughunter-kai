@@ -35,7 +35,7 @@ cd ARTEX-claude-bughunter
 Edit `.env` and set the required secrets:
 
 - `POSTGRES_PASSWORD`: Choose a strong database password.
-- `ARTEX_RUNNER_TOKEN`: Required shared secret between the panel and `artex-runner`. It is empty in `.env.example` on purpose, so each installation gets its own value: paste what `openssl rand -hex 32` prints after `ARTEX_RUNNER_TOKEN=`. Compose refuses to start if this is empty, and it runs no command it finds in `.env`, so `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` is refused too.
+- `ARTEX_RUNNER_TOKEN`: Required shared secret between the panel and `artex-runner`. It is empty in `.env.example` on purpose, so each installation gets its own value: paste what `openssl rand -hex 32` prints after `ARTEX_RUNNER_TOKEN=`. Compose refuses to start if this is empty, and it runs no command it finds in `.env`, so `ARTEX_RUNNER_TOKEN=$(openssl rand -hex 32)` is refused too. The panel and the runner refuse a token shorter than 16 characters.
 
 In PowerShell, where `cp` and `openssl` may be missing:
 
@@ -137,7 +137,7 @@ Running the `artex` binary directly on the host requires **Go 1.26+**, **Node.js
 
 3. **Configure and run**: copy `config.example.json` to `config.json` (or set `ARTEX_PG_DSN`), then start `./artex` as root (for example `sudo ./start.sh`): agent processes run as an unprivileged executor (uid 10001), and startup stops when that isolation cannot be checked. A standalone binary defaults to `ARTEX_SANDBOX=required` and refuses to run tasks unless it can reach an `artex-runner` (`ARTEX_RUNNER_URL`, `ARTEX_RUNNER_TOKEN`); `ARTEX_SANDBOX=off` runs without a sandbox in degraded mode.
 
-   For config.json details, degraded mode, systemd service units and production host configuration, see [docs/local-systemd-deployment.md](../operations/systemd.md).
+   For config.json details, degraded mode, systemd service units and production host configuration, see [docs/operations/systemd.md](../operations/systemd.md).
 
 ---
 
@@ -148,7 +148,7 @@ Running the `artex` binary directly on the host requires **Go 1.26+**, **Node.js
 3. Paste the token into `CLAUDE_CODE_OAUTH_TOKEN`.
 4. Leave Model and Effort at their defaults (`opus` and `high`) or customize them, click **Test connection** to verify with a live call, save the profile, then click **Set as active** on its card (new profiles are not activated automatically) or bind it to specific agents.
 
-See [docs/claude-oauth.md](../claude-oauth/index.md) for quota hold behavior, usage tracking, and refusal fallback details.
+See [docs/claude-oauth/index.md](../claude-oauth/index.md) for quota hold behavior, usage tracking, and refusal fallback details.
 
 ---
 
@@ -160,7 +160,9 @@ By default, ARTEX binds `127.0.0.1:8787`. To access an instance running on a rem
 ssh -L 8787:127.0.0.1:8787 user@server
 ```
 
-Then browse to `http://localhost:8787` locally. If you explicitly need to listen on external interfaces, set `ARTEX_BIND_ADDR=0.0.0.0` in `.env` and recreate the container (`docker compose up -d artex`, adding the `-f` pair on Docker Desktop), placing the service behind a firewall or authenticated reverse proxy. The one-time setup token only guards initial account creation.
+Then browse to `http://localhost:8787` locally. If you explicitly need to listen on external interfaces, set `ARTEX_BIND_ADDR=0.0.0.0` in `.env` and recreate the container (`docker compose up -d artex`, adding the `-f` pair on Docker Desktop), placing the service behind a firewall or authenticated reverse proxy. The one-time setup token only guards initial account creation. The console answers only to `localhost`, IP addresses and single-label host names (a guard against DNS rebinding); if you open it under a domain name, for example through a reverse proxy, add that name to `ARTEX_ALLOWED_HOSTS` in `.env` (comma-separated), or requests get `421 Misdirected Request`.
+
+The recording proxy published on `127.0.0.1:8788` serves the panel's own tools and the sandbox egress proxies, which authenticate. A client without credentials from outside the `artex` container, such as a browser on the host pointed at it to record manual browsing, is refused unless `ARTEX_CAPTURE_PROXY_OPEN=1` is set in `.env`.
 
 ---
 
@@ -183,7 +185,7 @@ Source builds: re-run `npm ci && npm run build` in `sidecar/claude-bridge` after
 
 ### Backups
 
-Back up three items together (see [docs/OPS.md](../operations/index.md) for full operational procedures):
+Back up three items together (see [docs/operations/index.md](../operations/index.md) for full operational procedures):
 
 1. The PostgreSQL database (`pg_dump`).
 2. `./data` (on Docker Desktop: the `<project>_data` volume, e.g. `artex-claude-bughunter_data`, plus the `./data/tasks` and `./data/egress-audit` bind mounts the runner still uses).

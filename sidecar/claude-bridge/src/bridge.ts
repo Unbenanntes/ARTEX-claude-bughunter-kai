@@ -120,6 +120,26 @@ export class Bridge {
     s.continueTurn(String(turn), Array.isArray(toolResults) ? toolResults : undefined, Array.isArray(prompt) ? prompt : undefined);
   }
 
+  /**
+   * A command line longer than the sidecar reads (main.ts). Its head still
+   * names the session and turn (the host writes type, session and turn first),
+   * so that turn fails as bad_request and a live session of that id is closed;
+   * the host gets a clear error instead of a turn that never answers.
+   */
+  rejectOversized(head: string, limit: number): void {
+    const field = (name: string) => new RegExp(`"${name}":"([A-Za-z0-9_.:-]{1,128})"`).exec(head)?.[1];
+    const session = field("session");
+    const turn = field("turn");
+    const message = `command line longer than ${limit} bytes`;
+    this.deps.log("oversized command dropped", { type: field("type") ?? "unknown", ...(session ? { session } : {}), limit });
+    if (session && turn) {
+      this.deps.emit({ type: "turn_error", session, turn, error: bridgeError("bad_request", message) });
+    } else {
+      this.deps.emit({ type: "error", ...(session ? { session } : {}), message });
+    }
+    if (session) this.sessions.get(session)?.close(`protocol misuse: ${message}`);
+  }
+
   /** Closes every session (their CLI processes exit with them). */
   async shutdown(): Promise<void> {
     this.stopping.abort();

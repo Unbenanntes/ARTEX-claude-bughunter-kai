@@ -34,14 +34,17 @@ import (
 // desynced session) opens a new session seeded with the history as a
 // transcript. Calls without a session id or without tools (summaries, side
 // questions, helpers) run as one-shot sessions. A refused turn moves the
-// conversation to the refusal fallback model (claude_bridge_refusal.go).
+// conversation to the refusal fallback model when the operator turned that on
+// (claude_bridge_refusal.go).
 
 // bridgeProtocolVersion must match the sidecar's PROTOCOL_VERSION. Version 3
 // added turn error kind refusal: a version 2 sidecar reports a refused reply as
 // an ordinary turn, so this host refuses to run with one. Version 4 added the
 // required per-session oauth_token and the models command: a version 3 sidecar
-// would ignore the token and run on its own login.
-const bridgeProtocolVersion = 4
+// would ignore the token and run on its own login. Version 5 forwards ping
+// frames and reports the CLI's API retries: the host's stall timer counts on
+// them, and would cut off quiet but healthy turns of a version 4 sidecar.
+const bridgeProtocolVersion = 5
 
 // defaultClaudeOAuthModel and defaultClaudeOAuthEffort apply to every role
 // whose profile (or ARTEX_LLM_MODEL / reasoning effort) leaves them unset:
@@ -107,6 +110,9 @@ type claudeBridgeProvider struct {
 	// ClaudeCredentialKey, which keys the quota hold and the session digest.
 	token      string
 	credential string
+	// refusalFallback: a refused turn moves the conversation to
+	// claudeRefusalFallback (ARTEX_CLAUDE_REFUSAL_FALLBACK; off by default).
+	refusalFallback bool
 
 	mu       sync.Mutex
 	sessions map[string]*bridgeSession // by norma session id
@@ -209,16 +215,17 @@ func newClaudeBridgeProvider(c Config, host *bridgeHost) (*claudeBridgeProvider,
 		model = defaultClaudeOAuthModel
 	}
 	return &claudeBridgeProvider{
-		host:       host,
-		model:      model,
-		thinking:   strings.TrimSpace(c.ThinkingType),
-		effort:     effort,
-		proxy:      proxy,
-		token:      token,
-		credential: ClaudeCredentialKey(token),
-		sessions:   map[string]*bridgeSession{},
-		gone:       map[string]bridgeGone{},
-		demoted:    map[string]bridgeDemotion{},
+		host:            host,
+		model:           model,
+		thinking:        strings.TrimSpace(c.ThinkingType),
+		effort:          effort,
+		proxy:           proxy,
+		token:           token,
+		credential:      ClaudeCredentialKey(token),
+		refusalFallback: claudeRefusalFallbackEnabled(),
+		sessions:        map[string]*bridgeSession{},
+		gone:            map[string]bridgeGone{},
+		demoted:         map[string]bridgeDemotion{},
 	}, nil
 }
 
@@ -322,7 +329,8 @@ func (p *claudeBridgeProvider) run(ctx context.Context, req llm.CompletionReques
 	//     nothing about the subscription. Retried when nothing at all reached
 	//     the caller.
 	//   - A refusal moves the conversation to the refusal fallback model
-	//     (onRefusal) and is retried there when no output reached the caller.
+	//     (onRefusal; only when ARTEX_CLAUDE_REFUSAL_FALLBACK is on, otherwise
+	//     it is returned) and is retried there when no output reached the caller.
 	//     A usage-only message_start does not count as output: the refusal is
 	//     only known at the reply's message_delta, after its message_start went
 	//     out, and a second message_start in one call only adds usage (the task
@@ -499,8 +507,29 @@ func (p *claudeBridgeProvider) turn(ctx context.Context, proc *bridgeProc, t bri
 		return "the sidecar exited", false, err
 	}
 	acc := llm.NewAccumulator()
+	// Stall timer (the bridge bypasses the HTTP transport, and with it the
+	// stream timeouts of llm_timeout.go): until the reply's first stream frame
+	// the turn may wait as long as a response's headers may take, after it as
+	// long as a stream may stay silent. Every event of the turn restarts it;
+	// pings keep a quiet response (thinking that is not displayed) alive, and an
+	// API retry the CLI announces adds its delay. Quota holds are no concern
+	// here: they stop turns from starting, never pause a running one.
+	streaming := false
+	wait := p.host.firstEventWait
+	stall := time.NewTimer(wait)
+	defer stall.Stop()
 	for {
-		ev, err := sub.next(ctx)
+		ev, err := sub.next(ctx, stall.C)
+		if errors.Is(err, errBridgeSubIdle) {
+			p.account(s, acc.Usage)
+			p.abandon(s, fmt.Sprintf("no event for %s", wait))
+			slog.Warn("[claude-bridge] turn stalled, session dropped", "session", s.id, "key", s.key, "after", wait.String(), "streaming", streaming)
+			sentinel := ErrLLMStreamIdleTimeout
+			if !streaming {
+				sentinel = ErrLLMResponseHeaderTimeout
+			}
+			return "", false, &llmTimeoutError{sentinel: sentinel, timeout: wait}
+		}
 		if err != nil {
 			p.account(s, acc.Usage) // before the close log below
 			if ctx.Err() != nil {
@@ -515,6 +544,17 @@ func (p *claudeBridgeProvider) turn(ctx context.Context, proc *bridgeProc, t bri
 		if ev.Turn != "" && ev.Turn != t.turnID {
 			continue // a late event of an earlier turn
 		}
+		switch ev.Type {
+		case "stream":
+			streaming = true
+		case "api_retry":
+			streaming = false // the retried request waits for its own first frame
+		}
+		wait = p.host.turnIdle
+		if !streaming {
+			wait = p.host.firstEventWait + bridgeRetryDelay(ev)
+		}
+		stall.Reset(wait)
 		raw.Write(ev.raw)
 		switch ev.Type {
 		case "stream":
@@ -534,6 +574,8 @@ func (p *claudeBridgeProvider) turn(ctx context.Context, proc *bridgeProc, t bri
 			}
 		case "session_init":
 			p.noteInit(s, ev.Tools, ev.Model)
+		case "api_retry":
+			slog.Debug("[claude-bridge] the CLI retries an API request", "session", s.id, "attempt", ev.Attempt, "retry_delay_ms", ev.RetryDelayMS, "error_status", ev.ErrorStatus)
 		case "turn_done":
 			status = 200
 			s.mu.Lock()
@@ -570,6 +612,18 @@ func (p *claudeBridgeProvider) turn(ctx context.Context, proc *bridgeProc, t bri
 			return "", false, fmt.Errorf("claude-oauth: bridge: %s", scrubBridgeText(ev.Message))
 		}
 	}
+}
+
+// bridgeMaxRetryDelay bounds how long an announced API retry may extend the
+// stall timer.
+const bridgeMaxRetryDelay = 15 * time.Minute
+
+// bridgeRetryDelay is the wait an api_retry event announces (0 for other events).
+func bridgeRetryDelay(ev bridgeEvent) time.Duration {
+	if ev.Type != "api_retry" || ev.RetryDelayMS <= 0 {
+		return 0
+	}
+	return time.Duration(min(ev.RetryDelayMS, bridgeMaxRetryDelay.Milliseconds())) * time.Millisecond
 }
 
 // bridgeLocalFailure reports turn error kinds that come from the bridge

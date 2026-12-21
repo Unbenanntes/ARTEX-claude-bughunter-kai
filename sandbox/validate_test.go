@@ -60,3 +60,36 @@ func TestValidateExecRequestFiltersScopeEntries(t *testing.T) {
 		}
 	}
 }
+
+// The panel's own environment holds the database URL and the model keys; none
+// of it reaches a worker, whatever its exact name. Ordinary variables and the
+// ones a command legitimately needs still pass.
+func TestFilterPanelEnvDropsCredentialNames(t *testing.T) {
+	dropped := []string{
+		"DATABASE_URL", "database_url", "REDIS_DSN", "SENTRY_DSN", "SHODANAPIKEY", "Shodan_ApiKey",
+		"SECRET_KEY_BASE", "MY_SECRET_VALUE", "SMTP_PASSWORD_FILE", "DB_PASSWD", "FTP_PASS",
+		"GOOGLE_APPLICATION_CREDENTIALS", "AZURE_CREDENTIALS_JSON", "DOCKER_CREDENTIAL_HELPER",
+		"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "OPENAI_BASE_URL", "OPENAI_ORG_ID",
+		"CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN", "AWS_PROFILE", "PGSERVICE", "ARTEX_PG_DSN",
+	}
+	kept := []string{"LANG", "TERM", "TZ", "PYTHONUNBUFFERED", "TARGET_URL", "PASSAGE", "COMPASS_DIR", "KEEP"}
+	var env []string
+	for _, k := range append(append([]string{}, dropped...), kept...) {
+		env = append(env, k+"=x")
+	}
+	got := FilterPanelEnv(env)
+	for _, k := range dropped {
+		if _, ok := got[k]; ok {
+			t.Errorf("FilterPanelEnv kept %s", k)
+		}
+	}
+	for _, k := range kept {
+		if got[k] != "x" {
+			t.Errorf("FilterPanelEnv dropped %s", k)
+		}
+	}
+	// The runner's contract is unchanged: an MCP profile may still set these.
+	if err := ValidateEnv(map[string]string{"OPENAI_BASE_URL": "http://llm.lab", "SENTRY_DSN": "x"}); err != nil {
+		t.Errorf("ValidateEnv refused a name outside the contract: %v", err)
+	}
+}

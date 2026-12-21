@@ -135,7 +135,7 @@ func qualityBullets(q Quality, showCount bool) string {
 			b.WriteString("- **Proof**: no bound traffic evidence\n")
 		}
 	}
-	if note := oneLine(q.VerificationNote); note != "" {
+	if note := mdInline(q.VerificationNote); note != "" {
 		fmt.Fprintf(&b, "- **Verification note**: %s\n", note)
 	}
 	b.WriteString("\n")
@@ -175,7 +175,7 @@ func staleReportNotice(stale bool) string {
 func reportBody(body, name, severity string) string {
 	first, rest, _ := strings.Cut(strings.TrimLeft(body, "\r\n"), "\n")
 	title := strings.TrimSuffix(first, "\r")
-	if title == "# "+name || title == "# "+findingHeading(severity, name) {
+	if title == "# "+name || title == "# "+rawFindingHeading(severity, name) || title == "# "+findingHeading(severity, name) {
 		return strings.TrimLeft(rest, "\r\n")
 	}
 	return body
@@ -281,10 +281,32 @@ func verificationLabel(s string) string {
 	case db.VerificationFalsePositive:
 		return "False positive"
 	}
-	return s
+	return mdInline(s)
 }
 
 // oneLine collapses a note onto a single line so it can sit inside a bullet.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// mdInlineEscaper backslash-escapes the ASCII punctuation that starts Markdown
+// inline syntax: code spans, links and images, raw HTML and autolinks,
+// entities, table cells and '*' emphasis. '_' is left alone: inside a word
+// (snake_case identifiers, which these fields are full of) it is literal
+// anyway, and emphasis cannot reach outside the field.
+var mdInlineEscaper = strings.NewReplacer(
+	`\`, `\\`, "`", "\\`", `*`, `\*`, `[`, `\[`, `]`, `\]`,
+	`<`, `\<`, `>`, `\>`, `!`, `\!`, `|`, `\|`, `&`, `\&`,
+)
+
+// mdInline renders a single-line field (a finding name, a task title or goal,
+// a status, a note) as literal text inside a heading or a bullet. These come
+// from the model, the target or an operator and are not meant as Markdown:
+// unescaped, a name could open a link or an image that beacons out when the
+// report is previewed, inject raw HTML, or start a new heading or list with a
+// line break. Line breaks collapse to spaces and inline syntax is escaped.
+// Multi-line bodies the reporter writes as Markdown (summary, detailed
+// report, rationale) are left as they are.
+func mdInline(s string) string {
+	return mdInlineEscaper.Replace(oneLine(s))
 }

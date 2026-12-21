@@ -31,7 +31,7 @@ import (
 	"github.com/Autumn-27/artex/config"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib" // pgx database/sql driver ("pgx")
+	"github.com/jackc/pgx/v5/stdlib" // pgx database/sql driver ("pgx")
 )
 
 //go:embed schema.sql
@@ -45,6 +45,45 @@ const schemaMigrationLockKey int64 = 7337741001
 // lets seedBuiltins check out another connection while holding one), so it
 // never deadlocks itself.
 const maxOpenConns = 32
+
+// sessionTimeoutDefaults are PostgreSQL session settings applied to every pooled
+// connection unless the DSN already sets them (as a DSN parameter, e.g.
+// ?lock_timeout=0 to disable, or inside options=-c ...):
+//
+//   - idle_in_transaction_session_timeout ends a session whose transaction was
+//     left open and idle (a leaked or stalled Tx) so it cannot hold row locks
+//     and block every writer of those rows indefinitely. No code path keeps a
+//     transaction idle across slow work (LLM calls, network I/O).
+//   - lock_timeout turns an unbounded lock wait behind such a transaction into
+//     an error after five minutes instead of a hung planner/worker/HTTP
+//     request. It is generous because archive restores hold LOCK TABLE on
+//     assets for their whole run, and ordinary writers queue behind them.
+//     The one legitimately long wait, the startup schema/migration advisory
+//     lock (another instance migrating, or an archive snapshot holding the
+//     coordination lock), runs with lock_timeout disabled on its dedicated
+//     session (withSchemaMigrationLock).
+//
+// There is deliberately no global statement_timeout: archive snapshots,
+// restores and first-start migrations on large databases legitimately run for
+// minutes.
+var sessionTimeoutDefaults = []struct{ name, value string }{
+	{"idle_in_transaction_session_timeout", "5min"},
+	{"lock_timeout", "5min"},
+}
+
+// applySessionTimeoutDefaults adds sessionTimeoutDefaults to params, keeping
+// any value the DSN already supplied.
+func applySessionTimeoutDefaults(params map[string]string) {
+	for _, d := range sessionTimeoutDefaults {
+		if _, ok := params[d.name]; ok {
+			continue
+		}
+		if strings.Contains(params["options"], d.name) {
+			continue
+		}
+		params[d.name] = d.value
+	}
+}
 
 var schemaDeadlockRetryDelays = [...]time.Duration{
 	100 * time.Millisecond,
@@ -84,6 +123,14 @@ func withSchemaMigrationLock(ctx context.Context, sqlDB *sql.DB, action func(*sq
 		return err
 	}
 	defer conn.Close()
+	// Waiting for another instance's migration (or an archive snapshot holding
+	// the coordination lock), and the DDL's own table locks, may legitimately
+	// take longer than the pool's lock_timeout: disable it on this session and
+	// restore the connection default before it returns to the pool.
+	if _, err := conn.ExecContext(ctx, `SET lock_timeout = 0`); err != nil {
+		return fmt.Errorf("disable lock_timeout: %w", err)
+	}
+	defer conn.ExecContext(context.Background(), `RESET lock_timeout`) //nolint:errcheck
 	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, schemaMigrationLockKey); err != nil {
 		return fmt.Errorf("advisory lock: %w", err)
 	}
@@ -99,6 +146,12 @@ func withSchemaMigrationLock(ctx context.Context, sqlDB *sql.DB, action func(*sq
 // mutually exclusive with startup DDL while allowing ordinary runtime queries
 // to continue normally.
 func coordinateWithSchemaMigration(tx *sql.Tx) error {
+	// An archive transaction may queue behind another archive transaction or a
+	// startup migration for longer than the pool's lock_timeout; waiting is the
+	// intended behaviour here, so lift the bound for this transaction only.
+	if _, err := tx.Exec(`SET LOCAL lock_timeout = 0`); err != nil {
+		return fmt.Errorf("coordinate with schema migration: %w", err)
+	}
 	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock($1)`, schemaMigrationLockKey); err != nil {
 		return fmt.Errorf("coordinate with schema migration: %w", err)
 	}
@@ -202,10 +255,12 @@ func openWithTracks(dsn string, migrations, forkMigrations fs.FS) (*DB, error) {
 	if err := ensureDatabase(dsn); err != nil {
 		return nil, err
 	}
-	sqlDB, err := sql.Open("pgx", dsn)
+	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
+	applySessionTimeoutDefaults(cfg.RuntimeParams)
+	sqlDB := stdlib.OpenDB(*cfg)
 	// database/sql does not limit connections by default: when the pool has no
 	// idle connection it unconditionally opens a new one, all the way up to
 	// PostgreSQL's max_connections (default 100) before being refused — so

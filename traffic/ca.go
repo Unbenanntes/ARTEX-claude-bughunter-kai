@@ -105,8 +105,17 @@ func createFile(ca *os.Root, name string, data []byte, perm os.FileMode) error {
 	return err
 }
 
-// newCAFile generates a CA as go-mitmproxy's createCert does and returns the
-// content of its key file.
+// newCAFile generates a CA in go-mitmproxy's format and returns the content of
+// its key file. go-mitmproxy's createCert lists every extended key usage there
+// is (code signing, e-mail protection, time stamping, ...); a client that trusts
+// this CA would then also trust code or mail signed with its key. The proxy
+// only signs TLS server certificates (DummyCert), so the CA is limited to
+// server authentication. Only a newly generated CA gets this; an existing one
+// is kept as it is (loadCA).
+//
+// The validity stays at go-mitmproxy's three years: nothing regenerates the
+// CA when it expires, so a shorter one would break a long-running install that
+// has its certificate trusted. Delete the _ca directory to issue a new one.
 func newCAFile() ([]byte, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -124,16 +133,7 @@ func newCAFile() ([]byte, error) {
 		IsCA:                  true,
 		SignatureAlgorithm:    x509.SHA256WithRSA,
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-		ExtKeyUsage: []x509.ExtKeyUsage{
-			x509.ExtKeyUsageServerAuth,
-			x509.ExtKeyUsageClientAuth,
-			x509.ExtKeyUsageEmailProtection,
-			x509.ExtKeyUsageTimeStamping,
-			x509.ExtKeyUsageCodeSigning,
-			x509.ExtKeyUsageMicrosoftCommercialCodeSigning,
-			x509.ExtKeyUsageMicrosoftServerGatedCrypto,
-			x509.ExtKeyUsageNetscapeServerGatedCrypto,
-		},
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {

@@ -4,9 +4,9 @@
 
 相关文档：
 
-- 使用说明：`docs/claude-oauth.md`
+- 使用说明：`docs/claude-oauth/index.md`
 - Go 与 sidecar 之间的协议全文：`sidecar/claude-bridge/PROTOCOL.md`
-- 改动清单、测试与验证结果、和同类实现的逐条对照、待办：`docs/claude-oauth-impl-notes.zh.md`
+- 改动清单、测试与验证结果、和同类实现的逐条对照、待办：`docs/claude-oauth/implementation-notes.zh.md`
 
 UML 图在 `docs/diagrams/`，由 `gen_bridge_diagrams.py` 生成；要改图就改脚本再跑一次，脚本会检查框重叠和文字溢出。图故意只画主干，细节都在正文里：
 
@@ -89,7 +89,7 @@ CLI 自己的自动压缩（`DISABLE_AUTO_COMPACT=1`）和工具搜索（`ENABLE
 
 ## 6. 协议（v3）
 
-换行分隔的 JSON。sidecar 启动时先发一行 `ready`（带协议版本和 SDK 版本），版本不对宿主拒绝启动；stdin 一关就关掉所有会话并退出，宿主死了不会留下 CLI 进程。v2 比 v1 多了 `rate_limit`、`session_init` 两个事件和"非宿主工具即失步"的规则。v3 加了错误种类 `refusal`（带 `category`）：被拒的回复不再以 `turn_done` 结束，v2 的 sidecar 会把它当成正常回复交给新宿主，所以必须升版本（第 7.1 节）。
+换行分隔的 JSON。sidecar 启动时先发一行 `ready`（带协议版本和 SDK 版本），版本不对宿主拒绝启动；stdin 一关就关掉所有会话并退出，宿主死了不会留下 CLI 进程。v2 比 v1 多了 `rate_limit`、`session_init` 两个事件和"非宿主工具即失步"的规则。v3 加了错误种类 `refusal`（带 `category`）：被拒的回复不再以 `turn_done` 结束，v2 的 sidecar 会把它当成正常回复交给新宿主，所以必须升版本（第 7.1 节）。v5 在回合进行中转发 `ping` 帧并把 CLI 的 API 重试报成 `api_retry` 事件：bridge 绕过了 HTTP transport，也就绕过了 `llm_timeout.go` 的流超时，宿主改为自己给每个回合计时（回复开始前按响应头超时，开始后按流空闲超时，每个事件重置，`api_retry` 加上它的等待时间），超时就中断并丢掉会话、返回和 HTTP provider 一样的超时错误；v4 的 sidecar 不发这两种信号，安静但正常的回合（不显示思考内容的长思考、CLI 的退避重试）会被误判，所以升版本。
 
 | 方向 | 消息 | 作用 |
 |---|---|---|
@@ -127,9 +127,11 @@ sidecar 把 CLI 的各种失败归成十几种 `kind`，Go 侧再翻成 ARTEX �
 
 模型的回复以 `stop_reason: "refusal"` 结束（safeguard 拦了这一轮）时，不把它当成模型的答复交给上层，而是在同一个 profile、同一个订阅登录里换一个模型接着干。这不是 failover：不换 profile、不碰全局池和任务链，只是这个会话的模型变了。
 
+**默认关闭。** 把被拒的对话自动换个模型重放，是操作者对自己账号的决定，不该是默认行为：只有环境变量 `ARTEX_CLAUDE_REFUSAL_FALLBACK` 为 `1`（或 `true`、`on`、`yes`）时才换，在构造 provider 时读取。关着时 refusal 直接作为这次调用的错误上抛（同样的 `bridgeRefusalError`，说明里写明 fallback 关着），不换模型、不给 key 记降级，打一条 info 级的 `[claude-bridge] refusal`（`fallback=off`）。上层的同 provider 重试和 worker 的 model_error 重跑都不会再发（`agent.IsTerminalClaudeRefusal`）：同一个请求在同一个模型、同一个账号上只会再被拒一次。下面各条说的是打开之后的行为。
+
 - **谁来换。** 宿主换，不让 CLI 换。SDK 0.3.337 打包的 CLI 对 refusal 有两种自己的反应，都会在宿主没要求的情况下多跑一轮，和第 5 节"活着的会话里不出现宿主没要求的回合"冲突：一是 refusal fallback（换个模型重试一次并把会话模型换掉，发 `model_refusal_fallback`），默认开着；二是主线程上用同一个模型带一句提示再试一次（refusal retry）。sidecar 给 CLI 设 `CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1`（fallback 的总开关）和 `CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1`，再通过 SDK 的 `settings` 选项把 `switchModelsOnFlag` 设成 false 作为第二道；万一还是收到 `model_refusal_fallback`，按失步处理。宿主看到 refusal 后自己重建会话。
 - **怎么识别。** 通常是 sidecar 在 `message_delta` 里看到 `stop_reason: "refusal"`：这条 `message_delta` 和随后的 `message_stop` 都不转发，这一轮不发 `turn_done`，改发 `turn_error`，`kind` 为 `refusal`，没有 HTTP 状态，带上 `stop_details` 里的类别（`cyber` 等，有就带；`explanation` 是不稳定的说明文字，只进日志），然后关会话。CLI 的 `model_refusal_no_fallback` 通知和带 refusal 的错误帧说的是同一件事，只在 `message_delta` 缺席时才用得上：谁先到算谁，第一个就关了会话，后面的读不到，不会重复上报；没有打开的宿主回合时收到的按失步处理。被拒的回复不再以 `turn_done` 结束，协议因此升到 v3（第 6 节）。Go 侧得到的错误和其它错误一样带 `PinnedToProfile()`。
-- **换成什么。** 固定换成 `claude-opus-5`（Opus 5，不是 profile 默认的 `opus`，即最新的 Opus），没有开关。effort、thinking、工具集、system prompt 都照 profile 原样。会话当前的模型已经是这个目标时不换，refusal 照旧作为错误上抛，不循环。
+- **换成什么。** 固定换成 `claude-opus-5`（Opus 5，不是 profile 默认的 `opus`，即最新的 Opus），目标模型不可配置。effort、thinking、工具集、system prompt 都照 profile 原样。会话当前的模型已经是这个目标时不换，refusal 照旧作为错误上抛，不循环。
 - **接着干的方式。** 就是第 3 节的重建：模型变了，开新会话，把宿主手里的历史当文字记录重放，被拒的那一轮不在历史里（norma 在流出错时不记录这一轮）。还没有内容到达调用方时就地重建重试，调用方无感。这里不把这条回复的 `message_start` 算作内容：refusal 要到 `message_delta` 才知道，那时 `message_start` 总是已经吐出去了；它只带用量，同一次调用里多一个 `message_start` 只是多加一份用量（任务路由对缓存住的 `message_start` 也是这么看的）。如果按"任何事件"算，就地重试实际上永远用不上。本地故障的就地重试仍按"任何事件"算。两种就地重试各有一次预算，互不占用：换模型不该用掉 fallback 模型上 sidecar 出问题时的那次重试，之前的本地重试也不该挡住换模型；第二次 refusal 时已经在 fallback 模型上，直接上抛，所以一次调用最多尝试三次。已经有内容到达调用方（refusal 常常出现在流的中途）就把错误上抛。错误文字不带 HTTP 状态，上层按瞬时故障处理：任务路由在还没提交输出时做同 provider 重试，已提交时原样上抛，再由 worker 的 model_error 重跑重发。两者都有界，重发时已经落在新模型上。
 - **粘性。** 换过之后，这个 norma session id 记住"已降到 fallback"，同一个 key 的后续调用（没有工具的也一样）一直用 fallback 模型，直到这个 key 的会话被空闲回收；被会话上限挤掉不算，key 回来时仍用 fallback 模型。否则下一次调用按 profile 的模型算选项摘要，又会重建回原模型再撞一次。没有 session id 的调用只在本次调用里就地换，没法就地重试时就不换。粘性只在内存里，进程重启后从 profile 的模型重新开始。
 - **额度。** fallback 模型用的是同一个订阅，Opus 有自己的周窗口（`seven_day_opus`）；它用完时照第 8 节挂起，不会再往别处切。

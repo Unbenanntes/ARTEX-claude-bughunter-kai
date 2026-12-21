@@ -6,7 +6,7 @@ description: "Invoke when recording, reporting, or verifying a vulnerability fin
 # Finding evidence (keep the receipts)
 
 ARTEX separates **facts** from **findings** and requires proof. Read
-`docs/vulnerability-traffic-evidence.md`. Use the standing finding-quality gates and the
+`docs/guides/vulnerability-traffic-evidence.md`. Use the standing finding-quality gates and the
 **adversarial gate** in your system prompt; nothing here overrides scope/authorization, the
 `intercept`/`guard` approval layer, or target safety. A reported issue is **not** a confirmed
 vulnerability until proven.
@@ -45,7 +45,7 @@ vulnerability until proven.
   Pass current **`evidence_version`**; report version resets on evidence change
   (`report_evidence_version`); `ReportStale` → re-write. Set **PoE level** + **verification**
   honestly. `update_finding_report` is not `report_finding`; it does not create evidence.
-- **`docs/vulnerability-traffic-evidence.md`:** no fabricated evidence; `traffic_refs` reference
+- **`docs/guides/vulnerability-traffic-evidence.md`:** no fabricated evidence; `traffic_refs` reference
   must point at complete captured traffic; rewritten-by-proxy provenance preserved; snapshot id =
   hash of exact bytes + metadata; fail on mismatch. **Rewritten requests are not target truth**;
   prefer target's recorded response.
@@ -81,4 +81,4 @@ preserve original evidence/reports; verdict enum is `reproduced` / `fixed` / `in
 - **No fabrication.** No invented ids, quotes, CVEs, versions, impacts, or successful output.
   State uncertainty; `unverified` when you can't check; use `inconclusive` for uncertain retests.
 - **Scope.** Stay in authorized task scope; `third_party_intel` ≠ asset/scope; don't promote.
-- **`docs/vulnerability-traffic-evidence.md`, `docs/ARCHITECTURE.md`, `docs/SANDBOX.md`.**
+- **`docs/guides/vulnerability-traffic-evidence.md`, `docs/development/architecture.md`, `docs/security/sandbox.md`.**

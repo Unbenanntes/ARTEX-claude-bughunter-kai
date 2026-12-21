@@ -3,10 +3,12 @@ package agent
 import (
 	"database/sql"
 	"log"
+	"net/netip"
 	"os"
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/sandbox"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -27,6 +29,10 @@ func TestMain(m *testing.M) {
 		log.Fatalf("test temp directory: %v", err)
 	}
 	os.Setenv("TMPDIR", tmp)
+	// Many tests scope a loopback httptest server for panel-side tools; the
+	// panel never-list would refuse it whatever the scope. Tests of that
+	// never-list clear this exemption themselves.
+	sandbox.SetPanelNeverExemptForTest(netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128"))
 	// run removes the temp directory on every exit path: os.Exit runs no defer.
 	run := func() int {
 		code := m.Run()

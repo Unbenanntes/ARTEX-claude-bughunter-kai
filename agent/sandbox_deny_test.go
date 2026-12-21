@@ -128,3 +128,27 @@ func TestExecInSandboxPassesRefreshedDenyRules(t *testing.T) {
 		t.Fatalf("runner got stale deny rules %v after the rule was removed", runner.req.DenyRules)
 	}
 }
+
+// TestSandboxEgressPolicyHardDeniesPanelNever: the policy panel-side tools
+// enforce has the panel never-list, so a scope CIDR naming loopback or the
+// metadata range does not open them, before or after a scope refresh.
+func TestSandboxEgressPolicyHardDeniesPanelNever(t *testing.T) {
+	restore := sandbox.SetPanelNeverExemptForTest() // TestMain exempts loopback
+	defer restore()
+	cidrs := []string{"127.0.0.0/8", "169.254.0.0/16", "::1/128", "198.51.100.0/24"}
+	for name, info := range map[string]SandboxRunInfo{
+		"static":  {TaskID: "panel-never", ScopeCIDRs: cidrs},
+		"refresh": {TaskID: "panel-never", RefreshScope: func(context.Context) ([]string, []string, error) { return nil, cidrs, nil }},
+	} {
+		ctx := WithSandboxRunInfo(context.Background(), info)
+		pol := SandboxEgressPolicy(ctx)
+		for _, u := range []string{"http://127.0.0.1:8080/", "http://[::1]/", "http://169.254.169.254/latest/meta-data/", "http://[::ffff:127.0.0.1]/"} {
+			if err := pol.CheckURL(ctx, u); err == nil {
+				t.Errorf("%s: %s allowed by the panel egress policy", name, u)
+			}
+		}
+		if err := pol.CheckURL(ctx, "http://198.51.100.7/"); err != nil {
+			t.Errorf("%s: scoped public address refused: %v", name, err)
+		}
+	}
+}

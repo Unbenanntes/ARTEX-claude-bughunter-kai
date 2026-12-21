@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/landlock"
 )
@@ -301,13 +302,26 @@ func ModeFromEnv() (string, error) {
 	}
 }
 
-// CheckRunnerToken refuses a runner token that nothing expanded. A file that
-// runs no command, such as a Compose .env, hands over $(openssl rand -hex 32)
-// as written: those characters would be the token of every installation that
-// copied the line. The error never holds the token.
+// MinRunnerTokenLen is the shortest runner token CheckRunnerToken accepts.
+// The token is the only thing between a process that can reach the runner and
+// containers it starts on the Docker host, so a word an operator typed in
+// ("token", "changeme") must not do. The documented `openssl rand -hex 32`
+// prints 64 characters; install.sh and update.sh generate 22 to 24 letters
+// and digits (about 140 bits), which this minimum keeps accepting so existing
+// installations still start.
+const MinRunnerTokenLen = 16
+
+// CheckRunnerToken refuses a runner token that nothing expanded, and a
+// non-empty one shorter than MinRunnerTokenLen. A file that runs no command,
+// such as a Compose .env, hands over $(openssl rand -hex 32) as written: those
+// characters would be the token of every installation that copied the line.
+// An empty token is left to the caller. The error never holds the token.
 func CheckRunnerToken(token string) error {
 	if strings.Contains(token, "$(") || strings.Contains(token, "${") {
 		return errors.New(EnvRunnerToken + " holds an unexpanded $( or ${: set it to what the command prints, not to the command")
+	}
+	if n := utf8.RuneCountInString(strings.TrimSpace(token)); n > 0 && n < MinRunnerTokenLen {
+		return fmt.Errorf("%s is shorter than %d characters: generate one with `openssl rand -hex 32` and set the same value for the panel and the runner", EnvRunnerToken, MinRunnerTokenLen)
 	}
 	return nil
 }

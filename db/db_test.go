@@ -130,3 +130,50 @@ WHERE a.key = 'planner'`).Scan(&plannerVars); err != nil {
 		t.Fatalf("after re-open want %d agents, got %d", wantAgents, agents)
 	}
 }
+
+func TestApplySessionTimeoutDefaultsKeepsDSNValues(t *testing.T) {
+	params := map[string]string{"lock_timeout": "0", "options": "-c idle_in_transaction_session_timeout=1h"}
+	applySessionTimeoutDefaults(params)
+	if params["lock_timeout"] != "0" {
+		t.Fatalf("lock_timeout=%q, want the DSN's 0", params["lock_timeout"])
+	}
+	if _, ok := params["idle_in_transaction_session_timeout"]; ok {
+		t.Fatal("default added although options already sets idle_in_transaction_session_timeout")
+	}
+	empty := map[string]string{}
+	applySessionTimeoutDefaults(empty)
+	if empty["lock_timeout"] != "5min" || empty["idle_in_transaction_session_timeout"] != "5min" {
+		t.Fatalf("defaults not applied: %v", empty)
+	}
+}
+
+// Pool sessions carry the timeout defaults; the migration-lock session's
+// lock_timeout override does not leak back into the pool.
+func TestOpenAppliesSessionTimeouts(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	defer d.Close()
+	ctx := t.Context()
+	conns := make([]*sql.Conn, maxOpenConns)
+	for i := range conns {
+		c, err := d.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conns[i] = c
+	}
+	for _, c := range conns {
+		var lock, idle string
+		if err := c.QueryRowContext(ctx, `SELECT current_setting('lock_timeout'), current_setting('idle_in_transaction_session_timeout')`).Scan(&lock, &idle); err != nil {
+			t.Fatal(err)
+		}
+		if lock != "5min" || idle != "5min" {
+			t.Fatalf("session lock_timeout=%q idle_in_transaction_session_timeout=%q, want 5min/5min", lock, idle)
+		}
+	}
+	for _, c := range conns {
+		_ = c.Close()
+	}
+}

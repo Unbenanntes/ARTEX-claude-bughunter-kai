@@ -121,6 +121,12 @@ func bridgeToolInput(raw json.RawMessage) string {
 }
 
 // toolResultText flattens a tool_result's content to the text the model sees.
+// A block that is not text is named by a short placeholder rather than sent as
+// its JSON: the bridge carries tool results as text only, and norma has no
+// block type the model could read as anything but text (no image block; its
+// MCP client keeps text content only), so the serialized block would only
+// spend quota on base64 or JSON noise the model cannot use. The digests use
+// the same text, i.e. what the session was actually given.
 func toolResultText(b llm.ContentBlock) string {
 	if len(b.Content) == 0 {
 		return b.Text
@@ -131,10 +137,19 @@ func toolResultText(b llm.ContentBlock) string {
 			sb.WriteString(c.Text)
 			continue
 		}
-		raw, _ := json.Marshal(c)
-		sb.Write(raw)
+		sb.WriteString(omittedBlockText(c))
 	}
 	return sb.String()
+}
+
+// omittedBlockText is the placeholder for a non-text block in a tool result.
+func omittedBlockText(c llm.ContentBlock) string {
+	typ := string(c.Type)
+	if typ == "" {
+		typ = "unknown"
+	}
+	raw, _ := json.Marshal(c)
+	return fmt.Sprintf("[%s content omitted: %d bytes, not text]", typ, len(raw))
 }
 
 // bridgeText is a text block on the wire.
@@ -279,8 +294,10 @@ func seedNonce() string {
 
 // bridgeOptionsDigest identifies everything a session is opened with that the
 // host may change between calls: a different system prompt, tool set (e.g.
-// deferred tools unlocked), model, thinking mode or login (credential key, not
-// the token) needs a new session.
+// deferred tools unlocked), model, thinking mode, output cap or login
+// (credential key, not the token) needs a new session. The output cap is fixed
+// for the CLI's lifetime (CLAUDE_CODE_MAX_OUTPUT_TOKENS is set when the session
+// opens), so a call with another cap could not have it applied otherwise.
 func bridgeOptionsDigest(o bridgeSessionOptions, credential string) bridgeOptionsFP {
 	tools := make([]string, 0, len(o.Tools))
 	for _, t := range o.Tools {
@@ -291,7 +308,8 @@ func bridgeOptionsDigest(o bridgeSessionOptions, credential string) bridgeOption
 	rest, _ := json.Marshal(struct {
 		Model, Effort, Proxy, Credential string
 		Thinking                         *bridgeThinking
-	}{o.Model, o.Effort, o.Proxy, credential, o.Thinking})
+		MaxOutputTokens                  int
+	}{o.Model, o.Effort, o.Proxy, credential, o.Thinking, o.MaxOutputTokens})
 	return bridgeOptionsFP{system: digestOf([]byte(o.System)), tools: digestOf([]byte(strings.Join(tools, "\x01"))), rest: digestOf(rest)}
 }
 
@@ -309,7 +327,7 @@ func (f bridgeOptionsFP) changed(to bridgeOptionsFP) string {
 		parts = append(parts, "tool set")
 	}
 	if f.rest != to.rest {
-		parts = append(parts, "model/thinking/effort/proxy/login")
+		parts = append(parts, "model/thinking/effort/output cap/proxy/login")
 	}
 	if len(parts) == 0 {
 		return ""

@@ -167,6 +167,11 @@ type DockerBackend struct {
 	// engineKnown/podman record which engine answered /_ping.
 	engineKnown atomic.Bool
 	podman      atomic.Bool
+	// logChecked/logConfig cache the LogConfig containerLogConfig derives
+	// from the daemon's default logging driver (docker_logconfig.go).
+	logMu      sync.Mutex
+	logChecked bool
+	logConfig  map[string]any
 }
 
 // hostRoot reads one of the host roots hostRootMu guards.
@@ -736,6 +741,7 @@ var (
 )
 
 func (b *DockerBackend) createContainer(ctx context.Context, name string, spec map[string]any) (string, error) {
+	b.applyLogConfig(ctx, spec)
 	resp, err := b.dockerDo(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(name), spec)
 	if err != nil {
 		return "", err

@@ -963,13 +963,13 @@ func TestRunnerClientReportsKubePolicyRefusalAsCommandFailure(t *testing.T) {
 		}
 		return "", "", 0
 	}
-	rs, err := NewRunnerServer("tok", "test", b)
+	rs, err := NewRunnerServer("test-runner-token", "test", b)
 	if err != nil {
 		t.Fatal(err)
 	}
 	hs := httptest.NewServer(rs.Handler())
 	defer hs.Close()
-	cl := NewClient(hs.URL, "tok")
+	cl := NewClient(hs.URL, "test-runner-token")
 	res, err := cl.Exec(context.Background(), "t1", execReq("true"))
 	if err != nil {
 		t.Fatalf("client.Exec: %v (IsUnavailable=%v)", err, IsUnavailable(err))

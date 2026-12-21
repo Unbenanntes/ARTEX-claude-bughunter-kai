@@ -12,10 +12,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +57,51 @@ const pinLegUser = "artex-pin"
 // non-sandbox mode. Local Bash uses egress.PaceUser so the recording proxy
 // both paces and attributes the connection.
 const TaskMarkerUser = "artex-task"
+
+// CaptureProxyOpenEnv, set to 1/true/on/yes, lets any client use the
+// recording proxy without credentials, as every release before this setting
+// did. Off by default: a connection that is neither pinned, nor marked by a
+// sandbox egress proxy, nor attributed to a task is only admitted from this
+// host (sameHostConn): the panel's own tools and a local Bash. Anything else
+// that can reach the port, a process on the Docker host through the published
+// 127.0.0.1:8788 or a container on a network the panel shares, would otherwise
+// have an open forward proxy that dials from the panel's networks. Turn it on
+// to point a browser on the Docker host at the proxy for manual recording.
+const CaptureProxyOpenEnv = "ARTEX_CAPTURE_PROXY_OPEN"
+
+// captureProxyOpenFromEnv parses CaptureProxyOpenEnv. An unknown value keeps
+// the proxy closed.
+func captureProxyOpenFromEnv() bool {
+	switch v := strings.ToLower(strings.TrimSpace(os.Getenv(CaptureProxyOpenEnv))); v {
+	case "1", "true", "on", "yes":
+		return true
+	case "", "0", "false", "off", "no":
+		return false
+	default:
+		slog.Warn("[traffic] non-boolean env value, keeping the recording proxy closed to unauthenticated remote clients", "env", CaptureProxyOpenEnv, "value", v)
+		return false
+	}
+}
+
+// sameHostConn reports whether c comes from this host: from a loopback
+// address, or from the address it was accepted on (a client in this network
+// namespace dialling a non-loopback local address). A published Docker port
+// delivers host clients from the bridge gateway, which is neither.
+func sameHostConn(c net.Conn) bool {
+	if c == nil {
+		return false
+	}
+	peer, err := netip.ParseAddrPort(c.RemoteAddr().String())
+	if err != nil {
+		return false
+	}
+	addr := peer.Addr().Unmap()
+	if addr.IsLoopback() {
+		return true
+	}
+	local, err := netip.ParseAddrPort(c.LocalAddr().String())
+	return err == nil && local.Addr().Unmap() == addr
+}
 
 // pinAcceptWait bounds how long PinUpstream waits for the recording proxy to
 // accept the connection it pins.
@@ -347,8 +394,9 @@ func (t *Traffic) verifyTaskAttribution(proxyAuthorization string) (string, stri
 // proxy's token, or the recording proxy's own choice otherwise (with verified
 // per-task attribution when TaskProxyURL or BashCallProxyURL credentials are
 // present). A capture marker that does not authenticate is refused (407)
-// instead of being served unchained. Later requests of the connection keep the
-// route.
+// instead of being served unchained. A connection with none of these is
+// refused too unless it comes from this host or CaptureProxyOpenEnv is on.
+// Later requests of the connection keep the route.
 func (t *Traffic) admit(_ http.ResponseWriter, req *http.Request) (bool, error) {
 	key := connKey(req.RemoteAddr)
 	id, ok := t.conns.Load(key)
@@ -369,6 +417,8 @@ func (t *Traffic) admit(_ http.ResponseWriter, req *http.Request) (bool, error) 
 		route = &upstreamRoute{leg: leg, chained: true, taskID: taskID, bashCallToken: callToken}
 	} else if taskID, callToken := t.verifyTaskAttribution(auth); taskID != "" {
 		route = &upstreamRoute{taskID: taskID, bashCallToken: callToken}
+	} else if _, local := t.localConns.Load(id); !local && !t.openProxy {
+		return false, errors.New("unauthenticated client " + key + " refused (set " + CaptureProxyOpenEnv + "=1 to allow)")
 	}
 	t.routes.LoadOrStore(id, route)
 	return true, nil
@@ -550,6 +600,9 @@ func (t *Traffic) bypassRewritesForFlow(f *mproxy.Flow) bool {
 // connOpened and connClosed keep the live client connections by address.
 func (t *Traffic) connOpened(c *mproxy.ClientConn) {
 	if c != nil && c.Conn != nil {
+		if sameHostConn(c.Conn) {
+			t.localConns.Store(c.Id, struct{}{})
+		}
 		t.conns.Store(connKey(c.Conn.RemoteAddr().String()), c.Id)
 	}
 }
@@ -559,6 +612,7 @@ func (t *Traffic) connClosed(c *mproxy.ClientConn) {
 		return
 	}
 	t.routes.Delete(c.Id)
+	t.localConns.Delete(c.Id)
 	if c.Conn != nil {
 		// Only this connection's entry: the address may already belong to a
 		// newer one.

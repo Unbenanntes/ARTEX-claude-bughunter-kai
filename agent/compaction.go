@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
@@ -119,6 +120,14 @@ func (c *Compactor) OnPlannerRound(ctx context.Context, ts *db.ExplorationStore)
 	}
 	go func() {
 		defer c.finish(ts.ID())
+		defer func() {
+			// Compaction is a background optimization: a panic in it must not
+			// crash the process. Log it and skip this run (finish still clears
+			// the running mark, so a later round can retry).
+			if r := recover(); r != nil {
+				slog.Error("[compaction] background run panicked", "exp", ts.ID(), "panic", r, "stack", string(debug.Stack()))
+			}
+		}()
 		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.maxDur)
 		defer cancel()
 		// Compression is a bare provider call (compress calls prov.Complete directly) and

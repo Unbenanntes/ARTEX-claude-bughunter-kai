@@ -298,6 +298,11 @@ type Traffic struct {
 	routes     sync.Map
 	pinned     sync.Map
 	pinTickets sync.Map
+	// localConns holds the ClientConn.Id of each live client connection from
+	// this host (sameHostConn); openProxy is CaptureProxyOpenEnv. admit uses
+	// both to refuse unauthenticated remote clients.
+	localConns sync.Map
+	openProxy  bool
 	// verifyFingerprintTLS is nil in production, where x509.Certificate.Verify
 	// uses system roots. Tests may replace only the verifier, not route behavior.
 	verifyFingerprintTLS func(*x509.Certificate, x509.VerifyOptions) error
@@ -397,7 +402,7 @@ func Open(dir, addr string) (*Traffic, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &Traffic{dir: dir, addr: addr, db: db, closed: make(chan struct{}), snaps: newSnapTable(), captureToken: rand.Text(), taskAuthKey: []byte(rand.Text())}
+	t := &Traffic{dir: dir, addr: addr, db: db, closed: make(chan struct{}), snaps: newSnapTable(), captureToken: rand.Text(), taskAuthKey: []byte(rand.Text()), openProxy: captureProxyOpenFromEnv()}
 	if err := t.initIndex(); err != nil {
 		db.Close()
 		return nil, err

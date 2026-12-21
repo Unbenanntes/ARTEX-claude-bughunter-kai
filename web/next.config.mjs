@@ -11,10 +11,12 @@ const nextConfig = {
   // Prevent a parent directory's lockfile from affecting root inference and asset path generation.
   turbopack: { root: fileURLToPath(new URL(".", import.meta.url)) },
   reactCompiler: true,
-  // Allow accessing dev resources (HMR) from LAN IPs; add or remove as needed.
-  // In dev, allow any IPv4 origin to access /_next/* and HMR (unaffected by LAN IP changes).
-  // Note: Next forbids a bare "*" for security; use segmented wildcards — "*.*.*.*" matches any IPv4.
-  allowedDevOrigins: ["*.*.*.*"],
+  // Origins allowed to load dev resources (/_next/*, HMR) from `next dev`. Next always
+  // allows localhost and *.localhost and the -H hostname; the dev server binds 127.0.0.1
+  // (package.json), so loopback is all it serves. To develop from another machine, bind
+  // a LAN address with `npm run dev -- -H <ip>` and add that exact IP here: a wildcard
+  // would let any page that reaches the dev server read its source and HMR stream.
+  allowedDevOrigins: ["127.0.0.1"],
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },
@@ -31,9 +33,10 @@ const nextConfig = {
           images: { unoptimized: true },
         }
       : {
-          // Dev: reverse-proxy /api/* to the Go backend (default :8787, override with AUTOPENTEST_API).
+          // Dev: reverse-proxy /api/* to the Go backend (default 127.0.0.1:8787, the address
+          // dev.sh binds; override with AUTOPENTEST_API).
           async rewrites() {
-            const backend = process.env.AUTOPENTEST_API ?? "http://localhost:8787";
+            const backend = process.env.AUTOPENTEST_API ?? "http://127.0.0.1:8787";
             return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
           },
         }),

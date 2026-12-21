@@ -120,7 +120,7 @@ keep their receipts after the raw capture is gone.
 
 ## 7. Where to look next
 
-- `docs/OPS.md` for startup, configuration precedence, backup and key rotation.
-- `docs/vulnerability-traffic-evidence.md` for how a finding keeps its receipts.
-- `docs/traffic-rewrite-rules.md` for the rewrite engine.
+- `docs/operations/index.md` for startup, configuration precedence, backup and key rotation.
+- `docs/guides/vulnerability-traffic-evidence.md` for how a finding keeps its receipts.
+- `docs/traffic/rewrite-rules.md` for the rewrite engine.
 - `scripts/verify.sh` to reproduce the CI checks locally.

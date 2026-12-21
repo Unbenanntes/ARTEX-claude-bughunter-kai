@@ -12,9 +12,40 @@ async function refreshState() {
   $("error").textContent = st.capturing ? "" : (st.lastError || "");
 }
 
+// serverUrlProblem returns why url must not be saved, or "" when it may. The
+// session token and every captured request and response go to this URL, so
+// plain http is only accepted for this machine (loopback), where nothing on
+// the network can read or alter it.
+function serverUrlProblem(url) {
+  if (url === "") return "";
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "Not a valid URL.";
+  }
+  if (u.protocol === "https:") return "";
+  if (u.protocol !== "http:") return "Use an http:// or https:// URL.";
+  const host = u.hostname.toLowerCase().replace(/\.$/, "");
+  const loopback =
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    /^127(\.\d{1,3}){3}$/.test(host) ||
+    host === "[::1]";
+  return loopback
+    ? ""
+    : "Refusing plain http:// to a remote host: the token and captured traffic would cross the network unencrypted. Use https:// (for example through a TLS reverse proxy) or an SSH tunnel to localhost.";
+}
+
 $("save").addEventListener("click", async () => {
+  const serverUrl = $("serverUrl").value.trim();
+  const problem = serverUrlProblem(serverUrl);
+  if (problem) {
+    $("error").textContent = problem;
+    return;
+  }
   await chrome.storage.local.set({
-    serverUrl: $("serverUrl").value.trim(),
+    serverUrl,
     token: $("token").value.trim(),
   });
   $("save").textContent = "Saved ✓";

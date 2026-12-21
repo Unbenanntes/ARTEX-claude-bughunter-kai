@@ -394,6 +394,7 @@ export class Session {
       case "system": {
         const sub = (m as { subtype?: string }).subtype;
         if (sub === "compact_boundary") this.deps.log("the CLI compacted the session history", { session: this.id });
+        if (sub === "api_retry") this.onApiRetry(m as Record<string, unknown>);
         if (sub === "init") this.onInit(m as { tools?: unknown; model?: unknown });
         if (sub === "model_refusal_fallback") {
           // The CLI retried a refused turn on another model and swapped the
@@ -504,9 +505,36 @@ export class Session {
         this.deps.emit({ type: "turn_done", session: this.id, turn, stop_reason: this.cur.stopReason, tool_use_ids: [...this.cur.toolUseIds] });
         return;
       }
+      case "ping":
+        // Nothing to replay, but proof the response is alive: the host's
+        // stall timer restarts on every event of the turn, and a long
+        // thinking block whose text is not displayed streams only pings.
+        if (this.state === "active") this.forward(ev);
+        return;
       default:
-        return; // ping and unknown events carry nothing the host replays
+        return; // unknown events carry nothing the host replays
     }
+  }
+
+  /**
+   * The CLI will retry a failed API request after a delay
+   * (SDKAPIRetryMessage). Reported so the host's stall timer allows for the
+   * wait; the CLI keeps the turn.
+   */
+  private onApiRetry(m: Record<string, unknown>): void {
+    if (this.state !== "active" || this.turn === undefined) return;
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
+    const ev = {
+      type: "api_retry" as const,
+      session: this.id,
+      turn: this.turn,
+      ...(num(m.attempt) !== undefined ? { attempt: num(m.attempt) } : {}),
+      ...(num(m.max_retries) !== undefined ? { max_retries: num(m.max_retries) } : {}),
+      ...(num(m.retry_delay_ms) !== undefined ? { retry_delay_ms: num(m.retry_delay_ms) } : {}),
+      ...(num(m.error_status) !== undefined ? { error_status: num(m.error_status) } : {}),
+    };
+    this.deps.log("the CLI retries an API request", { session: this.id, attempt: ev.attempt, retry_delay_ms: ev.retry_delay_ms, error_status: ev.error_status });
+    this.deps.emit(ev);
   }
 
   private forward(event: Record<string, unknown>): void {

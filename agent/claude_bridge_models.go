@@ -70,7 +70,7 @@ func (h *bridgeHost) listModels(ctx context.Context, token, proxy string) ([]Cla
 		return nil, err
 	}
 	for {
-		ev, err := sub.next(ctx)
+		ev, err := sub.next(ctx, nil)
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil {
 				return nil, errors.New("claude-oauth: the model list did not arrive in time")
