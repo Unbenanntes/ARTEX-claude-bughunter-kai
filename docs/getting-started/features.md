@@ -25,10 +25,12 @@ workers across several LLM providers. For the loop itself, see [How it works](ho
   2FA included), capture the session, and the requests/responses land in the same traffic store.
   To use it:
   - Load the unpacked extension from `extension/` (Chrome/Edge: Developer Mode → Load unpacked);
-  - In the popup, set your ARTEX URL and token, then press **Start capture** on the tab you are
-    browsing;
+  - In ARTEX, create an API token with the `traffic:ingest` scope (**System settings → API
+    tokens**). It can only upload captured traffic, not read anything or act as the operator;
+  - In the popup, set your ARTEX URL and that ingest token, then press **Start capture** on the tab
+    you are browsing;
   - Use the site normally; text requests/responses are batched to `POST /api/traffic/ingest`
-    (authenticated). Binary bodies (images, fonts) are skipped, bodies are truncated at 256 KiB,
+    (authenticated with the ingest token). Binary bodies (images, fonts) are skipped, bodies are truncated at 256 KiB,
     batches are capped at 50 entries;
   - Press **Stop** when done. Everything stays in your local traffic store.
 - **Opt-in shared browser with live view and take-over** (Function → Browser): disabled by default

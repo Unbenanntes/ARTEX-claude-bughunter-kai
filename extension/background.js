@@ -49,7 +49,7 @@ async function start() {
   if (session.capturing) return { ok: true };
   const { serverUrl, token } = await getConfig();
   if (!serverUrl || !token) {
-    return { ok: false, error: "Set the ARTEX URL and token first." };
+    return { ok: false, error: "Set the ARTEX URL and ingest token first." };
   }
   const tabId = await getActiveTabId();
   if (tabId == null) return { ok: false, error: "No active tab." };
@@ -141,7 +141,7 @@ async function flush() {
   if (session.queue.length === 0) return;
   const { serverUrl, token } = await getConfig();
   if (!serverUrl || !token) {
-    session.lastError = "missing server URL or token";
+    session.lastError = "missing server URL or ingest token";
     await saveState();
     return;
   }
