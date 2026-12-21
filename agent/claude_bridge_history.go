@@ -279,8 +279,10 @@ func seedNonce() string {
 
 // bridgeOptionsDigest identifies everything a session is opened with that the
 // host may change between calls: a different system prompt, tool set (e.g.
-// deferred tools unlocked), model, thinking mode or login (credential key, not
-// the token) needs a new session.
+// deferred tools unlocked), model, thinking mode, output cap or login
+// (credential key, not the token) needs a new session. The output cap is fixed
+// for the CLI's lifetime (CLAUDE_CODE_MAX_OUTPUT_TOKENS is set when the session
+// opens), so a call with another cap could not have it applied otherwise.
 func bridgeOptionsDigest(o bridgeSessionOptions, credential string) bridgeOptionsFP {
 	tools := make([]string, 0, len(o.Tools))
 	for _, t := range o.Tools {
@@ -291,7 +293,8 @@ func bridgeOptionsDigest(o bridgeSessionOptions, credential string) bridgeOption
 	rest, _ := json.Marshal(struct {
 		Model, Effort, Proxy, Credential string
 		Thinking                         *bridgeThinking
-	}{o.Model, o.Effort, o.Proxy, credential, o.Thinking})
+		MaxOutputTokens                  int
+	}{o.Model, o.Effort, o.Proxy, credential, o.Thinking, o.MaxOutputTokens})
 	return bridgeOptionsFP{system: digestOf([]byte(o.System)), tools: digestOf([]byte(strings.Join(tools, "\x01"))), rest: digestOf(rest)}
 }
 
@@ -309,7 +312,7 @@ func (f bridgeOptionsFP) changed(to bridgeOptionsFP) string {
 		parts = append(parts, "tool set")
 	}
 	if f.rest != to.rest {
-		parts = append(parts, "model/thinking/effort/proxy/login")
+		parts = append(parts, "model/thinking/effort/output cap/proxy/login")
 	}
 	if len(parts) == 0 {
 		return ""

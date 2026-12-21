@@ -596,6 +596,43 @@ func TestClaudeBridgeToolSetChangeRebuilds(t *testing.T) {
 	}
 }
 
+// The output cap is fixed when the CLI starts (CLAUDE_CODE_MAX_OUTPUT_TOKENS),
+// so a call with another cap opens a new session instead of silently keeping
+// the first one; the same cap keeps continuing the session.
+func TestClaudeBridgeOutputCapChangeRebuilds(t *testing.T) {
+	logs := captureBridgeLogs(t)
+	h, logPath := newFakeBridgeHost(t, time.Hour)
+	p := newFakeBridgeProvider(t, h)
+	ctx := transcript.WithSessionID(context.Background(), "exp1-worker-cap")
+	tools := []llm.ToolSchema{bridgeLookupTool}
+	hist := []llm.Message{llm.UserText("say:one")}
+	msg, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools, MaxTokens: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist = append(hist, msg, llm.UserText("say:two"))
+	msg, _, _, err = bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools, MaxTokens: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist = append(hist, msg, llm.UserText("say:three"))
+	if _, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools, MaxTokens: 2000}); err != nil {
+		t.Fatal(err)
+	}
+	cmds := waitForCommands(t, logPath, func(c []fakeBridgeCmd) bool { return len(c) >= 4 })
+	opens := opensOf(cmds)
+	if len(opens) != 2 || strings.Count(commandTypes(cmds), "continue") != 1 || !hasCommand(cmds, "close", opens[0].Session) {
+		t.Fatalf("commands %s", commandTypes(cmds))
+	}
+	if opens[0].Options.MaxOutputTokens != 1000 || opens[1].Options.MaxOutputTokens != 2000 {
+		t.Fatalf("output caps %d then %d", opens[0].Options.MaxOutputTokens, opens[1].Options.MaxOutputTokens)
+	}
+	rb := bridgeLogs(logs, "[claude-bridge] rebuilding session")
+	if len(rb) != 1 || !strings.Contains(attrOf(rb[0], "reason"), "output cap") {
+		t.Fatalf("rebuild log %+v", rb)
+	}
+}
+
 func TestClaudeBridgeOneShotCalls(t *testing.T) {
 	h, logPath := newFakeBridgeHost(t, time.Hour)
 	p := newFakeBridgeProvider(t, h)

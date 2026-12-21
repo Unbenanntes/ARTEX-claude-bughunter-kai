@@ -22,7 +22,7 @@
 | `docker-compose*.yml`、`.env.example` | 不传 `CLAUDE_CODE_OAUTH_TOKEN`：token 只存在 profile 里 |
 | `README.md`、`docs/claude-oauth.md` | 使用说明 |
 
-profile 字段的映射：Thinking *Enabled* → adaptive + summarized，*Disabled* → 关；reasoning effort → SDK effort（`low`/`medium`/`high`/`xhigh`/`max`，留空默认 `high`）；模型留空默认 `opus`（CLI 的别名，指最新的 Opus），所有角色都一样，profile 里显式填的值优先；max tokens → `CLAUDE_CODE_MAX_OUTPUT_TOKENS`（开会话时生效）；代理只接受 `http://` / `https://`。
+profile 字段的映射：Thinking *Enabled* → adaptive + summarized，*Disabled* → 关；reasoning effort → SDK effort（`low`/`medium`/`high`/`xhigh`/`max`，留空默认 `high`）；模型留空默认 `opus`（CLI 的别名，指最新的 Opus），所有角色都一样，profile 里显式填的值优先；max tokens → `CLAUDE_CODE_MAX_OUTPUT_TOKENS`（开会话时生效，算进会话选项摘要：换了上限就重开会话）；代理只接受 `http://` / `https://`。
 
 ### 1.1 界面
 
