@@ -89,12 +89,40 @@
 
 第二轮的代码用 Docker Compose 从本仓库部署，使用 Claude 订阅 profile（Sonnet），对一个隔离的 OWASP Juice Shop 跑了真实任务：关闭 Turbo，截止时间 20 分钟，预算设得很小。任务约 7 分钟完成，证明了 3 个 SQL 注入发现和 1 个暴露的 `/ftp` 目录，每个发现都绑定了录制的流量。agent 发出的所有请求都只访问了唯一在 scope 内的地址；从 worker 内部访问其他网站、面板、云 metadata 地址，以及 `Host` 不符的隧道，都被出网代理拒绝。同一部署上还验证了：启动时的隔离自检、首次设置与登录、Host 与 Content-Type 防护、CSP、录制代理拒绝外部客户端、scope 前缀防护，以及 `scripts/reset-password.sh`。
 
+## 第三轮
+
+第三轮修复了剩下的审查项，把 Norma 放进仓库并打了补丁，同时处理了[补充审查](supplementary-review-2026-12.zh.md)的发现。
+
+### 升级时检查这些（第三轮）
+
+| 改动 | 你可能会注意到 | 怎么做 |
+|---|---|---|
+| 控制台会话改用 HttpOnly cookie | 所有浏览器会被登出一次；`/api/auth/login` 不再返回 token | 重新登录。原来用登录 token 的脚本改用 API token |
+| 受限 API token | 浏览器扩展和 `artex-mcp-server` 不应再使用会话 token | 在 系统设置 → API tokens 里为扩展创建 `traffic:ingest` token，为 `artex-mcp-server` 创建 `mcp` token |
+| 部署在 HTTPS 反向代理后面 | 只有代理被信任时，会话 cookie 才带 `Secure` | 设置 `ARTEX_TRUSTED_PROXIES` |
+| 共享浏览器改为独立容器 | `ARTEX_SHARED_BROWSER` 需要 `artex-browser` 镜像，并且必须属于某个任务 | 运行 `docker compose --profile browser build`；宿主机不支持非特权 user namespace 时设置 `ARTEX_BROWSER_CHROMIUM_SANDBOX=off` |
+| 捕获的请求头加密存储 | 在流量里搜索 token 值，不会再从凭据类请求头里搜到；旧数据会在后台重新加密 | 备份时把 `data/traffic/`、数据库导出和密钥放在一起 |
+| 本地 MCP 服务器 | 不再继承服务端的环境变量 | 把它需要的 token 写进它的 MCP 配置 |
+| 跨任务工具 | 任务内的运行、由触发器启动的运行，只能读取本任务和它的来源任务 | 跨任务的工作请在任务外用 Auto agent 做 |
+
+### 改动
+
+- **控制台会话**（`0b6cdd8b`、`e18ebcad`）：改用 HttpOnly、SameSite=Strict 的 cookie（HTTPS 下为 `__Host-` 前缀并带 `Secure`）；用 cookie 认证的写请求必须带 `X-ARTEX-CSRF` 头，并且来自同源请求；页面加载时会删除并吊销旧的 `localStorage` token。API 客户端仍可使用 Bearer 头。
+- **受限 API token**（`0b6cdd8b`、`a74b6784`）：`traffic:ingest`、`read` 和 `mcp` 三种；只保存 SHA-256，创建时只显示一次，可在界面里吊销；在权限中间件里强制检查。
+- **共享浏览器容器**（`2c38ccfb`、`8c7e48b8`、`9f7c1076`）：Chromium 运行在 runner 为每个任务创建的容器里，只接入任务网络，并开启了自身的沙箱；面板只能通过 runner 转发的 DevTools 访问它。详见[沙箱](sandbox.md)。
+- **捕获的请求头加密存储**（`9e22bc97`）：按列和行使用 AES-256-GCM 加密；凭据类请求头的值不再进入搜索索引。
+- **worker 环境变量白名单**（`c8803d48`）。
+- **跨任务边界**（`2e656c24`、`ee7bfacf`、`532ae875`、`06b9066b`）：intent 资产、编排工具、`list_companies` 和 `spawn_task` 的来源，都限制在本任务的 scope 和来源任务以内；Turbo 永远不会批准公司 scope。
+- **Kubernetes**（`7838bcd5`、`57d1e47d`）：面板也知道集群网段；新增可选的 ResourceQuota。
+- **Norma 放进仓库并打补丁**（`third_party/norma`、`third_party/vt10x`）：见[本分支已打的补丁](norma-review-2026-12.zh.md#本分支已打的补丁)。
+- **Claude 桥接**（`066bae3d`）：调用会话没有提供的工具时返回错误，不再结束并重建会话。
+- **不稳定的测试**（`d395f4ea`、`e4e30996`、`1ba05cb8`）。
+
 ## 未修改
 
 审查中有些发现属于设计决定，或需要更大的改造：
 
 - `artex-runner` 仍然持有 Docker socket；它的 API 不能请求特权容器、宿主机挂载或指定镜像，并且位于 internal 网络上。
-- 共享浏览器（`ARTEX_SHARED_BROWSER`，默认关闭）仍在面板容器里以 `--no-sandbox` 运行 Chromium。面对恶意目标时保持关闭。
 - 审批和拦截规则仍然只是正则报警线；网络范围由出网代理强制执行，不靠它们。
-- 捕获的请求头在流量 SQLite 数据库里仍然不加密；数据目录权限为 `0700`。
+- 捕获的请求体和 URL 在流量 SQLite 数据库里仍不加密（请求头从第三轮起已加密）；数据目录权限为 `0700`。
 - agent 循环库（[BaaRai/Norma](https://github.com/BaaRai/Norma)）后来单独做了审查，见 [Norma 审查](norma-review-2026-12.zh.md)。

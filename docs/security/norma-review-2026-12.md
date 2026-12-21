@@ -235,6 +235,28 @@ directory itself (`server/execpriv_unix.go`).
   are 0600 and archives are written atomically.
 - A small dependency set and extensive fuzz, chaos and race tests.
 
+## Patched in this fork
+
+Since round 3 this fork builds with a patched copy of Norma v0.4.14 in
+[`third_party/norma`](../../third_party/norma/PATCHES.md) (and of `vt10x` in `third_party/vt10x`),
+imported byte for byte from the module (checksum verified) and then patched one finding per
+commit, each with a regression test. See `third_party/norma/PATCHES.md` for the file list and how
+to re-sync with upstream.
+
+| Finding | Status in this fork |
+|---|---|
+| N1 | **Patched** (`7543e06d`): `execOne` refuses tools that are deferred, or disabled for wrap-up, unless reached through `ExecuteExtraTool`. ARTEX's own offered-tools gate stays as a second layer. |
+| N2 | **Patched** (`35545da6`): inputs with duplicate keys or keys that differ only by case are rejected, at any depth. |
+| N3 | **Patched** (`10c891d6`): the summarizer is told that tool output is data, never a task; summaries are framed as a model-written digest. Not tested against a real model. |
+| N4 | **Patched** (`9cb8b020`, `2bb48bd4`): panics in tools and in `PostToolUse` / `Stop` hooks are recovered; `vt10x` clamps CSI counts and tab moves (both crashers are regression cases; 5 minutes of fuzzing found nothing new); the PTY emulator has its own lock, a recover and a write deadline, so a session can always be closed. |
+| N5 | **Patched** (`aeeb0712`): stdio MCP servers get an allowlisted environment plus their configured variables, run in their own process group under a context, and `Close` kills the group. A local MCP server that needs a token must now get it from its MCP configuration. |
+| N9 | **Patched** (`4eecce9b`): a skill message is recognised only as the exact envelope. |
+| N10 | **Patched** (`c12182e8`): SSE lines over 8 MiB and events over 16 MiB are an error. |
+| N11 | **Patched** (`1d225ebd`): web search follows redirects only to the same origin. |
+| N12 | **Patched** (`46a04900`): invalid tool arguments are marked and refused instead of being replayed, and the transcript keeps the record. |
+| N14 | **Patched** (`26ad5e8b`, `eb343063`): upstream's process-group kill on Bash timeout and the RSS watchdog are ported; the synchronous Bash output buffer is capped. |
+| N6–N8, N13, N15–N23 | Not patched: mitigated by ARTEX, only relevant with the sandbox off, or library features ARTEX does not use. |
+
 ## What ARTEX can do now
 
 These do not need a new Norma release:
