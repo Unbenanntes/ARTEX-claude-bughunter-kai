@@ -161,7 +161,7 @@ ARTEX 通过一个进程内 MCP 服务器（`mcp__artex__<name>`）把自己的�
 
 ![一次工具调用回合与续接](diagrams/claude-bridge-sequence.svg)
 
-如果 CLI 自己发起了没被要求的回合，或者试图调用不是 `mcp__artex__*` 的工具，sidecar 会立即判定**失步（desync）**并结束会话，ARTEX 下次调用时从权威历史干净地重建。本地 bridge 故障（比如 sidecar 意外退出，或者在任何事件流出之前失步）会自动在新会话上重试一次。会话关闭时，ARTEX 会记录回合数、工具调用数、重建次数和 token 用量（含 cache 读写）。
+模型调用会话不提供的工具名（比如裸的 `node_detail`）时，CLI 回一个错误，ARTEX 收到的是 `unavailable__<名字>`，自己也跑不了，会话继续。如果 CLI 自己发起了没被要求的回合，或者模型调用 Claude Code 内置工具、服务端工具或别的 MCP server 的工具，sidecar 会立即判定**失步（desync）**并结束会话，ARTEX 下次调用时从权威历史干净地重建。本地 bridge 故障（比如 sidecar 意外退出，或者在任何事件流出之前失步）会自动在新会话上重试一次。会话关闭时，ARTEX 会记录回合数、工具调用数、重建次数和 token 用量（含 cache 读写）。
 
 更深入的架构资料：
 
