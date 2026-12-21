@@ -71,6 +71,15 @@ The repository root holds only the files that conventionally live there (README,
 
 The Go packages stay at the root, where upstream has them, so upstream code merges without import-path changes.
 
+### Vendored Norma (`third_party/`)
+
+Upstream builds against the Norma agent library from the Go module proxy (`github.com/BaaRai/Norma v0.4.14` through a `replace` in `go.mod`). This fork keeps a patched copy in the repository instead:
+
+- [`third_party/norma`](../../third_party/norma/PATCHES.md) is Norma v0.4.14, imported byte for byte, with one commit per fix for the findings of the [December 2026 Norma review](../security/norma-review-2026-12.md) (N1–N5, N9–N12, N14) and the upstream Autumn-27/Norma process-group kill and memory watchdog. `go.mod` keeps `require github.com/Autumn-27/norma v0.4.11` and replaces it with `./third_party/norma`.
+- [`third_party/vt10x`](../../third_party/vt10x/PATCHES.md) is the terminal emulator Norma's interactive shell uses, patched so hostile escape sequences can no longer crash or hang it. Both `go.mod` files replace `github.com/hinshun/vt10x` with it.
+- `third_party/norma/PATCHES.md` lists every patch (finding, change, files, whether it can go upstream) and how to re-sync with a newer Norma release. The Docker build stages that need Norma copy `third_party/` before `go mod download` (a test checks this), CI runs `go vet` and `go test -race` inside both modules, and the repository's `gofmt` check skips `third_party/` so the vendored files stay as upstream wrote them.
+- Behaviour visible to operators: a local stdio MCP server now inherits only an allowlisted environment (the executor allowlist in `server/execenv_unix.go`) plus the variables configured for it, so a token it needs must be set in its MCP configuration rather than in the server's environment.
+
 ### Documentation
 
 - `README.md` and `README.zh.md` are short entry points for this fork. Upstream's long README was split into pages on this site ([How it works](../getting-started/how-it-works.md), [Features](../getting-started/features.md), [Configuration](../operations/configuration.md) and others).
@@ -112,8 +121,9 @@ After a merge:
 1. **Resolve conflicts by path.** Upstream still writes to its old paths (`INSTALL.md`, `docs/<name>.md`, the long `README.md`, root `Dockerfile*`, `docker-compose.*.yml` overlays and scripts; see [Repository layout](#repository-layout)). A new upstream file at an old location belongs in the matching new directory, and a new upstream test that reads a moved file needs its path updated. Git's rename detection usually carries edits over to the moved files; if it does not, apply them to the new location and keep this fork's short README. Then run `cd site && npm run check`: it fails on any new Markdown under `docs/` that is not filed in `site/scripts/manifest.mjs`.
 2. **Keep `claude-oauth` in the format CHECK.** If upstream changes the `llm_profiles_format_check` constraint in `db/schema.sql` (for example to add a format), the merged constraint must still list `claude-oauth`, and a new fork migration must restate it.
 3. **Do not add fork migrations to `db/migrations/`.** New fork DDL goes in `db/migrations_fork/` with the next fork number.
-4. **Rebuild and test.** `go build ./... && go test ./agent ./llmpool ./db ./server` (database tests need `ARTEX_PG_DSN`), `cd sidecar/claude-bridge && npm ci && npm test && npm run build`, then rebuild the images as in the [Quick start](../getting-started/quick-start.md#3-build-and-start).
-5. **Review before running.** ARTEX holds your LLM credentials and launches offensive tooling. Read what a merge brings in, especially changes to `Dockerfile*`, `docker-compose*.yml`, the runner, skills and anything that executes on the host.
+4. **Keep the Norma replace.** If upstream bumps Norma in `go.mod`, keep `replace github.com/Autumn-27/norma => ./third_party/norma` and re-sync the vendored copy as `third_party/norma/PATCHES.md` describes, rather than taking the proxy module.
+5. **Rebuild and test.** `go build ./... && go test ./agent ./llmpool ./db ./server` (database tests need `ARTEX_PG_DSN`), `cd sidecar/claude-bridge && npm ci && npm test && npm run build`, then rebuild the images as in the [Quick start](../getting-started/quick-start.md#3-build-and-start).
+6. **Review before running.** ARTEX holds your LLM credentials and launches offensive tooling. Read what a merge brings in, especially changes to `Dockerfile*`, `docker-compose*.yml`, the runner, skills and anything that executes on the host.
 
 ## Caveats
 
