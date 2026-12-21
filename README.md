@@ -6,21 +6,17 @@
 
 Run [ARTEX](https://github.com/BaaRai/ARTEX) on a personal Claude subscription instead of a pay-per-token API key.
 
-[简体中文](README.zh.md) · [Bridge Docs](docs/claude-oauth/index.md) · [Sidecar Protocol](sidecar/claude-bridge/PROTOCOL.md) · [Install Guide](docs/getting-started/install.md) · [Upstream](https://github.com/BaaRai/ARTEX)
+**[Documentation](https://hannesgao.github.io/ARTEX-claude-bughunter/)** · [中文文档](https://hannesgao.github.io/ARTEX-claude-bughunter/zh-cn/) · [简体中文 README](README.zh.md) · [Upstream ARTEX](https://github.com/BaaRai/ARTEX)
 
 </div>
 
 ---
 
-Upstream [ARTEX](https://github.com/BaaRai/ARTEX) is a self-hosted multi-agent pentest platform where every LLM call goes through an API key. This fork adds a `claude-oauth` format so the planner, workers, main agent, and chat can run on a `claude setup-token` credential instead, billing usage against your Claude subscription's 5-hour and weekly windows. Tools, container sandboxes, approvals, and traffic capture work the same as upstream.
-
-Subscription tokens only work through the Claude Code binary, while ARTEX is written in Go. To bridge the two, Go talks over stdio JSON Lines to a Node.js sidecar running the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the stock `claude` CLI:
+[ARTEX](https://github.com/BaaRai/ARTEX) is a self-hosted multi-agent pentest platform: a planner splits a goal into intents, workers run real tools in per-task containers, and every finding stays tied to the traffic that proves it. Upstream sends every LLM call through an API key. This fork adds a `claude-oauth` format so the planner, workers, main agent and chat can run on a `claude setup-token` credential instead, billing usage against your Claude subscription's 5-hour and weekly windows. Go talks over stdio JSON Lines to a Node.js sidecar running the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the stock `claude` CLI; Claude Code's built-in tools are off, and every command still runs in ARTEX's sandbox. When a usage window nears its limit, tasks pause and resume after the reset instead of failing over to paid API profiles.
 
 ![Bridge deployment view](docs/claude-oauth/diagrams/bridge-deployment.svg)
 
-Claude Code's built-in tools are disabled; ARTEX exposes its own tools over an in-process MCP server and executes every command inside its normal sandbox. Because ARTEX resends the full chat history on each call while CLI sessions keep state, the Go provider hashes seen messages and forwards only new turns so the prompt cache stays intact. When any usage window hits 90%, runs out, or enters paid overage, tasks pause after the active turn, freeze their timeout clock, and resume once the window resets without failing over to paid API profiles. Window usage is shown on the dashboard.
-
-See [docs/claude-oauth.md](docs/claude-oauth/index.md) for full details (session rebuilds, safeguard refusal fallback, credential isolation, and limitations).
+This repository is [hannesgao/ARTEX-claude-bughunter](https://github.com/hannesgao/ARTEX-claude-bughunter), a fork of [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter), which built the Claude subscription bridge on top of [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX).
 
 > Check Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) and your plan's terms before using subscription login this way. Standard API-key profiles still work as usual.
 
@@ -29,34 +25,39 @@ See [docs/claude-oauth.md](docs/claude-oauth/index.md) for full details (session
 Requires Docker (Compose v2 and Buildx), plus the Claude Code CLI on any machine with a browser to generate a token.
 
 ```bash
-git clone https://github.com/cos7/ARTEX-claude-bughunter.git
+git clone https://github.com/hannesgao/ARTEX-claude-bughunter.git
 cd ARTEX-claude-bughunter
 cp .env.example .env
-# Edit .env and set POSTGRES_PASSWORD and ARTEX_RUNNER_TOKEN (e.g. openssl rand -hex 32)
+# Edit .env: set POSTGRES_PASSWORD (openssl rand -hex 24) and ARTEX_RUNNER_TOKEN (openssl rand -hex 32)
 
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
 ```
 
-On Docker Desktop (Windows / macOS), include `docker-compose.desktop.yml` on `up` and subsequent compose commands so runtime directories use named volumes (otherwise `artex` fails its startup ownership check):
+On Docker Desktop (Windows / macOS), start with `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d` and keep both `-f` flags on later compose commands.
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
-```
-
-
-Once running:
+Then:
 
 1. Run `docker compose logs artex | grep -i "setup token"`, open `http://localhost:8787`, and set your password.
 2. Run `claude setup-token` on a machine with a browser and copy the `sk-ant-oat01-...` token.
 3. Go to **LLM → Model profiles → Create**, select **Claude OAuth**, paste the token, run **Test connection**, and click **Set as active** on the profile card.
 
-Profiles default to `opus` (`high` effort). If parallel workers drain your window too quickly, create a second `claude-oauth` profile with the same token set to `sonnet` and bind workers to it. For source builds, compile the sidecar once with Node.js 22+ (`cd sidecar/claude-bridge && npm ci && npm run build`) and follow [INSTALL.md](docs/getting-started/install.md).
+Build from this checkout: upstream's GHCR images and release binaries do not contain the bridge. The full walkthrough is in [Quick start](docs/getting-started/quick-start.md); read [Bug bounty setup](docs/getting-started/bug-bounty-setup.md) before your first real target.
+
+## Documentation
+
+The docs site is at **https://hannesgao.github.io/ARTEX-claude-bughunter/**. The same pages are in [`docs/`](docs/):
+
+- Getting started: [Overview](docs/getting-started/overview.md) · [Quick start](docs/getting-started/quick-start.md) · [Install guide](docs/getting-started/install.md) · [Bug bounty setup](docs/getting-started/bug-bounty-setup.md) · [How it works](docs/getting-started/how-it-works.md) · [Features](docs/getting-started/features.md)
+- Claude subscription bridge: [Usage guide](docs/claude-oauth/index.md) · [Design](docs/claude-oauth/design.md) · [Implementation notes](docs/claude-oauth/implementation-notes.md) · [Sidecar protocol](sidecar/claude-bridge/PROTOCOL.md)
+- Security: [Sandbox](docs/security/sandbox.md) · [Security policy](SECURITY.md) · [Security hardening changes](docs/security/hardening-changes.md)
+- Operations: [Operations](docs/operations/index.md) · [Configuration](docs/operations/configuration.md) · [Backups and updates](docs/operations/backups-and-updates.md) · [Troubleshooting](docs/operations/troubleshooting.md)
+- Reference: [Environment variables](.env.example) · [Fork vs. upstream](docs/reference/fork-vs-upstream.md) · [License and disclaimer](docs/reference/legal.md) · [Changelog](CHANGELOG.md)
 
 ## Code layout
 
-Bridge changes live in `agent/claude_bridge*.go`, `sidecar/claude-bridge/` (wire protocol in [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)), `server/task_llm_wait.go`, and `server/claude_usage.go`. Fork database migrations sit in `db/migrations_fork/` under their own tracking table so upstream merges do not collide on migration numbers. For ARTEX itself, see [Architecture](docs/development/architecture.md), [Sandbox](docs/security/sandbox.md), and [Operations](docs/operations/index.md).
+Bridge changes live in `agent/claude_bridge*.go`, `sidecar/claude-bridge/` (wire protocol in [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)), `server/task_llm_wait.go`, and `server/claude_usage.go`. Fork database migrations sit in `db/migrations_fork/` under their own tracking table so upstream merges do not collide on migration numbers. The documentation site is built from `docs/` by `site/` (Astro Starlight). For ARTEX itself, see [Architecture](docs/development/architecture.md), [Sandbox](docs/security/sandbox.md), and [Operations](docs/operations/index.md); for everything this fork changes, see [Fork vs. upstream](docs/reference/fork-vs-upstream.md).
 
 ## License
 

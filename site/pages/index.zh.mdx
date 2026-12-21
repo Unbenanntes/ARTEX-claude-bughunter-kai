@@ -1,0 +1,75 @@
+---
+title: ARTEX claude-oauth 分支
+description: ARTEX（自托管多 Agent 渗透测试平台）的一个分支的文档，可直接使用个人 Claude 订阅运行。
+template: splash
+hero:
+  title: 用 Claude 订阅运行 ARTEX
+  tagline: 自托管的多 Agent 渗透测试平台，每条发现都有证据。本分支让 planner、worker 和 chat 跑在你自己的 Claude 订阅上，而不是按 token 计费的 API Key。
+  actions:
+    - text: 快速开始
+      link: /ARTEX-claude-bughunter/zh-cn/getting-started/quick-start/
+      icon: right-arrow
+    - text: Claude 订阅桥接
+      link: /ARTEX-claude-bughunter/zh-cn/claude-oauth/
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/hannesgao/ARTEX-claude-bughunter
+      variant: minimal
+      icon: github
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+:::caution[仅限授权测试]
+ARTEX 会运行真实的攻击工具。只能用于你拥有或已获得明确授权的系统。
+:::
+
+## 浏览文档
+
+<CardGrid>
+  <Card title="入门" icon="rocket">
+    ARTEX 是什么、planner 和 worker 如何探索目标，以及如何安装并跑第一个任务。
+
+    [概览](/ARTEX-claude-bughunter/zh-cn/getting-started/overview/) · [快速开始](/ARTEX-claude-bughunter/zh-cn/getting-started/quick-start/)
+  </Card>
+  <Card title="Claude 订阅桥接" icon="puzzle">
+    `claude-oauth` 格式如何通过 Claude Agent SDK 运行 ARTEX、如何在额度用完时等待，以及如何隔离你的令牌。
+
+    [使用说明](/ARTEX-claude-bughunter/zh-cn/claude-oauth/) · [架构设计](/ARTEX-claude-bughunter/zh-cn/claude-oauth/design/)
+  </Card>
+  <Card title="使用指南" icon="open-book">
+    外部攻击面方法论、网络访问、身份差异对比、安全公告审查、旁路提问、聊天桥接等。
+
+    [浏览指南](/ARTEX-claude-bughunter/zh-cn/guides/external-surface-methodology/)
+  </Card>
+  <Card title="流量捕获" icon="random">
+    把 HTTP 流量录制下来作为证据：HAR 导入、改写规则、篡改钩子、SOCKS5 和透明捕获。
+
+    [HAR 与录制](/ARTEX-claude-bughunter/zh-cn/traffic/har/)
+  </Card>
+  <Card title="安全与隔离" icon="approve-check">
+    命令如何沙箱化、范围如何强制执行，以及本分支做的安全审查和加固。
+
+    [沙箱](/ARTEX-claude-bughunter/zh-cn/security/sandbox/) · [安全策略](/ARTEX-claude-bughunter/zh-cn/security/policy/)
+  </Card>
+  <Card title="部署与运维" icon="setting">
+    配置、外部 PostgreSQL、反向代理、备份、更新、本地模型和故障排查。
+
+    [运维](/ARTEX-claude-bughunter/zh-cn/operations/)
+  </Card>
+</CardGrid>
+
+## 开始之前
+
+<CardGrid>
+  <LinkCard
+    title="漏洞赏金配置"
+    description="第一次打真实目标之前，要检查的范围、审批、速率限制和取证设置。"
+    href="/ARTEX-claude-bughunter/zh-cn/getting-started/bug-bounty-setup/"
+  />
+  <LinkCard
+    title="本分支与上游的差异"
+    description="本分支对 ARTEX 改了什么、如何合并上游，以及哪些上游构建不含桥接。"
+    href="/ARTEX-claude-bughunter/zh-cn/reference/fork-vs-upstream/"
+  />
+</CardGrid>
