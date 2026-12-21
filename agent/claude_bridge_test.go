@@ -894,6 +894,36 @@ func TestClaudeBridgeHistoryDigests(t *testing.T) {
 	}
 }
 
+// A non-text block in a tool result reaches the model as a short placeholder,
+// never as its serialized JSON (a base64 payload would only burn quota), on
+// the continue path and in a rebuilt session's transcript alike.
+func TestClaudeBridgeToolResultOmitsNonTextBlocks(t *testing.T) {
+	payload := strings.Repeat("iVBORw0KGgo", 10_000)
+	res := llm.ContentBlock{Type: llm.BlockToolResult, ToolUseID: "t1", Content: []llm.ContentBlock{
+		llm.TextBlock("saved shot.png "),
+		{Type: llm.BlockType("image"), Data: payload},
+		llm.TextBlock(" done"),
+	}}
+	got := toolResultText(res)
+	if strings.Contains(got, "iVBORw0KGgo") || !strings.HasPrefix(got, "saved shot.png [image content omitted: ") || !strings.HasSuffix(got, " bytes, not text] done") || len(got) > 200 {
+		t.Fatalf("tool result text %q", got)
+	}
+	if r, _, ok := bridgeDelta(toolResultMsg(res), []string{"t1"}); !ok || r[0].Content[0].Text != got {
+		t.Fatalf("continue carries %+v", r)
+	}
+	hist := []llm.Message{
+		llm.UserText("take a screenshot"),
+		{Role: llm.RoleAssistant, Content: []llm.ContentBlock{{Type: llm.BlockToolUse, ID: "t1", Name: "shot", Input: json.RawMessage(`{}`)}}},
+		toolResultMsg(res),
+	}
+	if seed := bridgeSeedPrompt(hist)[0].Text; strings.Contains(seed, "iVBORw0KGgo") || !strings.Contains(seed, "[image content omitted: ") {
+		t.Fatalf("seed transcript %q", seed[:min(len(seed), 400)])
+	}
+	if !strings.HasPrefix(omittedBlockText(llm.ContentBlock{}), "[unknown content omitted: ") {
+		t.Fatal("an untyped block needs a name too")
+	}
+}
+
 func TestClaudeBridgeSeedPrompt(t *testing.T) {
 	single := bridgeSeedPrompt([]llm.Message{{Role: llm.RoleUser, Content: []llm.ContentBlock{llm.TextBlock("a"), llm.TextBlock("b")}}})
 	if len(single) != 2 || single[0].Text != "a" || single[1].Text != "b" {

@@ -121,6 +121,12 @@ func bridgeToolInput(raw json.RawMessage) string {
 }
 
 // toolResultText flattens a tool_result's content to the text the model sees.
+// A block that is not text is named by a short placeholder rather than sent as
+// its JSON: the bridge carries tool results as text only, and norma has no
+// block type the model could read as anything but text (no image block; its
+// MCP client keeps text content only), so the serialized block would only
+// spend quota on base64 or JSON noise the model cannot use. The digests use
+// the same text, i.e. what the session was actually given.
 func toolResultText(b llm.ContentBlock) string {
 	if len(b.Content) == 0 {
 		return b.Text
@@ -131,10 +137,19 @@ func toolResultText(b llm.ContentBlock) string {
 			sb.WriteString(c.Text)
 			continue
 		}
-		raw, _ := json.Marshal(c)
-		sb.Write(raw)
+		sb.WriteString(omittedBlockText(c))
 	}
 	return sb.String()
+}
+
+// omittedBlockText is the placeholder for a non-text block in a tool result.
+func omittedBlockText(c llm.ContentBlock) string {
+	typ := string(c.Type)
+	if typ == "" {
+		typ = "unknown"
+	}
+	raw, _ := json.Marshal(c)
+	return fmt.Sprintf("[%s content omitted: %d bytes, not text]", typ, len(raw))
 }
 
 // bridgeText is a text block on the wire.

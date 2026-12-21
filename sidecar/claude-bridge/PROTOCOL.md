@@ -106,6 +106,8 @@ Advances an idle session by one turn.
 }
 ```
 
+Tool result `content` is text blocks only. The host flattens each result to one text block and replaces any non-text block with a short `[<type> content omitted: N bytes, not text]` placeholder rather than serializing it.
+
 A `continue` payload must match one of two shapes depending on how the previous turn ended:
 
 1. **After a turn with tool calls**: `tool_results` must supply results for the exact set of `tool_use_ids` reported in the preceding `turn_done` (order does not matter). If extra `prompt` text blocks are also supplied (for example, host reminders or injected skill instructions), they are appended, in order, to the result of the turn's last tool call (block order of `tool_use_ids`, not array order; only `text` blocks are kept) because the CLI provides no separate user-message slot mid-tool-round.
