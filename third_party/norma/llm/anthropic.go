@@ -123,7 +123,7 @@ func (p *anthropicProvider) Stream(ctx context.Context, req CompletionRequest) i
 			return
 		}
 		defer resp.Body.Close()
-		scan := newSSEScanner(resp.Body)
+		scan := newSSEScannerFor(p.cfg, resp.Body)
 		for {
 			_, data, serr := scan.next()
 			if serr == io.EOF {

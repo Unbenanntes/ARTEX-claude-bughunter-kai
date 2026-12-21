@@ -335,7 +335,7 @@ func (p *openaiProvider) Stream(ctx context.Context, req CompletionRequest) iter
 			// re-reads from a new response). emitted tracks whether any content
 			// event was yielded — a retry only happens when nothing was, so the
 			// consumer never sees duplicated content across attempts.
-			scan := newSSEScanner(resp.Body)
+			scan := newSSEScannerFor(p.cfg, resp.Body)
 			started := map[int]bool{}
 			var stopReason string
 			var usage Usage

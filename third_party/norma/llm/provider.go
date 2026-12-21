@@ -107,6 +107,12 @@ type Config struct {
 	// RateLimit, when set, bounds the request rate shared across every caller of
 	// the built Provider (per-second and/or per-minute). Retries do not count.
 	RateLimit *RateLimit
+	// MaxSSELineBytes and MaxSSEEventBytes bound one line and one event of a
+	// streamed response (0 = DefaultMaxSSELineBytes, 8 MiB, and
+	// DefaultMaxSSEEventBytes, 16 MiB). A stream that exceeds either fails with
+	// ErrSSETooLarge instead of growing in memory (ARTEX patch N10).
+	MaxSSELineBytes  int
+	MaxSSEEventBytes int
 
 	// ThinkingType toggles extended/reasoning mode via the request's
 	// "thinking":{"type":...} field, for both formats. "" omits it (provider
