@@ -1,7 +1,8 @@
 // Package traffic implements the request-recording subsystem (docs §10): an
 // embedded go-mitmproxy proxy whose addon writes every target HTTP exchange into
 // a human-browsable file tree, with a sidecar SQLite index for paged queries.
-// Full capture, plaintext (no redaction), target HTTP only.
+// Full capture, no redaction, target HTTP only; captured header blocks are
+// sealed at rest once EnableHeadEncryption loads the store key (headseal.go).
 package traffic
 
 import (
@@ -366,6 +367,9 @@ type Traffic struct {
 	// bashLoop tracks active Bash calls and preempts stagnant proxy loops.
 	bashLoopOnce sync.Once
 	bashLoop     atomic.Pointer[BashLoopGuard]
+	// heads seals and opens captured header blocks (headseal.go). Nil until
+	// EnableHeadEncryption: heads are then written and read in clear.
+	heads atomic.Pointer[headBox]
 }
 
 // Open initializes the traffic tree, blob store and SQLite index under dir.
@@ -550,6 +554,9 @@ func (t *Traffic) initIndex() error {
 		slog.Warn("[traffic] index database does not have incremental vacuum enabled: deleting traffic will not shrink index.sqlite; run one storage compaction to convert it", "auto_vacuum", mode)
 	}
 	if _, err := conn.ExecContext(ctx, indexSchema); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, storeMetaSchema); err != nil {
 		return err
 	}
 	if err := ensureExchangesTaskIDColumn(ctx, conn); err != nil {
@@ -1181,9 +1188,14 @@ VALUES(?,?,?,?,?,?,?,?,?,?,'',?,?)`,
 		return nil, "", 0
 	}
 
+	sealedReqHead, sealedRespHead, err := t.sealHeads(id, reqHead, respHead)
+	if err != nil {
+		fail("sealing headers", err)
+		return nil, "", 0
+	}
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO exchange_bodies(id,req_head,req_body,req_blob,resp_head,resp_body,resp_blob)
 VALUES(?,?,?,?,?,?,?)`,
-		id, reqHead, reqB.inline, nullIfEmpty(reqB.hash), respHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
+		id, sealedReqHead, reqB.inline, nullIfEmpty(reqB.hash), sealedRespHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
 		fail("writing body", err)
 		return nil, "", 0
 	}
@@ -1210,7 +1222,7 @@ VALUES(?,?,?,?,?,?,?)`,
 		// The index is fed from memory, so a body that spilled to _blobs is still
 		// fully searchable even though only its preview is stored inline. Only the
 		// recorded views are indexed, never a value a rule wrote.
-		idx := strings.Join([]string{url, reqHead, reqB.index, respHead, respB.index}, "\n")
+		idx := strings.Join([]string{url, ftsHead(reqHead), reqB.index, ftsHead(respHead), respB.index}, "\n")
 		if t.ftsq != nil {
 			if _, err := tx.Exec(`INSERT OR REPLACE INTO ex_fts_pending(rowid,id,content) VALUES(?,?,?)`, rowid, id, idx); err != nil {
 				fail("queueing full-text index", err)
@@ -1764,6 +1776,10 @@ func (t *Traffic) decodedResponse(id string) (head string, body []byte, ok bool)
 		Scan(&respHead, &respBody, &respBlob); err != nil {
 		return "", nil, false
 	}
+	respHead, err := t.openHead(headResp, id, respHead)
+	if err != nil {
+		return "", nil, false
+	}
 	_, _, headers := parseStoredResponseHead(respHead)
 	h := http.Header{}
 	h.Set("Content-Encoding", findHeaderValue(headers, "Content-Encoding"))
@@ -2029,6 +2045,9 @@ func (t *Traffic) Get(id string) (req, resp string, err error) {
 FROM exchange_bodies b JOIN exchanges e ON e.id=b.id WHERE b.id=?`, id).
 		Scan(&reqHead, &reqBody, &reqBlob, &respHead, &respBody, &respBlob, &reqLen, &respLen)
 	if err == nil {
+		if err := t.openHeads(id, &reqHead, &respHead); err != nil {
+			return "", "", err
+		}
 		return assembleRaw(reqHead, reqBody, reqBlob, reqLen), assembleRaw(respHead, respBody, respBlob, respLen), nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {

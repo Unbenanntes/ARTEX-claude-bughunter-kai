@@ -106,9 +106,13 @@ VALUES(?,?,?,?,?,?,?,?,?,?,'')`,
 		return fmt.Errorf("fetching rowid: %w", err)
 	}
 
+	sealedReqHead, sealedRespHead, err := t.sealHeads(id, reqHead, respHead)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO exchange_bodies(id,req_head,req_body,req_blob,resp_head,resp_body,resp_blob)
 VALUES(?,?,?,?,?,?,?)`,
-		id, reqHead, reqB.inline, nullIfEmpty(reqB.hash), respHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
+		id, sealedReqHead, reqB.inline, nullIfEmpty(reqB.hash), sealedRespHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
 		return fmt.Errorf("writing body: %w", err)
 	}
 
@@ -122,7 +126,7 @@ VALUES(?,?,?,?,?,?,?)`,
 	}
 
 	if t.fts {
-		idx := strings.Join([]string{rawURL, reqHead, reqB.index, respHead, respB.index}, "\n")
+		idx := strings.Join([]string{rawURL, ftsHead(reqHead), reqB.index, ftsHead(respHead), respB.index}, "\n")
 		if _, err := tx.Exec(`INSERT INTO ex_fts(rowid,content) VALUES(?,?)`, rowid, idx); err != nil {
 			return fmt.Errorf("writing full-text index: %w", err)
 		}

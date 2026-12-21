@@ -100,6 +100,11 @@ WHERE e.host IN (`+strings.Join(placeholders, ",")+`)`, args...)
 			&item.RespHead, &item.RespBody, &item.RespBlob, &ruleIDs); err != nil {
 			return 0, err
 		}
+		// The archive carries the heads in clear, like the bodies beside them:
+		// it is restored under whatever traffic store key the importer has.
+		if err := t.openHeads(item.ID, &item.ReqHead, &item.RespHead); err != nil {
+			return 0, err
+		}
 		if !hasBody {
 			if strings.TrimSpace(legacyPath) == "" {
 				return 0, sql.ErrNoRows
@@ -276,9 +281,13 @@ VALUES(?,?,?,?,?,?,?,?,?,?,'',?)`, item.ID, item.TS, item.Host, item.Method, ite
 		if err != nil {
 			return imported, err
 		}
+		sealedReqHead, sealedRespHead, err := t.sealHeads(item.ID, item.ReqHead, item.RespHead)
+		if err != nil {
+			return imported, err
+		}
 		if _, err := tx.Exec(`INSERT INTO exchange_bodies(id,req_head,req_body,req_blob,resp_head,resp_body,resp_blob)
-VALUES(?,?,?,?,?,?,?)`, item.ID, item.ReqHead, reqB.inline, nullIfEmpty(reqB.hash),
-			item.RespHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
+VALUES(?,?,?,?,?,?,?)`, item.ID, sealedReqHead, reqB.inline, nullIfEmpty(reqB.hash),
+			sealedRespHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
 			return imported, err
 		}
 		for _, hash := range []string{reqB.hash, respB.hash} {
@@ -306,7 +315,7 @@ VALUES(?,?,?,?,?,?,?)`, item.ID, item.ReqHead, reqB.inline, nullIfEmpty(reqB.has
 			if err := tx.QueryRow(`SELECT rowid FROM exchanges WHERE id=?`, item.ID).Scan(&rowID); err != nil {
 				return imported, err
 			}
-			content := strings.Join([]string{item.URL, item.ReqHead, reqIndex, item.RespHead, respIndex}, "\n")
+			content := strings.Join([]string{item.URL, ftsHead(item.ReqHead), reqIndex, ftsHead(item.RespHead), respIndex}, "\n")
 			if _, err := tx.Exec(`INSERT INTO ex_fts(rowid,content) VALUES(?,?)`, rowID, content); err != nil {
 				return imported, err
 			}
