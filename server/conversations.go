@@ -118,7 +118,10 @@ func (s *Server) pgCreateConversation(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, fmt.Sprintf("Title must be at most %d characters", maxConversationTitleRunes))
 		return
 	}
-	turbo := req.Turbo == nil || *req.Turbo
+	// Turbo accepts the conversation's approval requests automatically, so it is
+	// opt-in like a task's: omitted/null/false = off. (The column default from
+	// migration 0040 is still true; this handler always passes the value.)
+	turbo := req.Turbo != nil && *req.Turbo
 	c, err := pg.CreateConversationWithOptions(req.AgentKey, title, req.LLMProfileID, req.TargetGate, turbo)
 	if err != nil {
 		writeErr(w, 500, err.Error())
