@@ -37,6 +37,13 @@ import (
 //
 // Security & policy:
 //   - Opt-in only (-shared-browser / ARTEX_SHARED_BROWSER=true; default off).
+//   - With ARTEX_SANDBOX=required Chromium does not run in the panel: the
+//     runner starts it in a throwaway container of the task
+//     (sandbox/browser.go), on the task network behind the task's egress
+//     proxy, with Chromium's own sandbox on; the panel reaches it only through
+//     the runner's DevTools relay (sharedbrowser_remote.go). Everything below
+//     about the process, the pipe and the profile directory applies to the
+//     sandbox-off mode, where Chromium is a panel child with --no-sandbox.
 //   - Chromium runs as the executor identity (never root) and uses
 //     --remote-debugging-pipe on Unix so it binds no unauthenticated DevTools
 //     TCP port and writes no DevToolsActivePort file for agent Bash to read.
@@ -84,6 +91,11 @@ type sharedBrowserConfig struct {
 	OperatorLockTimeout time.Duration
 	// Now overrides the clock in tests; nil uses time.Now.
 	Now func() time.Time
+	// Remote, when set (ARTEX_SANDBOX=required), runs Chromium in the
+	// task's browser container through the runner instead of as a panel
+	// child (sharedbrowser_remote.go). It is never set in sandbox-off mode,
+	// and in required mode there is no local fallback.
+	Remote sharedBrowserRemote
 }
 
 // sbPage is one open tab as the server tracks it.
@@ -131,6 +143,12 @@ type SharedBrowserStatus struct {
 	Captcha      *sbCaptcha `json:"captcha,omitempty"`
 	Width        int        `json:"width"`
 	Height       int        `json:"height"`
+	// Sandboxed: Chromium runs in the task's browser container
+	// (ARTEX_SANDBOX=required), not in the panel. ChromiumSandbox: Chromium's
+	// own sandbox is on there. SandboxTask: the task whose container it is.
+	Sandboxed       bool   `json:"sandboxed"`
+	ChromiumSandbox bool   `json:"chromium_sandbox"`
+	SandboxTask     string `json:"sandbox_task,omitempty"`
 }
 
 // sharedBrowser owns the Chromium process, the DevTools connection, the
@@ -150,6 +168,13 @@ type sharedBrowser struct {
 	proxy        string
 	caSPKI       string // SHA-256 base64 SPKI pin of ARTEX's recording CA
 	lastErr      string
+	// The task browser container the browser runs in (remote mode): the
+	// sandbox task id, the key of its launch parameters, the egress policy it
+	// was opened with and whether Chromium's sandbox is on.
+	remoteTask      string
+	remoteKey       string
+	remotePolicy    string
+	chromiumSandbox bool
 
 	pages    map[string]*sbPage
 	sessions map[string]string // target id → flatten session id
@@ -350,7 +375,20 @@ func sharedBrowserArgs(profileDir, proxy, caSPKI, goos string, headed bool) []st
 // session), or restarts it when the scope, proxy, or capture CA pin changed.
 func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, holder string) error {
 	scope = sanitizeProfileScope(scope)
-	if err := b.requireHeadedDisplay(); err != nil {
+	var remote *remoteLaunch
+	if b.cfg.Remote != nil {
+		// The task's egress proxy replaces the row's proxy, and the runner
+		// pins the capture CA itself.
+		var err error
+		if remote, err = b.remoteLaunchFor(ctx); err != nil {
+			b.mu.Lock()
+			b.lastErr = err.Error()
+			b.mu.Unlock()
+			b.broadcastStatus()
+			return err
+		}
+		proxy, caCertPath = "", ""
+	} else if err := b.requireHeadedDisplay(); err != nil {
 		b.mu.Lock()
 		b.lastErr = err.Error()
 		b.mu.Unlock()
@@ -373,7 +411,7 @@ func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, ho
 	b.mu.Lock()
 	now := b.now()
 	running := b.conn != nil
-	same := b.profileScope == scope && b.proxy == proxy && b.caSPKI == caSPKI
+	same := b.profileScope == scope && b.proxy == proxy && b.caSPKI == caSPKI && b.remoteKey == remote.launchKey()
 	busyOther := running && !same && (b.operatorActiveLocked(now) || (b.lease.holder != "" && b.lease.holder != holder && b.lease.activeLocked(now)))
 	otherLabel := b.lease.label
 	b.mu.Unlock()
@@ -390,7 +428,12 @@ func (b *sharedBrowser) Ensure(ctx context.Context, scope, proxy, caCertPath, ho
 		log.Printf("[browser] profile/proxy changed (%s -> %s); restarting shared browser", b.profileScope, scope)
 		b.stopLocked()
 	}
-	err := b.launch(ctx, scope, proxy, caSPKI)
+	var err error
+	if remote != nil {
+		err = b.launchRemote(ctx, scope, remote)
+	} else {
+		err = b.launch(ctx, scope, proxy, caSPKI)
+	}
 	b.mu.Lock()
 	if err != nil {
 		b.lastErr = err.Error()
@@ -498,6 +541,19 @@ func (b *sharedBrowser) launch(ctx context.Context, scope, proxy, caSPKI string)
 
 	b.mu.Lock()
 	b.cmd, b.conn, b.profileScope, b.proxy, b.caSPKI = cmd, conn, scope, proxy, caSPKI
+	b.remoteTask, b.remoteKey, b.remotePolicy, b.chromiumSandbox = "", "", "", false
+	b.mu.Unlock()
+	if err := b.adopt(ctx, cmd, conn, exited); err != nil {
+		return err
+	}
+	log.Printf("[browser] shared browser up (scope %s, profile %s, pipe=%v)", scope, profileDir, sharedBrowserUsesPipe)
+	return nil
+}
+
+// adopt starts tracking a browser the caller has just recorded in b: fresh
+// tab state, tab discovery, the exit watch and the CAPTCHA scan.
+func (b *sharedBrowser) adopt(ctx context.Context, cmd *exec.Cmd, conn *cdpConn, exited <-chan struct{}) error {
+	b.mu.Lock()
 	b.pages = map[string]*sbPage{}
 	b.sessions = map[string]string{}
 	b.captcha = map[string]sbCaptcha{}
@@ -510,7 +566,6 @@ func (b *sharedBrowser) launch(ctx context.Context, scope, proxy, caSPKI string)
 	}
 	go b.watch(cmd, conn, exited)
 	go b.captchaLoop(conn)
-	log.Printf("[browser] shared browser up (scope %s, profile %s, pipe=%v)", scope, profileDir, sharedBrowserUsesPipe)
 	return nil
 }
 
@@ -563,7 +618,7 @@ func (b *sharedBrowser) watch(cmd *exec.Cmd, conn *cdpConn, exited <-chan struct
 	case <-b.parent.Done():
 	}
 	conn.Close()
-	if cmd.Process != nil {
+	if cmd != nil && cmd.Process != nil {
 		_ = cmd.Process.Kill()
 	}
 	b.mu.Lock()
@@ -872,7 +927,11 @@ func (b *sharedBrowser) Status() SharedBrowserStatus {
 	defer b.mu.Unlock()
 	now := b.now()
 	st := SharedBrowserStatus{Enabled: true, Headed: b.cfg.Headed, Running: b.conn != nil, Error: b.lastErr, ProfileScope: b.profileScope, Viewed: b.viewed,
-		Operator: b.operatorActiveLocked(now), Width: sharedBrowserWidth, Height: sharedBrowserHeight, Tabs: []sbPage{}}
+		Operator: b.operatorActiveLocked(now), Width: sharedBrowserWidth, Height: sharedBrowserHeight, Tabs: []sbPage{},
+		Sandboxed: b.cfg.Remote != nil}
+	if st.Sandboxed && st.Running {
+		st.ChromiumSandbox, st.SandboxTask = b.chromiumSandbox, b.remoteTask
+	}
 	for _, p := range b.pages {
 		st.Tabs = append(st.Tabs, *p)
 	}

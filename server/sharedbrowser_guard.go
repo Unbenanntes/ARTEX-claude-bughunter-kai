@@ -191,6 +191,11 @@ func (t *sharedBrowserTool) Call(ctx context.Context, in json.RawMessage, tc *ac
 		if err := sandboxCheckBrowserInput(ctx, t.Name(), in); err != nil {
 			return actool.Errorf(fmt.Sprintf("sandbox browser navigation blocked: %v", err)), nil
 		}
+		// A scope or block rule changed since the browser container
+		// started: the task proxy takes it before the page loads anything.
+		if err := t.b.syncRemotePolicy(ctx); err != nil {
+			return actool.Errorf(fmt.Sprintf("sandbox browser: %v", err)), nil
+		}
 	}
 	if t.b != nil {
 		if refusal := t.b.AgentGate(ctx, t.holder, t.label, t.Name()); refusal != "" {

@@ -3028,5 +3028,6 @@
   "Traffic IDs": "流量 ID",
   "Fact IDs": "事實 ID",
   "View the full value in Raw.": "切換至原始檢視以查看完整內容。",
-  "PoE L{level}": "PoE 等級 {level}"
+  "PoE L{level}": "PoE 等級 {level}",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "共享瀏覽器在任務的一次性容器中執行，位於該任務的出站代理之後，因此它發出的每個請求都會依任務範圍檢查。當任務的代理執行使用瀏覽器工具時，它才會啟動。"
 }

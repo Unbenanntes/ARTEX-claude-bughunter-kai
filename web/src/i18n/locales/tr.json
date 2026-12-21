@@ -3028,5 +3028,6 @@
   "Traffic IDs": "Trafik kimlikleri",
   "Fact IDs": "Olgu kimlikleri",
   "View the full value in Raw.": "Değerin tamamını ham görünümde inceleyin.",
-  "PoE L{level}": "PoE düzeyi {level}"
+  "PoE L{level}": "PoE düzeyi {level}",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "Paylaşılan tarayıcı, bir görevin tek kullanımlık kapsayıcısında, görevin çıkış proxy'sinin arkasında çalışır; bu nedenle yaptığı her istek görev kapsamına göre denetlenir. Görevin bir ajan çalıştırması bir tarayıcı aracı kullandığında başlar."
 }

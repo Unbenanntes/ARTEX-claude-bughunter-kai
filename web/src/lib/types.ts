@@ -2051,6 +2051,12 @@ export interface SharedBrowserStatus {
   captcha?: { kind: string; url: string; since: string };
   width: number;
   height: number;
+  // ARTEX_SANDBOX=required: Chromium runs in a disposable container of the
+  // task (sandbox_task) behind its egress proxy, with or without Chromium's own
+  // sandbox; it starts with an agent run of the task, not from this page.
+  sandboxed?: boolean;
+  chromium_sandbox?: boolean;
+  sandbox_task?: string;
 }
 
 export type SharedBrowserAction =
