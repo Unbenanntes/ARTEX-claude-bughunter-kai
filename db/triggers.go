@@ -321,6 +321,20 @@ WHERE r.kind='tool_result' AND r.id > $1 AND r.tool <> '' AND t.deleted_at IS NU
 ORDER BY r.id`, lastID)
 }
 
+// MaxToolCallIDSince returns the highest activity id NewToolCallsSince(lastID)
+// would return, or lastID when there is none. It reads no tool input/output, so
+// the scheduler can advance its watermark cheaply while no on_tool_call trigger
+// is enabled.
+func (d *DB) MaxToolCallIDSince(lastID int64) (int64, error) {
+	var maxID int64
+	err := d.QueryRow(`
+SELECT COALESCE(MAX(r.id), $1)
+FROM activity r
+JOIN tasks t ON t.exploration_id = r.exploration_id
+WHERE r.kind='tool_result' AND r.id > $1 AND r.tool <> '' AND t.deleted_at IS NULL`, lastID).Scan(&maxID)
+	return maxID, err
+}
+
 // MetGoals returns all met goals across live tasks (the scheduler filters out the
 // ones it already fired for via the persisted fired-set).
 func (d *DB) MetGoals() ([]TaskEvent, error) {
