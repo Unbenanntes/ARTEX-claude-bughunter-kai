@@ -69,6 +69,12 @@ const HOST_PREFIX = /^ARTEX_/;
  * refusal once on the same model with a nudge unless
  * CLAUDE_CODE_DISABLE_REFUSAL_RETRY is set. Both are boolean flags to the
  * CLI ("1" is true).
+ *
+ * The rest keep the CLI to the inference traffic the host asked for: no
+ * telemetry, error reports, auto-update checks or other non-essential
+ * requests (CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is the umbrella switch;
+ * the three specific ones are set as well so a CLI that reads only those still
+ * stays quiet). All four are read by the CLI bundled with SDK 0.3.337.
  */
 export const SDK_ENV_DEFAULTS: Readonly<Record<string, string>> = {
   ENABLE_CLAUDEAI_MCP_SERVERS: "false",
@@ -76,6 +82,10 @@ export const SDK_ENV_DEFAULTS: Readonly<Record<string, string>> = {
   DISABLE_AUTO_COMPACT: "1",
   CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: "1",
   CLAUDE_CODE_DISABLE_REFUSAL_RETRY: "1",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  DISABLE_TELEMETRY: "1",
+  DISABLE_ERROR_REPORTING: "1",
+  DISABLE_AUTOUPDATER: "1",
 };
 
 export interface SessionEnvOptions {

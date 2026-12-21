@@ -22,7 +22,7 @@
 | `docker-compose*.yml`、`.env.example` | 不传 `CLAUDE_CODE_OAUTH_TOKEN`：token 只存在 profile 里 |
 | `README.md`、`docs/claude-oauth.md` | 使用说明 |
 
-profile 字段的映射：Thinking *Enabled* → adaptive + summarized，*Disabled* → 关；reasoning effort → SDK effort（`low`/`medium`/`high`/`xhigh`/`max`，留空默认 `high`）；模型留空默认 `opus`（CLI 的别名，指最新的 Opus），所有角色都一样，profile 里显式填的值优先；max tokens → `CLAUDE_CODE_MAX_OUTPUT_TOKENS`（开会话时生效）；代理只接受 `http://` / `https://`。
+profile 字段的映射：Thinking *Enabled* → adaptive + summarized，*Disabled* → 关；reasoning effort → SDK effort（`low`/`medium`/`high`/`xhigh`/`max`，留空默认 `high`）；模型留空默认 `opus`（CLI 的别名，指最新的 Opus），所有角色都一样，profile 里显式填的值优先；max tokens → `CLAUDE_CODE_MAX_OUTPUT_TOKENS`（开会话时生效，算进会话选项摘要：换了上限就重开会话）；代理只接受 `http://` / `https://`。
 
 ### 1.1 界面
 
@@ -62,6 +62,8 @@ Go 单测用假 sidecar 覆盖：纯文本轮、工具轮加续接、多工具�
 - 只靠推理、没有测试覆盖的：引擎 `runIntent` 终态路由那一行（`isTaskLLMQuotaBlocked`）本身没有端到端测试，依据是路由函数的单测和链耗尽时同一条分支的既有测试；主 agent 和 chat 的行为是读代码得出的。
 
 ### 2.2 refusal fallback 的测试
+
+（之后改成默认关闭，`ARTEX_CLAUDE_REFUSAL_FALLBACK=1` 才打开；下面的 agent 测试都在打开的状态下跑，另有关闭时的测试：三种拒法都原样上抛、不换模型、不记降级、下一次调用仍用 profile 的模型，挂着付费成员的池里也不切换。）
 
 - sidecar（`session.test.ts` 新增 5 个）：`message_delta` 带 `stop_reason: "refusal"` 时发且只发一次 `turn_error` `refusal`，带类别、无状态码，refusal 的 `message_delta` 和 `message_stop` 不转发，说明文字只进日志且擦过；后面跟着的 `model_refusal_no_fallback`、错误帧、result 不重复上报；只有 `model_refusal_no_fallback` 或只有错误帧时也能识别，畸形类别丢掉；`model_refusal_fallback` 在回合中和空闲时都判失步；会话选项里带两个关闭开关和 `switchModelsOnFlag: false`，继承来的 `CLAUDE_CODE_REFUSAL_FALLBACK_CATCH_ALL` 被去掉。
 - agent（`claude_bridge_refusal_test.go`，真实 provider 加假 sidecar，假 sidecar 新增 `refuse*` 几个指令，只在指定模型上拒）：模型比较；还没有内容时就地换（拒在任何事件之前、拒在 `message_start` 之后两种），只有模型变、历史原样重放、切换和重建日志、被拒会话的关闭日志；有内容之后拒：错误带标记、文字和 server 测试用的完全一致、无状态码、不像配额，重发落在 `claude-opus-5`，之后续接和因工具集变化的重建都留在 `claude-opus-5`，关闭日志 `demoted=true`，同一 provider 的其它 key 不受影响；已经在 fallback 模型上（profile 就是它，或刚换过去又被拒）不再换、不循环；没有 session id 的调用只在当次就地换；本地故障重试和换模型两种预算互不占用（两种先后顺序都测）；空闲回收后回到 profile 的模型；放进挂着付费成员的 `llmpool.Pool`（就地换成功、有内容后上抛、换过去又被拒）都不切到付费成员、熔断器不动。

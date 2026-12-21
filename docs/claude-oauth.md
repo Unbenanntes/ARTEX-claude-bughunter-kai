@@ -17,7 +17,7 @@ ARTEX enforces strict credential isolation for subscription tokens:
 - **UI-only storage**: Tokens exist only inside encrypted LLM profiles in the database. There is no server-wide token setting and no environment-variable configuration path. A profile with an empty token fails immediately with `no usable Claude token (401)` before launching the sidecar.
 - **No host login inheritance**: ARTEX never reads an existing `claude` login from the host machine or container filesystem.
 - **Environment scrubbing**: Any `CLAUDE_CODE_OAUTH_TOKEN` present in the ARTEX server's startup environment is ignored and stripped alongside other startup secrets so agent shells, custom tools, and MCP servers cannot inherit it.
-- **CLI isolation**: The sidecar inherits no token: secret-looking variables are stripped from its environment, and each session's token travels inside its `open` command over stdio. Every Claude Code CLI runs with a private, empty config directory (`0700`, one per sidecar process, removed when the sidecar exits) and an empty temporary working directory of its own, removed when the session closes.
+- **CLI isolation**: The sidecar inherits no token: secret-looking variables are stripped from its environment, and each session's token travels inside its `open` command over stdio. The CLI runs with telemetry, error reporting, auto-update checks and other non-essential traffic switched off (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER`). Every Claude Code CLI runs with a private, empty config directory (`0700`, one per sidecar process, removed when the sidecar exits) and an empty temporary working directory of its own, removed when the session closes.
 
 ### 2. Build or Verify the Sidecar
 
@@ -50,8 +50,9 @@ Fixed runtime parameters:
 
 - **Session lifecycle**: Idle SDK sessions close after 30 minutes. The sidecar process stops automatically after 30 minutes with no active sessions or calls.
 - **Concurrency cap**: Each sidecar keeps up to 16 live CLI sessions. Opening another one evicts the least-recently-used idle session; busy sessions are never evicted, so the count can briefly exceed 16.
+- **Stall timeout**: A turn that receives nothing from the CLI (not even a keep-alive ping) for `ARTEX_LLM_STREAM_IDLE_TIMEOUT` (default 3 minutes; before the reply starts, the longer of that and `ARTEX_LLM_RESPONSE_HEADER_TIMEOUT`, default 5 minutes) is interrupted, its session dropped, and the call fails with the same retryable stream-timeout error as a stalled HTTP provider. Retries the CLI announces extend the wait by their delay; tool execution between turns does not count.
 - **Quota stop threshold**: New turns pause when any limiting usage window (five-hour, weekly or per-model) reaches 90%.
-- **Refusal fallback**: Turns halted by model safeguards switch that conversation to `claude-opus-5`.
+- **Refusal fallback**: Off by default. With `ARTEX_CLAUDE_REFUSAL_FALLBACK=1`, turns halted by model safeguards switch that conversation to `claude-opus-5`; otherwise the refusal is returned as the call's error.
 - **Proxy handling**: Profile proxies must use `http://` or `https://`; the proxy is set as `HTTP(S)_PROXY` for that session's CLI process and is also used for the model list. Inherited `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` are ignored.
 
 > **Stretching subscription quota**: Running `opus` at `high` effort across every role consumes five-hour and weekly windows fastest. When running many parallel workers, consider binding the worker agent (or a task's profile chain) to a second `claude-oauth` profile configured with `sonnet`, keeping the planner and main agent on `opus`.
@@ -134,11 +135,16 @@ Any authenticated user can query the backing endpoint at `GET /api/llm/claude-us
 
 ## Safeguard Refusal Fallback
 
-When model safeguards halt a response mid-turn (`stop_reason: "refusal"`), ARTEX discards the refused turn rather than passing it upstream as an assistant reply. The provider switches that conversation to `claude-opus-5` within the same profile and subscription, preserving all other profile settings (effort, thinking, tools, and system prompt) and rebuilding the session from ARTEX's clean conversation history. The fallback runs on the same subscription and counts against the same limits, including the weekly Opus window.
+When model safeguards halt a response mid-turn (`stop_reason: "refusal"`), ARTEX discards the refused turn rather than passing it upstream as an assistant reply.
+
+**The fallback is off by default.** Automatically replaying a refused conversation on another model is a decision about your own account, so ARTEX does not make it for you: without the switch, the call fails with a `claude-oauth: refusal: … (refusal fallback is off; …)` error on the model it ran on, nothing is remembered for the conversation, and every log line reads `[claude-bridge] refusal … fallback=off`. The error carries no HTTP status, so the task router's bounded same-provider retry and the worker's `model_error` rerun may reissue the turn on the same model. To turn the fallback on, set `ARTEX_CLAUDE_REFUSAL_FALLBACK=1` (also `true`, `on` or `yes`) in the server environment (`.env` with Docker Compose) and restart; it is read when a provider is built.
+
+With the fallback on, the provider switches that conversation to `claude-opus-5` within the same profile and subscription, preserving all other profile settings (effort, thinking, tools, and system prompt) and rebuilding the session from ARTEX's clean conversation history. The fallback runs on the same subscription and counts against the same limits, including the weekly Opus window.
 
 - **Transparent vs. retried switch**: If no content blocks had been streamed to the caller before the refusal arrived, the provider rebuilds the session on `claude-opus-5` and retries immediately inside the same call. If partial text had already streamed, the call returns a retryable error, and ARTEX's task router or worker error handler reissues the turn on `claude-opus-5`.
 - **Session stickiness**: Once switched, that conversation remains on `claude-opus-5` until its session expires after 30 minutes of inactivity (or until the ARTEX server restarts). Other concurrent conversations on the same profile stay on the profile's primary model.
 - **Loop prevention**: If a refusal occurs while already running on `claude-opus-5`, the error is surfaced directly without further model switching or profile failover.
+- **No failover either way**: On or off, a refusal never moves work to another profile or pool member.
 - **CLI fallback disabled**: Claude Code's internal refusal fallback and same-model refusal retry mechanisms are explicitly turned off (`CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1`, `CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1`, `switchModelsOnFlag: false`) so the CLI never mutates session history behind ARTEX's back. Every fallback transition logs `[claude-bridge] refusal fallback` at `INFO` level with the session key, source/target models, and refusal category.
 
 ---
@@ -172,9 +178,10 @@ For deeper architectural references:
 
 - **Prompt cache resets on session rebuild**: Rebuilding a session sends the conversation history as a single new transcript message, incurring a full cache write. Normal multi-turn tool loops keep the cache warm; compaction, dynamic tool-set changes, and server restarts each cost one rebuild.
 - **Prior thinking blocks are not replayed**: Cryptographically signed thinking blocks cannot be injected into a newly opened session, so a rebuilt session retains earlier reasoning only through visible assistant text and tool calls.
+- **Tool results are text only**: The bridge sends tool results as text. A non-text block in a tool result (norma currently produces none; its MCP client keeps text content only) is replaced by a short `[<type> content omitted: N bytes, not text]` placeholder instead of being serialized, so it costs no quota; the model cannot see images through this provider.
 - **Transcript replay format**: In a rebuilt session, earlier turns appear as structured text blocks inside the initial user prompt (showing roles, text, tool call IDs/arguments, and tool results) rather than native multi-turn API messages.
 - **CLI-injected system context**: Every Claude Code request prepends a short billing header, an Agent SDK identifier, a runtime environment block (pointing at an empty temporary directory, OS, and date), and an account email note. The SDK provides no option to strip these blocks.
 - **Shared account quota**: Usage limits are shared across the planner, all workers, main agent, chat, and any interactive Claude Code or `claude.ai` sessions using the same account.
-- **Unsupported profile settings**: Profile-level custom rate limits, custom session headers, custom `User-Agent`, `temperature`, stop sequences, and connection retry counts do not apply (the CLI manages its own HTTP transport and transient retries). `max_output_tokens` is honored when opening a session.
+- **Unsupported profile settings**: Profile-level custom rate limits, custom session headers, custom `User-Agent`, `temperature`, stop sequences, and connection retry counts do not apply (the CLI manages its own HTTP transport and transient retries). `max_output_tokens` is applied when a session opens; a call with a different cap opens a new session (one rebuild) rather than keeping the old cap.
 - **LLM traffic recording**: Token counters work identically to direct API providers. When raw LLM recording is enabled, ARTEX records the token-scrubbed JSON Lines commands and events exchanged with the sidecar rather than the underlying HTTPS payloads sent by the CLI binary.
 - **Process footprint**: Active tasks run one Node.js sidecar process plus one Claude Code CLI child process per live session (capped at 16 concurrent sessions).
