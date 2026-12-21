@@ -103,7 +103,9 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func(context.Context
 				// take over, instead of a private headless one (sharedbrowser.go).
 				dial, shared := m, false
 				if browser != nil && isSharedBrowserMCP(m) {
-					if agent.SandboxRequired() && !sharedBrowserAllowedInSandbox(ctx, m) {
+					// The task browser container is behind the task's egress proxy;
+					// the older panel-hosted browser needs a gate or a proxy.
+					if agent.SandboxRequired() && !browser.remote() && !sharedBrowserAllowedInSandbox(ctx, m) {
 						log.Printf("[sandbox] skipping direct-network shared browser MCP %q (ARTEX_SANDBOX=required requires target_gate=on or explicit browser/egress proxy)", m.Name)
 						continue
 					}

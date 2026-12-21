@@ -3041,5 +3041,6 @@
   "Never": "从未",
   "Revoke": "吊销",
   "Revoke {name}?": "吊销 {name}？",
-  "Clients using this token are refused from now on. This cannot be undone.": "使用此令牌的客户端将从现在起被拒绝。此操作无法撤销。"
+  "Clients using this token are refused from now on. This cannot be undone.": "使用此令牌的客户端将从现在起被拒绝。此操作无法撤销。",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "共享浏览器运行在任务的一次性容器中，位于该任务的出站代理之后，因此它发出的每个请求都会按任务范围检查。当任务的智能体运行使用浏览器工具时，它才会启动。"
 }

@@ -3041,5 +3041,6 @@
   "Never": "Chưa bao giờ",
   "Revoke": "Thu hồi",
   "Revoke {name}?": "Thu hồi {name}?",
-  "Clients using this token are refused from now on. This cannot be undone.": "Các client dùng token này sẽ bị từ chối từ bây giờ. Không thể hoàn tác."
+  "Clients using this token are refused from now on. This cannot be undone.": "Các client dùng token này sẽ bị từ chối từ bây giờ. Không thể hoàn tác.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "Trình duyệt dùng chung chạy trong một vùng chứa dùng một lần của tác vụ, phía sau proxy đầu ra của tác vụ, nên mọi yêu cầu nó gửi đều được kiểm tra theo phạm vi tác vụ. Nó khởi động khi một lượt chạy tác tử của tác vụ dùng công cụ trình duyệt."
 }

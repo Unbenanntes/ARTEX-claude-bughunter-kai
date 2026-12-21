@@ -3041,5 +3041,6 @@
   "Never": "Jamais",
   "Revoke": "Révoquer",
   "Revoke {name}?": "Révoquer {name} ?",
-  "Clients using this token are refused from now on. This cannot be undone.": "Les clients qui utilisent ce jeton sont refusés dès maintenant. Action irréversible."
+  "Clients using this token are refused from now on. This cannot be undone.": "Les clients qui utilisent ce jeton sont refusés dès maintenant. Action irréversible.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "Le navigateur partagé s'exécute dans un conteneur jetable d'une tâche, derrière le proxy de sortie de la tâche : chaque requête qu'il émet est vérifiée par rapport au périmètre de la tâche. Il démarre lorsqu'une exécution d'agent de la tâche utilise un outil de navigateur."
 }

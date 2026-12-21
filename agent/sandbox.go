@@ -216,6 +216,17 @@ func ExecInSandbox(ctx context.Context, argv []string, workingDir string, timeou
 	return resp, err
 }
 
+// SandboxCaptureState is the capture state a sandbox request made now
+// carries (the task browser container's, for one): nil while capture is off
+// or no sandbox executor is installed.
+func SandboxCaptureState() *sandbox.ExecCapture {
+	ex := activeSandboxExecutor.Load()
+	if ex == nil {
+		return nil
+	}
+	return sandboxCapture(ex)
+}
+
 // sandboxCapture is the capture state of an exec request: nil while capture is
 // off. A CA that cannot be read, or a missing capture token, sends no capture
 // state, so the runner keeps the proxy unchained instead of failing the

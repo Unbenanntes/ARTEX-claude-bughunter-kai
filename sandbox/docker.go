@@ -32,6 +32,7 @@ type DockerConfig struct {
 	MCPProfiles       map[string]MCPProfile // administrator-owned; never populated from exec requests
 	SocketPath        string                // default /var/run/docker.sock
 	WorkerImage       string                // default artex-worker:local
+	BrowserImage      string                // default artex-browser:local (the task browser container)
 	ProxyImage        string                // default artex-egress-proxy:local
 	WorkspaceRoot     string                // panel/runner path, default /app/data/tasks
 	HostWorkspaceRoot string                // host path used in Docker bind mounts (defaults to WorkspaceRoot)
@@ -83,6 +84,11 @@ type DockerConfig struct {
 	// The worker runs as uid 10001, so it needs this supplementary group to open
 	// the device. 0 adds no group.
 	WorkerKVMGID int
+	// BrowserChromiumSandbox runs Chromium in the task browser container with
+	// its own sandbox, under a seccomp profile that permits the namespaces it
+	// needs (browserSeccompProfile). False keeps Docker's default profile and
+	// passes --no-sandbox.
+	BrowserChromiumSandbox bool
 	// Landlock is the filesystem policy mode handed to artex-exec-wrap:
 	// LandlockEnforce when empty, LandlockRequired to fail closed where the
 	// kernel cannot enforce it, or LandlockOff.
@@ -119,6 +125,9 @@ type taskContainers struct {
 	workerModeKnown bool
 	proxyID         string
 	proxyAddr       string
+	// browserID is the task's browser container (docker_browser.go), protected
+	// by cleanupMu.
+	browserID       string
 	netName         string
 	scopeHash       string
 	proxyExtraHosts string
@@ -206,6 +215,9 @@ func NewDockerBackend(cfg DockerConfig) *DockerBackend {
 	}
 	if cfg.ProxyImage == "" {
 		cfg.ProxyImage = DefaultProxyImage
+	}
+	if cfg.BrowserImage == "" {
+		cfg.BrowserImage = DefaultBrowserImage
 	}
 	if cfg.WorkspaceRoot == "" {
 		cfg.WorkspaceRoot = DefaultWorkspaceRoot
@@ -410,7 +422,7 @@ func (b *DockerBackend) Recover(ctx context.Context) (int, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
 		return 0, err
 	}
-	var proxies []string
+	var proxies, browsers []string
 	b.mu.Lock()
 	for _, c := range list {
 		if c.Labels[LabelManagedBy] != ManagedByRunner {
@@ -438,6 +450,10 @@ func (b *DockerBackend) Recover(ctx context.Context) (int, error) {
 			// the task's next command. It stays tracked in case removal fails.
 			tc.proxyID = c.ID
 			proxies = append(proxies, c.ID)
+		case ComponentBrowser:
+			// Its session ended with the runner that relayed it.
+			tc.browserID = c.ID
+			browsers = append(browsers, c.ID)
 		case componentMCP:
 			name := c.Labels[labelMCPName]
 			if mcpNameRE.MatchString(name) {
@@ -454,6 +470,19 @@ func (b *DockerBackend) Recover(ctx context.Context) (int, error) {
 		if err := b.removeContainer(ctx, id); err != nil {
 			log.Printf("[runner] recover: %v", err)
 		}
+	}
+	for _, id := range browsers {
+		if err := b.removeContainer(ctx, id); err != nil {
+			log.Printf("[runner] recover: %v", err)
+			continue
+		}
+		b.mu.Lock()
+		for _, tc := range b.tasks {
+			if tc.browserID == id {
+				tc.browserID = ""
+			}
+		}
+		b.mu.Unlock()
 	}
 	return n, nil
 }
@@ -2002,7 +2031,10 @@ func (b *DockerBackend) Kill(ctx context.Context, taskID string) error {
 	tc.mcpEpoch++
 	b.mu.Unlock()
 	mcpErr := b.removeMCPs(ctx, tc)
-	return errors.Join(mcpErr, b.killCaptured(ctx, tc))
+	// A paused task keeps no browser either: the panel starts a new one at
+	// the next browser call.
+	browserErr := b.removeBrowser(ctx, tc)
+	return errors.Join(mcpErr, browserErr, b.killCaptured(ctx, tc))
 }
 
 // killCaptured runs the kill sequence for the worker recorded in tc. It must be
@@ -2174,6 +2206,9 @@ func (b *DockerBackend) Delete(ctx context.Context, taskID string) error {
 	defer cancel()
 
 	if err := b.removeMCPs(cctx, tc); err != nil {
+		return err
+	}
+	if err := b.removeBrowser(cctx, tc); err != nil {
 		return err
 	}
 

@@ -41,8 +41,25 @@ workers across several LLM providers. For the loop itself, see [How it works](ho
   off via `ask_operator`; press **Take over**, complete it in the view, and **Hand back** so the agent
   continues in the same tab (an idle operator lock or `ask_operator` hold expires automatically after
   `-shared-browser-lock-timeout` / `ARTEX_SHARED_BROWSER_LOCK_TIMEOUT`, default `15m`). By default the
-  shared browser runs headless. To let an operator complete an interactive login that needs a real
-  browser window (MFA, SSO, WebAuthn, anti-automation widgets), start ARTEX with
+  shared browser runs headless.
+
+  **Where Chromium runs.** With `ARTEX_SANDBOX=required` (the default) the shared browser does not run
+  in the panel: `artex-runner` starts it in a throwaway container per task (`artex-browser-<id>`, image
+  `ARTEX_BROWSER_IMAGE`, default `artex-browser:local`, built with
+  `docker compose --profile browser build artex-browser`), attached only to the task's network. Every
+  request of every page, subresources, `fetch`/XHR and WebSockets included, goes through the task's
+  egress proxy, so scope, never-list, block rules, the egress audit log and traffic capture apply as
+  they do to the worker. Chromium's own sandbox is on there (see
+  [the sandbox guide](../security/sandbox.md#shared-browser-container)). The live view, take-over,
+  leases and the per-run CDP token work as before; the browser starts when an agent run of a task uses
+  a browser tool (the **Start browser** button and `POST /api/browser/start` need a `task_id` in this
+  mode), its profile lives in the container and goes with it (pausing the task removes it), and a
+  standalone chat gets no shared browser. Headed mode is not available in this mode. With
+  `ARTEX_SANDBOX=off` Chromium runs in the panel as before, and the panel logs a warning banner at
+  start.
+
+  To let an operator complete an interactive login that needs a real
+  browser window (MFA, SSO, WebAuthn, anti-automation widgets) in sandbox-off mode, start ARTEX with
   `-shared-browser-headed` or `ARTEX_BROWSER_HEADED=true` and provide a `DISPLAY` on the server host
   (an X socket mount, or an Xvfb + VNC/noVNC sidecar). Headed mode fails at start if `DISPLAY` is
   empty instead of falling back to headless. The native window is outside ARTEX's take-over hold:
@@ -59,12 +76,14 @@ workers across several LLM providers. For the loop itself, see [How it works](ho
   and the server CDP proxy enforces the operator hold and active lease on every HTTP request and
   WebSocket message so operator take-over cannot be bypassed.
 
-  **Known limitation:** on Linux the shared browser, like Playwright MCP and `playwright-cli`, runs
-  Chromium with `--no-sandbox`. The image has no setuid sandbox helper (setuid bits are stripped and
-  the panel runs with `no-new-privileges`), and Docker's default seccomp profile gives the executor no
-  user namespaces. A renderer exploit is therefore contained only by the container and the executor
-  uid, which can read every task's transcripts and workspaces: open only pages you are prepared to
-  expose to that, and keep the image current with Chromium security releases.
+  **Known limitation (sandbox-off mode only):** with `ARTEX_SANDBOX=off` the shared browser, like
+  Playwright MCP and `playwright-cli`, runs Chromium in the panel with `--no-sandbox`. The image has no
+  setuid sandbox helper (setuid bits are stripped and the panel runs with `no-new-privileges`), and
+  Docker's default seccomp profile gives the executor no user namespaces. A renderer exploit is
+  therefore contained only by the panel container and the executor uid, which can read every task's
+  transcripts and workspaces and reach the panel's networks, and only navigations are checked against
+  the task scope: open only pages you are prepared to expose to that, and keep the image current with
+  Chromium security releases. In required mode none of this applies (see above).
 - **Verified findings**: findings carry a POE level, a verification status and a note; a finding is
   `verified` only when a bound proof/response and verbatim evidence quotes support it. Gzip/deflate
   bodies are decoded before the quote check. The findings table supports bulk status updates, and

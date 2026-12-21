@@ -3041,5 +3041,6 @@
   "Never": "Nunca",
   "Revoke": "Revogar",
   "Revoke {name}?": "Revogar {name}?",
-  "Clients using this token are refused from now on. This cannot be undone.": "Clientes que usam este token serão recusados a partir de agora. Não é possível desfazer."
+  "Clients using this token are refused from now on. This cannot be undone.": "Clientes que usam este token serão recusados a partir de agora. Não é possível desfazer.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "O navegador compartilhado roda em um contêiner descartável de uma tarefa, atrás do proxy de saída da tarefa, então cada requisição que ele faz é verificada contra o escopo da tarefa. Ele inicia quando uma execução de agente da tarefa usa uma ferramenta de navegador."
 }

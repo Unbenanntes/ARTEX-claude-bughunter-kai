@@ -3041,5 +3041,6 @@
   "Never": "從未",
   "Revoke": "撤銷",
   "Revoke {name}?": "撤銷 {name}？",
-  "Clients using this token are refused from now on. This cannot be undone.": "使用此權杖的用戶端將從現在起被拒絕。此操作無法復原。"
+  "Clients using this token are refused from now on. This cannot be undone.": "使用此權杖的用戶端將從現在起被拒絕。此操作無法復原。",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "共享瀏覽器在任務的一次性容器中執行，位於該任務的出站代理之後，因此它發出的每個請求都會依任務範圍檢查。當任務的代理執行使用瀏覽器工具時，它才會啟動。"
 }
