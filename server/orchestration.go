@@ -352,7 +352,7 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			var gate *bool
 			var blockRules []db.TaskInterceptRuleInput
 			var callerID int64
-			turbo := true
+			turbo := false // Turbo is opt-in: a child inherits it only from a caller that has it on
 			if scope, ok := intercept.TargetScopeFromContext(ctx); ok {
 				if scope.Turbo != nil {
 					turbo = scope.Turbo()
