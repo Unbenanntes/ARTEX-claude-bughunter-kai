@@ -438,7 +438,7 @@ export const api = {
     llmRotate?: boolean;
     sourceTaskIds?: string[];
     companyIds?: number[];
-    timeoutSeconds?: number;
+    timeoutSeconds?: number; // omitted/0 = the backend's default deadline (none when not configured); negative = no deadline
     seedFirstIntent?: boolean;
     planHeartbeatSeconds?: number;
     coverageEnabled?: boolean;

@@ -121,6 +121,8 @@ services:
       # for CAPTCHAs, 2FA and interactive logins. Default off; see docs/getting-started/features.md.
       ARTEX_SHARED_BROWSER: ${ARTEX_SHARED_BROWSER:-}
       ARTEX_SHARED_BROWSER_LOCK_TIMEOUT: ${ARTEX_SHARED_BROWSER_LOCK_TIMEOUT:-}
+      # Default deadline of a task created without one: unset or 0 = none. See docs/operations/configuration.md.
+      ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS: ${ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS:-}
       # Hierarchical run budgets: unset or 0 = unlimited. See docs/operations/configuration.md.
       ARTEX_TASK_BUDGET_TOKENS: ${ARTEX_TASK_BUDGET_TOKENS:-}
       ARTEX_TASK_BUDGET_TURNS: ${ARTEX_TASK_BUDGET_TURNS:-}
