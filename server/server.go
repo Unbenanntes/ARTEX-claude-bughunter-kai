@@ -2701,6 +2701,10 @@ func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid JSON")
 		return
 	}
+	if err := checkTaskScopeInput(body.Kind, body.Value); err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
 	ts, err := as.AddOperatorScope(taskID, body.Kind, body.Value, body.Reason)
 	if err != nil {
