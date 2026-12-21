@@ -10,38 +10,50 @@ const output = ts.transpileModule(readFileSync(new URL("../src/lib/auth.ts", imp
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-test("HTTPS marks the session cookie Secure while local HTTP remains usable", () => {
-  for (const protocol of ["https:", "http:"]) {
-    const storage = new Map();
-    const document = { cookie: "" };
+// The session is an HttpOnly cookie the server sets; the console only reads
+// the non-secret login marker next to it.
+test("isSignedIn reads the login marker and nothing else", () => {
+  for (const [cookie, want] of [
+    ["artex_token=1", true],
+    ["theme=dark; artex_token=1", true],
+    ["artex_token=", false],
+    ["artex_token=0", false],
+    ["xartex_token=1", false],
+    ["", false],
+  ]) {
     const exports = {};
     vm.runInNewContext(output, {
       exports,
-      document,
-      window: { location: { protocol } },
-      localStorage: { setItem: (k, v) => storage.set(k, v) },
+      document: { cookie },
+      window: { location: { protocol: "https:" } },
+      process: { env: {} },
+      localStorage: { getItem: () => null, removeItem: () => undefined },
     });
-    exports.auth.setToken("synthetic-session");
-    assert.equal(storage.get("artex_token"), "synthetic-session");
-    assert.equal(document.cookie.includes("; Secure"), protocol === "https:");
-    assert.ok(document.cookie.includes("SameSite=Lax"));
+    assert.equal(exports.auth.isSignedIn(), want, cookie);
   }
 });
 
-test("the route-guard cookie is a marker and never carries the session token", () => {
-  const storage = new Map();
-  const document = { cookie: "" };
+test("the console never writes a session token to localStorage or a script-readable cookie", () => {
+  const text = readFileSync(new URL("../src/lib/auth.ts", import.meta.url), "utf8");
+  assert.ok(!/localStorage\.setItem/.test(text), "auth.ts writes to localStorage");
+  assert.ok(!/setToken|getToken/.test(text), "auth.ts still has a token getter or setter");
+});
+
+test("takeLegacyToken removes the token an older release kept in localStorage", () => {
+  const storage = new Map([["artex_token", "legacy.jwt.token"]]);
   const exports = {};
   vm.runInNewContext(output, {
     exports,
-    document,
+    document: { cookie: "" },
     window: { location: { protocol: "https:" } },
-    localStorage: { setItem: (k, v) => storage.set(k, v) },
+    localStorage: {
+      getItem: (k) => storage.get(k) ?? null,
+      removeItem: (k) => storage.delete(k),
+    },
   });
-  exports.auth.setToken("synthetic.session.token");
-  assert.equal(storage.get("artex_token"), "synthetic.session.token");
-  assert.ok(document.cookie.startsWith("artex_token=1;"), document.cookie);
-  assert.ok(!document.cookie.includes("synthetic"), document.cookie);
+  assert.equal(exports.takeLegacyToken(), "legacy.jwt.token");
+  assert.equal(storage.has("artex_token"), false);
+  assert.equal(exports.takeLegacyToken(), null);
 });
 
 // --- one 401 / 403 handler for every API call (src/lib/api-fetch.ts) ---
@@ -58,8 +70,8 @@ const sources = {
 
 // browser loads the API client against a fake browser with a stored session.
 // respond(url, init) returns { status, body } for each request.
-function browser(respond, protocol = "https:") {
-  const storage = new Map([["artex_token", "synthetic-session"]]);
+function browser(respond, protocol = "https:", legacyToken = null) {
+  const storage = new Map(legacyToken ? [["artex_token", legacyToken]] : []);
   const window = { location: { protocol, href: "/tasks" } };
   const downloads = [];
   const revokedObjectURLs = [];
@@ -155,11 +167,10 @@ function browser(respond, protocol = "https:") {
   };
 }
 
-test("clearSession drops the token and the cookie and goes to /login", () => {
+test("clearSession drops the login marker and goes to /login", () => {
   for (const protocol of ["https:", "http:"]) {
     const b = browser(() => assert.fail("no request expected"), protocol);
     b.clearSession();
-    assert.equal(b.storage.has("artex_token"), false);
     assert.ok(b.document.cookie.startsWith("artex_token=;"), b.document.cookie);
     assert.ok(b.document.cookie.includes("max-age=0"));
     assert.ok(b.document.cookie.includes("SameSite=Lax"));
@@ -192,16 +203,18 @@ test("HAR export keeps the active company and other traffic filters", async () =
   }
 });
 
-test("apiFetch sends the bearer token and keeps the caller's headers", async () => {
+test("apiFetch sends the CSRF header, no Authorization, and keeps the caller's headers", async () => {
   const b = browser(() => ({ status: 200, body: "{}" }));
   const r = await b.apiFetch("/intercept/tool-config", {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-ARTEX-CSRF": "0" },
   });
   assert.equal(r.status, 200);
   assert.equal(b.requests[0].url, "/api/intercept/tool-config");
   assert.equal(b.requests[0].init.method, "PUT");
-  assert.equal(b.requests[0].init.headers.Authorization, "Bearer synthetic-session");
+  assert.equal(b.requests[0].init.headers.Authorization, undefined);
+  // A caller cannot drop or change the CSRF header.
+  assert.equal(b.requests[0].init.headers["X-ARTEX-CSRF"], "1");
   assert.equal(b.requests[0].init.headers["Content-Type"], "application/json");
   assert.equal(b.window.location.href, "/tasks");
 });
@@ -213,11 +226,10 @@ test("apiFetch keeps credentials same-origin and refuses redirects, even if the 
   assert.equal(b.requests[0].init.redirect, "error");
 });
 
-test("clearToken expires the cookie with the attributes setToken writes", () => {
+test("clearMarker expires the marker with the attributes the server sets it with", () => {
   for (const protocol of ["https:", "http:"]) {
     const b = browser(() => assert.fail("no request expected"), protocol);
-    b.auth.clearToken();
-    assert.equal(b.storage.has("artex_token"), false);
+    b.auth.clearMarker();
     assert.ok(b.document.cookie.startsWith("artex_token=;"), b.document.cookie);
     assert.ok(b.document.cookie.includes("max-age=0"));
     assert.ok(b.document.cookie.includes("path=/"));
@@ -250,8 +262,9 @@ for (const [name, call] of Object.entries(callers)) {
     await assert.rejects(call(b), /^Error: Unauthorized$/);
     assert.equal(b.requests.length, 1);
     assert.ok(b.requests[0].url.startsWith("/api/"), b.requests[0].url);
-    assert.equal(b.requests[0].init.headers.Authorization, "Bearer synthetic-session");
-    assert.equal(b.storage.has("artex_token"), false);
+    assert.equal(new Headers(b.requests[0].init.headers).get("X-ARTEX-CSRF"), "1");
+    assert.equal(new Headers(b.requests[0].init.headers).get("Authorization"), null);
+    assert.equal(b.requests[0].init.credentials, "same-origin");
     assert.ok(b.document.cookie.includes("max-age=0"), b.document.cookie);
     assert.equal(b.window.location.href, "/login");
   });
@@ -266,7 +279,7 @@ for (const [name, call] of Object.entries(callers)) {
     assert.ok(err instanceof b.ApiError);
     assert.equal(err.status, 403);
     assert.equal(err.message, "Forbidden");
-    assert.equal(b.storage.get("artex_token"), "synthetic-session");
+    assert.equal(b.document.cookie, "artex_token=1");
     assert.equal(b.window.location.href, "/tasks");
   });
 }
@@ -292,14 +305,28 @@ test("other errors from http() are unchanged", async () => {
   assert.equal(b.window.location.href, "/tasks");
 });
 
-test("openSSE wires the token getter and clearSession into SSEStream", () => {
+test("openSSE opens a same-origin stream and wires clearSession into SSEStream", () => {
   const b = browser(() => assert.fail("no request expected"));
-  b.openSSE("/events");
+  b.openSSE("/api/events");
   assert.equal(b.sseCalls.length, 1);
-  const [url, getToken, unauthorized] = b.sseCalls[0];
-  assert.equal(url, "/events");
-  assert.equal(getToken, b.getToken);
+  const [url, unauthorized, ...rest] = b.sseCalls[0];
+  assert.equal(url, "/api/events");
   assert.equal(unauthorized, b.clearSession);
+  assert.deepEqual(rest, []);
+});
+
+test("a token an older release left in localStorage is removed and its session revoked once", async () => {
+  const b = browser(() => ({ status: 204, body: "" }), "https:", "legacy.jwt.token");
+  assert.equal(b.storage.has("artex_token"), false);
+  assert.equal(b.requests.length, 1);
+  const [{ url, init }] = b.requests;
+  assert.equal(url, "/api/auth/logout");
+  assert.equal(init.method, "POST");
+  assert.equal(init.headers.Authorization, "Bearer legacy.jwt.token");
+  // No cookies either way, so the revocation cannot touch the cookie session.
+  assert.equal(init.credentials, "omit");
+  assert.equal(init.redirect, "error");
+  assert.equal(b.window.location.href, "/tasks");
 });
 
 test("a 401 from /auth/login keeps the session and reports the server message", async () => {
@@ -311,7 +338,7 @@ test("a 401 from /auth/login keeps the session and reports the server message", 
   assert.ok(err instanceof b.ApiError, String(err));
   assert.equal(err.status, 401);
   assert.equal(err.message, "Incorrect username or password");
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.document.cookie, "artex_token=1");
   assert.equal(b.window.location.href, "/tasks");
   assert.ok(!b.document.cookie.includes("max-age=0"), b.document.cookie);
 });
@@ -323,7 +350,7 @@ test("a 401 from /auth/login without a JSON body falls back to Unauthorized", as
     (e) => e,
   );
   assert.ok(err instanceof b.ApiError && err.status === 401 && err.message === "Unauthorized", String(err));
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.document.cookie, "artex_token=1");
   assert.equal(b.window.location.href, "/tasks");
 });
 
@@ -336,7 +363,7 @@ test("changePassword keeps the session on a wrong current password", async () =>
   assert.ok(err instanceof b.ForbiddenError, String(err));
   assert.equal(err.status, 403);
   assert.equal(err.message, "Current password is wrong");
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.document.cookie, "artex_token=1");
   assert.equal(b.window.location.href, "/tasks");
 });
 

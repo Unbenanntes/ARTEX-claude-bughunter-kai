@@ -1035,6 +1035,17 @@ function parseBody(body?: BodyInit | null): Record<string, unknown> {
   }
 }
 
+// API tokens created in the demo; kept for the page's lifetime only.
+const mockApiTokens: {
+  id: number;
+  user_id: number;
+  username: string;
+  name: string;
+  scope: string;
+  created_at: string;
+  last_used_at: string | null;
+}[] = [];
+
 export async function mockHandle<T>(method: string, rawPath: string, body?: BodyInit | null): Promise<T> {
   advanceMockRetests();
   await delay();
@@ -1098,8 +1109,28 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
 
   // ── auth: let the demo go straight to the main UI ──
   if (path === "/auth/status") return { initialized: true };
-  if (path === "/auth/login" || path === "/auth/init") return { token: "mock-demo" };
+  if (path === "/auth/login" || path === "/auth/init") return { ok: true, expires_at: new Date().toISOString() };
   if (path === "/auth/change-password") return { ok: true };
+  if (path === "/api-tokens" && m === "GET")
+    return { tokens: mockApiTokens, scopes: ["read", "mcp", "traffic:ingest"] };
+  if (path === "/api-tokens" && m === "POST") {
+    const row = {
+      id: mockApiTokens.length + 1,
+      user_id: 1,
+      username: "ARTEX",
+      name: String(b.name ?? ""),
+      scope: String(b.scope ?? "read"),
+      created_at: new Date().toISOString(),
+      last_used_at: null,
+    };
+    mockApiTokens.unshift(row);
+    return { token: "artex_pat_mock-demo-token-shown-once", api_token: row };
+  }
+  if (seg[0] === "api-tokens" && seg.length === 2 && m === "DELETE") {
+    const i = mockApiTokens.findIndex((t) => String(t.id) === seg[1]);
+    if (i >= 0) mockApiTokens.splice(i, 1);
+    return undefined;
+  }
   if (path === "/target-gate/posture" && m === "GET") return getMockTargetGatePosture(mockTasks);
 
   // ── task cold archives ──

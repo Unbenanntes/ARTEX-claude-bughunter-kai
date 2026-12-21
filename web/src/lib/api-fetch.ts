@@ -1,10 +1,30 @@
 import { t } from "@/i18n";
-import { clearSession } from "@/lib/auth";
+import { clearSession, takeLegacyToken } from "@/lib/auth";
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("artex_token");
+// CSRF_HEADER goes on every API call. The session is an HttpOnly cookie the
+// browser attaches on its own, so the server accepts a state-changing request
+// authenticated by it only with this header, which a page on another origin
+// cannot send (server/session_cookie.go).
+export const CSRF_HEADER = "X-ARTEX-CSRF";
+
+// revokeLegacyToken runs once when the API client loads: a bearer token an
+// older release kept in localStorage is removed and its session revoked on
+// the server, best effort. The request sends and accepts no cookies, so it
+// cannot touch the cookie session. The operator signs in again once.
+function revokeLegacyToken(): void {
+  const legacy = takeLegacyToken();
+  if (!legacy) return;
+  fetch("/api/auth/logout", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${legacy}` },
+    credentials: "omit",
+    redirect: "error",
+    keepalive: true,
+  }).catch(() => {
+    // The token has left this browser either way.
+  });
 }
+if (typeof window !== "undefined") revokeLegacyToken();
 
 // ApiError is what http() throws for a non-2xx response: the message is the
 // server's {error} (or "METHOD path: status"), and status lets callers tell
@@ -40,22 +60,22 @@ export async function errorMessage(r: Response, fallback: string): Promise<strin
   return fallback;
 }
 
-// apiFetch sends a request to /api<path> with the session token. Every API
-// call goes through it, so a 401 and a 403 are handled in one place:
+// apiFetch sends a request to /api<path> with the session cookie and the CSRF
+// header. Every API call goes through it, so a 401 and a 403 are handled in
+// one place:
 //   - 401: the session is gone. clearSession() sends the browser to /login
 //     and the call throws. /auth/login is the exception: its 401 means bad
 //     credentials, so the caller gets the server message and the session stays.
 //   - 403: throws ForbiddenError with the server's message.
 // Any other response is returned for the caller to read.
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const token = getToken();
   const r = await fetch(`/api${path}`, {
     ...init,
     credentials: "same-origin",
     redirect: "error",
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers as Record<string, string> | undefined),
+      [CSRF_HEADER]: "1",
     },
   });
   if (r.status === 401) {
@@ -73,10 +93,10 @@ export async function apiFetch(path: string, init?: RequestInit): Promise<Respon
   return r;
 }
 
-// signOut revokes the server session (POST /api/auth/logout), then drops the
-// token and the route-guard cookie and goes to /login. A failed or slow logout
-// (given up after SIGN_OUT_TIMEOUT_MS) still signs out here: the token leaves
-// this browser either way.
+// signOut revokes the server session (POST /api/auth/logout), which also
+// clears the session cookie, then drops the login marker and goes to /login.
+// A failed or slow logout (given up after SIGN_OUT_TIMEOUT_MS) still leaves
+// the console here; the server session then lives until it expires.
 const SIGN_OUT_TIMEOUT_MS = 5000;
 
 export async function signOut(): Promise<void> {

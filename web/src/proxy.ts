@@ -8,6 +8,8 @@ export function proxy(request: NextRequest) {
   if (process.env.NEXT_PUBLIC_MOCK === "1") return NextResponse.next();
 
   const { pathname } = request.nextUrl;
+  // artex_token=1 is the non-secret login marker the server sets next to the HttpOnly
+  // session cookie; whether the session is still valid is the API's call (a 401 signs out).
   const token = request.cookies.get("artex_token")?.value;
   const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 

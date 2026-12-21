@@ -3028,5 +3028,18 @@
   "Traffic IDs": "流量 ID",
   "Fact IDs": "事实 ID",
   "View the full value in Raw.": "切换到原始视图以查看完整内容。",
-  "PoE L{level}": "PoE 等级 {level}"
+  "PoE L{level}": "PoE 等级 {level}",
+  "read: GET requests only (artex-mcp-server, read tools)": "read：仅 GET 请求（artex-mcp-server 的只读工具）",
+  "mcp: read, plus create tasks and start finding retests": "mcp：只读，外加创建任务和发起漏洞复测",
+  "traffic:ingest: upload captured traffic only (browser extension)": "traffic:ingest：仅上传捕获的流量（浏览器扩展）",
+  "API tokens": "API 令牌",
+  "For clients that should not hold your console session, such as the browser extension and artex-mcp-server. Each token is limited to its scope and sent as Authorization: Bearer. It is shown once; ARTEX keeps only a hash of it.": "供不应持有控制台会话的客户端使用，例如浏览器扩展和 artex-mcp-server。每个令牌只能访问其作用域内的接口，以 Authorization: Bearer 发送。令牌只显示一次，ARTEX 只保存其哈希。",
+  "e.g. traffic extension on my laptop": "例如：我笔记本上的流量扩展",
+  "Scope": "作用域",
+  "Copy the token for {name} now; it is not shown again.": "请立即复制 {name} 的令牌，它不会再次显示。",
+  "Last used": "上次使用",
+  "Never": "从未",
+  "Revoke": "吊销",
+  "Revoke {name}?": "吊销 {name}？",
+  "Clients using this token are refused from now on. This cannot be undone.": "使用此令牌的客户端将从现在起被拒绝。此操作无法撤销。"
 }
