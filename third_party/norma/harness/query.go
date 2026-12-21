@@ -878,12 +878,11 @@ func (l *loop) streamAndExecute(schemas []llm.ToolSchema) (asst llm.Message, exe
 			return true
 		}
 		building = false
-		raw := strings.TrimSpace(curInput.String())
+		raw := curInput.String()
 		curInput.Reset()
-		if raw == "" || !jsonValid(raw) {
-			raw = "{}"
-		}
-		block := llm.ContentBlock{Type: llm.BlockToolUse, ID: curID, Name: curName, Input: []byte(raw)}
+		// Invalid (e.g. truncated) arguments become {} marked InvalidInput, which
+		// execOne refuses (ARTEX patch N12).
+		block := llm.ToolUseBlock(curID, curName, raw)
 		if !l.emit(Event{Kind: KindToolUse, ToolUse: &block}) {
 			return false
 		}
@@ -988,36 +987,4 @@ func (l *loop) completeAndExecute(req llm.CompletionRequest) (asst llm.Message, 
 		return asst, exec, stopReason, nil, true, false
 	}
 	return asst, exec, stopReason, nil, false, ab
-}
-
-func jsonValid(s string) bool {
-	// minimal check used only to guard tool input assembly
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return false
-	}
-	depth := 0
-	inStr := false
-	esc := false
-	for _, r := range s {
-		if inStr {
-			if esc {
-				esc = false
-			} else if r == '\\' {
-				esc = true
-			} else if r == '"' {
-				inStr = false
-			}
-			continue
-		}
-		switch r {
-		case '"':
-			inStr = true
-		case '{', '[':
-			depth++
-		case '}', ']':
-			depth--
-		}
-	}
-	return depth == 0 && !inStr
 }

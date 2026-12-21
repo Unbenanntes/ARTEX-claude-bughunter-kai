@@ -54,6 +54,12 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 	if reason, hidden := l.hiddenReason(use.Name); hidden {
 		return llm.ToolResultText(use.ID, fmt.Sprintf("Error: tool %q is not available: %s", use.Name, reason), true), nil
 	}
+	// Arguments that were not valid JSON (malformed or cut off) were replaced by {}
+	// so the history stays replayable; running the tool on {} would act on input
+	// the model never sent (ARTEX patch N12).
+	if use.InvalidInput() {
+		return llm.ToolResultText(use.ID, "Error: the arguments of this tool call were not valid JSON and were discarded; call the tool again with its arguments as one JSON object", true), nil
+	}
 	input := use.Input
 
 	// Pre-tool hook. It runs first, so that the schema gate and the permission

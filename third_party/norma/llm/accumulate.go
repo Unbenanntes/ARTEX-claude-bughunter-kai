@@ -1,9 +1,6 @@
 package llm
 
-import (
-	"encoding/json"
-	"strings"
-)
+import "strings"
 
 // Accumulator reassembles a complete assistant Message from a stream of
 // normalized StreamEvents. The harness feeds every event to Add; once the
@@ -122,11 +119,7 @@ func (a *Accumulator) Message() Message {
 	out := make([]ContentBlock, len(a.blocks))
 	for i, b := range a.blocks {
 		if b.Type == BlockToolUse {
-			raw := strings.TrimSpace(a.toolInputs[ti].String())
-			if raw == "" || !json.Valid([]byte(raw)) {
-				raw = "{}"
-			}
-			b.Input = json.RawMessage(raw)
+			b.Input, b.invalidInput = toolCallInput(a.toolInputs[ti].String())
 			b.ThoughtSignature = a.toolSigs[ti]
 			ti++
 		}

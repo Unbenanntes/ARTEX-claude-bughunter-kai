@@ -84,7 +84,7 @@ func (s *Store) Append(path string, recs ...Record) error {
 	defer f.Close()
 	w := bufio.NewWriter(f)
 	for _, r := range recs {
-		b, err := json.Marshal(r)
+		b, err := marshalRecord(r)
 		if err != nil {
 			return err
 		}
@@ -150,6 +150,43 @@ func LastUUID(recs []Record) string {
 		return ""
 	}
 	return recs[len(recs)-1].UUID
+}
+
+// marshalRecord encodes r. A message holding a json.RawMessage that is not
+// valid JSON (a provider's malformed tool arguments) used to fail json.Marshal,
+// and the writer then dropped the whole message, leaving the transcript one turn
+// short of the conversation (ARTEX patch N12). Such a value is now replaced by
+// {"invalid_json": "<the original text>"} in a copy of the message, so the
+// record is written and the text is kept.
+func marshalRecord(r Record) ([]byte, error) {
+	b, err := json.Marshal(r)
+	if err == nil || r.Message == nil {
+		return b, err
+	}
+	m := sanitizeMessage(*r.Message)
+	r.Message = &m
+	return json.Marshal(r)
+}
+
+func sanitizeMessage(m llm.Message) llm.Message {
+	m.Content = sanitizeBlocks(m.Content)
+	return m
+}
+
+func sanitizeBlocks(in []llm.ContentBlock) []llm.ContentBlock {
+	if in == nil {
+		return nil
+	}
+	out := make([]llm.ContentBlock, len(in))
+	for i, b := range in {
+		if len(b.Input) > 0 && !json.Valid(b.Input) {
+			wrapped, _ := json.Marshal(map[string]string{"invalid_json": string(b.Input)})
+			b.Input = wrapped
+		}
+		b.Content = sanitizeBlocks(b.Content)
+		out[i] = b
+	}
+	return out
 }
 
 // Writer binds a Store, a file path, and a session/agent identity, assigning a

@@ -355,11 +355,8 @@ func parseResponsesResponse(raw []byte) (Message, string, Usage, error) {
 				blocks = append(blocks, ContentBlock{Type: BlockThinking, Thinking: think.String()})
 			}
 		case "function_call":
-			args := item.Arguments
-			if strings.TrimSpace(args) == "" {
-				args = "{}"
-			}
-			blocks = append(blocks, ContentBlock{Type: BlockToolUse, ID: item.CallID, Name: item.Name, Input: []byte(args)})
+			in, invalid := toolCallInput(item.Arguments)
+			blocks = append(blocks, ContentBlock{Type: BlockToolUse, ID: item.CallID, Name: item.Name, Input: in, invalidInput: invalid})
 			hasToolCall = true
 		}
 	}

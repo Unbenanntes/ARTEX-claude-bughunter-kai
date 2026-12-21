@@ -503,16 +503,14 @@ func parseOpenAIResponse(raw []byte) (Message, string, Usage, error) {
 		blocks = append(blocks, TextBlock(ch.Message.Refusal))
 	}
 	for _, tc := range ch.Message.ToolCalls {
-		in := tc.Function.Arguments
-		if strings.TrimSpace(in) == "" {
-			in = "{}"
-		}
+		in, invalid := toolCallInput(tc.Function.Arguments)
 		blocks = append(blocks, ContentBlock{
 			Type:             BlockToolUse,
 			ID:               tc.ID,
 			Name:             tc.Function.Name,
-			Input:            []byte(in),
+			Input:            in,
 			ThoughtSignature: thoughtSignature(tc),
+			invalidInput:     invalid,
 		})
 	}
 	return Message{Role: RoleAssistant, Content: blocks}, mapOpenAIFinish(ch.FinishReason), usage, nil

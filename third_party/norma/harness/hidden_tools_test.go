@@ -145,3 +145,35 @@ func TestDeferredToolRunsOnlyThroughExecuteExtraTool(t *testing.T) {
 		t.Fatalf("unlocked call through ExecuteExtraTool: %+v, want it to run", r)
 	}
 }
+
+// N12: tool arguments that are not valid JSON (here cut off mid-stream) used to
+// become {} and run the tool on input the model never sent. They are refused.
+func TestInvalidToolArgumentsAreRefused(t *testing.T) {
+	var runs atomic.Int32
+	m := &scriptedModel{turns: [][]llm.StreamEvent{
+		toolTurn("t1", "Probe", `{"command":"rm -rf /tmp/x`),
+		toolTurn("t2", "Probe", ``),
+		textTurn("done"),
+	}}
+	term := drain(t, QueryInput{
+		Messages:       []llm.Message{llm.UserText("go")},
+		Tools:          tool.NewRegistry(countingTool("Probe", &runs)),
+		PermissionMode: permission.ModeBypass,
+		WorkingDir:     t.TempDir(),
+	}, QueryDeps{CallModel: m.call})
+	res := toolResults(term.Messages)
+	if r := res["t1"]; !r.IsError || !strings.Contains(resultText(r), "not valid JSON") {
+		t.Fatalf("truncated arguments: %+v, want a refusal", r)
+	}
+	if got := runs.Load(); got != 1 {
+		t.Fatalf("tool ran %d times, want 1 (the call without arguments)", got)
+	}
+	// The history the next request replays carries valid JSON.
+	for _, msg := range term.Messages {
+		for _, b := range msg.ToolUses() {
+			if !json.Valid(b.Input) {
+				t.Fatalf("history holds invalid tool input %q", b.Input)
+			}
+		}
+	}
+}

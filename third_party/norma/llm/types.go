@@ -7,7 +7,10 @@
 // any model reachable through either wire format.
 package llm
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // Role identifies the author of a message.
 type Role string
@@ -85,6 +88,40 @@ type ContentBlock struct {
 	ToolUseID string         `json:"tool_use_id,omitempty"`
 	Content   []ContentBlock `json:"content,omitempty"`
 	IsError   bool           `json:"is_error,omitempty"`
+
+	// invalidInput marks a tool_use whose arguments were not valid JSON and were
+	// replaced by {} (ARTEX patch N12). Unexported, so it never reaches a wire
+	// or a transcript; see InvalidInput.
+	invalidInput bool
+}
+
+// InvalidInput reports whether this tool_use block's arguments arrived as
+// invalid JSON and were replaced by {}. The harness answers such a call with an
+// error instead of running the tool on arguments the model did not send.
+func (b ContentBlock) InvalidInput() bool { return b.invalidInput }
+
+// ToolUseBlock builds a tool_use block from a tool call's raw argument text, as
+// the providers do: empty arguments become {}, and invalid JSON becomes {} with
+// InvalidInput set (ARTEX patch N12).
+func ToolUseBlock(id, name, rawArgs string) ContentBlock {
+	in, invalid := toolCallInput(rawArgs)
+	return ContentBlock{Type: BlockToolUse, ID: id, Name: name, Input: in, invalidInput: invalid}
+}
+
+// toolCallInput turns a tool call's raw argument text into a tool_use Input:
+// empty means a call without arguments ({}); text that is not valid JSON becomes
+// {} with invalid set (ARTEX patch N12). Storing it verbatim made the next
+// request replay invalid JSON, which strict servers reject with 400 on every
+// turn after, and made the transcript writer drop the whole message.
+func toolCallInput(raw string) (in json.RawMessage, invalid bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return json.RawMessage("{}"), false
+	}
+	if !json.Valid([]byte(raw)) {
+		return json.RawMessage("{}"), true
+	}
+	return json.RawMessage(raw), false
 }
 
 // MarshalJSON keeps the "thinking" key on thinking blocks even when it is
