@@ -815,9 +815,10 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	if lessons := frameLessonsBlock(p.lessonsBlock); lessons != "" {
 		system = append(system, strings.TrimPrefix(lessons, "\n\n"))
 	}
-	// The planner has no wall-clock budget of its own; when a deadline exists, clamp
-	// MaxDuration to the remainder so a running planning round enters wrap-up when the
-	// task hits its deadline (timeout → task-timeout prompt; turns → per-run prompt).
+	// The planner's own wall-clock budget is per round (runTimeout, from the planner
+	// agent's run_seconds; 0 = unlimited). When a deadline exists, clamp MaxDuration
+	// to the remainder so a running planning round enters wrap-up when the task hits
+	// its deadline (timeout → task-timeout prompt; turns → per-run prompt).
 	maxDur, clamped := clampMaxDuration(tc.DeadlineUnix, p.runTimeout)
 	settle := wrapupSettlement("planner", nil)
 	if tc.DeadlineUnix > 0 {
