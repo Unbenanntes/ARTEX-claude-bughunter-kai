@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -77,12 +76,7 @@ func TestChangePasswordRevokesOldTokenAndKeepsItWhenSaveFails(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("init status=%d body=%s", w.Code, w.Body.String())
 	}
-	var issued struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil || issued.Token == "" {
-		t.Fatalf("init token: %v body=%s", err, w.Body.String())
-	}
+	issued := struct{ Token string }{Token: tokenOf(t, w)}
 	if !s.sessionOK(issued.Token) {
 		t.Fatal("token from init was rejected")
 	}
@@ -103,12 +97,7 @@ func TestChangePasswordRevokesOldTokenAndKeepsItWhenSaveFails(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("login status=%d body=%s", w.Code, w.Body.String())
 	}
-	var logged struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &logged); err != nil || logged.Token == "" {
-		t.Fatalf("login token: %v body=%s", err, w.Body.String())
-	}
+	logged := struct{ Token string }{Token: tokenOf(t, w)}
 	if !s.sessionOK(logged.Token) {
 		t.Fatal("replacement token was rejected")
 	}
@@ -240,12 +229,7 @@ func TestLoginRereadsPasswordVersionWhenUnreadable(t *testing.T) {
 	if s.pwdState.Load() != pwdReady || s.pwdVersion.Load() != 1 {
 		t.Fatalf("state=%d version=%d, want ready at 1", s.pwdState.Load(), s.pwdVersion.Load())
 	}
-	var logged struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &logged); err != nil || logged.Token == "" {
-		t.Fatalf("login token: %v body=%s", err, w.Body.String())
-	}
+	logged := struct{ Token string }{Token: tokenOf(t, w)}
 	if !s.sessionOK(logged.Token) {
 		t.Fatal("token from the healed login was rejected")
 	}

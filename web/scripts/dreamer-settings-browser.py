@@ -12,7 +12,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel='chromium', headless=True, args=['--no-sandbox'])
     for width in [375, 1440]:
         context = browser.new_context(viewport={'width': width, 'height': 900})
-        context.add_init_script("localStorage.setItem('artex_token','x.eyJzdWIiOiJmaXh0dXJlIn0.x');localStorage.setItem('artex.locale','en')")
+        context.add_init_script("document.cookie='artex_token=1; path=/';localStorage.setItem('artex.locale','en')")
         replies, writes, pending, errors = [503], [], [], []
 
         def mock(route):

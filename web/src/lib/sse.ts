@@ -1,5 +1,7 @@
-// Fetch-based SSE keeps bearer credentials in headers, including across origins.
-// Native EventSource cannot set Authorization and would put the session in a URL.
+// Fetch-based SSE. The session is the HttpOnly cookie, sent on same-origin
+// requests only; fetch (unlike EventSource) also lets a 401 end the stream and
+// sign out instead of reconnecting forever. A reusable credential never goes
+// into the URL.
 const MAX_EVENT_CHARS = 8 * 1024 * 1024;
 
 export class SSEParser {
@@ -83,7 +85,6 @@ export class SSEStream extends EventTarget {
 
   constructor(
     private url: string,
-    private getToken: () => string | null,
     private unauthorized: () => void,
   ) {
     super();
@@ -108,8 +109,6 @@ export class SSEStream extends EventTarget {
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
       const headers: Record<string, string> = { Accept: "text/event-stream" };
-      const token = this.getToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
       if (this.lastEventID) headers["Last-Event-ID"] = this.lastEventID;
       const response = await fetch(this.url, {
         headers,

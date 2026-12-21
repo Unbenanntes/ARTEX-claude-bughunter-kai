@@ -7,10 +7,11 @@ import (
 )
 
 // contentSecurityPolicy returns the policy with scriptSrc as its script-src
-// sources. The session token lives in localStorage, so a script that runs in
-// the console owns the session: the policy keeps every script, request,
-// worker and image on this origin, so injected markup can neither load code
-// from elsewhere nor send data off-origin with fetch, an image or a form.
+// sources. The session is an HttpOnly cookie no script can read
+// (session_cookie.go), but a script that runs in the console can still act
+// with it: the policy keeps every script, request, worker and image on this
+// origin, so injected markup can neither load code from elsewhere nor send
+// data off-origin with fetch, an image or a form.
 //
 //   - script-src: 'self' everywhere; the console documents add the SHA-256 of
 //     each of their inline scripts (Next's bootstrap and the theme boot

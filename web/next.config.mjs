@@ -35,6 +35,10 @@ const nextConfig = {
       : {
           // Dev: reverse-proxy /api/* to the Go backend (default 127.0.0.1:8787, the address
           // scripts/dev.sh binds; override with AUTOPENTEST_API).
+          // No gzip: compressing a proxied event stream buffers it until it ends, and the
+          // live streams have to go through this proxy, because the session is a
+          // same-origin cookie (see sseUrl in src/lib/api.ts).
+          compress: false,
           async rewrites() {
             const backend = process.env.AUTOPENTEST_API ?? "http://127.0.0.1:8787";
             return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];

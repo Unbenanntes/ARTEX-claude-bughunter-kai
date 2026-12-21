@@ -44,11 +44,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     // Already signed in — go straight to the main UI (static export has no middleware to do this redirect).
-    const token = auth.getToken();
-    if (token) {
-      // localStorage may still hold credentials while the cookie is gone. Sync first, then start a fresh request,
-      // so a server-side guard or route cache cannot bounce the redirect back to the login page still in its checking state.
-      auth.setToken(token);
+    // A fresh request, so a server-side guard or route cache cannot bounce the redirect back to this page.
+    if (auth.isSignedIn()) {
       window.location.replace("/function/tasks");
       return;
     }
@@ -69,8 +66,8 @@ export default function LoginPage() {
     }
     dispatch({ type: "submitStarted" });
     try {
-      const { token } = await api.login("ARTEX", password);
-      auth.setToken(token);
+      // The response sets the HttpOnly session cookie and the login marker.
+      await api.login("ARTEX", password);
       window.location.replace("/function/tasks");
     } catch {
       dispatch({ type: "submitFailed", error: t("Incorrect username or password") });

@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { auth } from "@/lib/auth";
 
 import { initialSetupPageState, setupPageReducer } from "./_state/setup-page.reducer";
 
@@ -48,8 +47,8 @@ export default function SetupPage() {
     }
     dispatch({ type: "submitStarted" });
     try {
-      const { token } = await api.initPassword(password, setupToken.trim());
-      auth.setToken(token);
+      // The response sets the HttpOnly session cookie and the login marker.
+      await api.initPassword(password, setupToken.trim());
       router.replace("/function/tasks");
     } catch (err) {
       dispatch({ type: "submitFailed", error: err instanceof Error ? err.message : t("Initialization failed") });

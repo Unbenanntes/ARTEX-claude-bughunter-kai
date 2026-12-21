@@ -3028,5 +3028,18 @@
   "Traffic IDs": "IDs de tráfego",
   "Fact IDs": "IDs de fatos",
   "View the full value in Raw.": "Confira o valor completo na visualização bruta.",
-  "PoE L{level}": "PoE N{level}"
+  "PoE L{level}": "PoE N{level}",
+  "read: GET requests only (artex-mcp-server, read tools)": "read: somente requisições GET (artex-mcp-server, ferramentas de leitura)",
+  "mcp: read, plus create tasks and start finding retests": "mcp: leitura, mais criar tarefas e iniciar retestes de achados",
+  "traffic:ingest: upload captured traffic only (browser extension)": "traffic:ingest: somente enviar tráfego capturado (extensão do navegador)",
+  "API tokens": "Tokens de API",
+  "For clients that should not hold your console session, such as the browser extension and artex-mcp-server. Each token is limited to its scope and sent as Authorization: Bearer. It is shown once; ARTEX keeps only a hash of it.": "Para clientes que não devem ter sua sessão do console, como a extensão do navegador e o artex-mcp-server. Cada token fica limitado ao seu escopo e é enviado como Authorization: Bearer. Ele é exibido uma única vez; o ARTEX guarda apenas um hash.",
+  "e.g. traffic extension on my laptop": "ex.: extensão de tráfego do meu notebook",
+  "Scope": "Escopo",
+  "Copy the token for {name} now; it is not shown again.": "Copie agora o token de {name}; ele não será exibido novamente.",
+  "Last used": "Último uso",
+  "Never": "Nunca",
+  "Revoke": "Revogar",
+  "Revoke {name}?": "Revogar {name}?",
+  "Clients using this token are refused from now on. This cannot be undone.": "Clientes que usam este token serão recusados a partir de agora. Não é possível desfazer."
 }

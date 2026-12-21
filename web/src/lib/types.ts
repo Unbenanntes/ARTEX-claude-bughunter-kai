@@ -2126,3 +2126,16 @@ export interface ClaudeUsage {
   stop: number;
   credentials: ClaudeUsageCredential[];
 }
+
+// A scoped API token (GET /api/api-tokens). The token itself is returned
+// once, by POST /api/api-tokens, and never listed.
+export type ApiTokenScope = "read" | "mcp" | "traffic:ingest";
+export type ApiToken = {
+  id: number;
+  user_id: number;
+  username: string;
+  name: string;
+  scope: ApiTokenScope;
+  created_at: string;
+  last_used_at: string | null;
+};

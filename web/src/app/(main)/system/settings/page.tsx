@@ -30,6 +30,7 @@ import { useReadState } from "@/lib/query/use-fresh-read";
 import type { Settings } from "@/lib/types";
 
 import { initialSystemSettingsPageState, systemSettingsPageReducer } from "./_state/system-settings-page.reducer";
+import { ApiTokensCard } from "./api-tokens-card";
 import { NoiseProfileCard } from "./noise-profile-card";
 import { SSRFVerificationCard } from "./ssrf-verification-card";
 
@@ -439,6 +440,7 @@ export default function SystemSettingsPage() {
         <NoiseProfileCard />
         <DNSLogCard />
         <SSRFVerificationCard />
+        <ApiTokensCard />
 
         <Card className="mb-4 break-inside-avoid md:mb-6">
           <CardHeader>
