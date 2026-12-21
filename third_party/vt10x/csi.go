@@ -50,8 +50,23 @@ func (c *csiEscape) parse() {
 			//t.logf("invalid CSI arg '%s'\n", p)
 			break
 		}
-		c.args = append(c.args, i)
+		c.args = append(c.args, clampArg(i))
 	}
+}
+
+// maxCSIArg bounds a CSI parameter, as xterm does. Parameters are digit strings,
+// but Atoi also accepts a sign and up to 19 digits: "\x1b[-1@" panicked in
+// insertBlanks and "\x1b[9223372036854775807I" looped for centuries (ARTEX patch).
+const maxCSIArg = 65535
+
+func clampArg(i int) int {
+	if i < 0 {
+		return 0
+	}
+	if i > maxCSIArg {
+		return maxCSIArg
+	}
+	return i
 }
 
 func (c *csiEscape) arg(i, def int) int {
@@ -107,10 +122,7 @@ func (t *State) handleCSI() {
 	case 'H', 'f': // CUP, HVP - move to <row> <col>
 		t.moveAbsTo(c.arg(1, 1)-1, c.arg(0, 1)-1)
 	case 'I': // CHT - cursor forward tabulation <n> tab stops
-		n := c.arg(0, 1)
-		for i := 0; i < n; i++ {
-			t.putTab(true)
-		}
+		t.putTabs(true, c.arg(0, 1))
 	case 'J': // ED - clear screen
 		// TODO: sel.ob.x = -1
 		switch c.arg(0, 0) {
@@ -149,14 +161,11 @@ func (t *State) handleCSI() {
 	case 'M': // DL - delete <n> lines
 		t.deleteLines(c.arg(0, 1))
 	case 'X': // ECH - erase <n> chars
-		t.clear(t.cur.X, t.cur.Y, t.cur.X+c.arg(0, 1)-1, t.cur.Y)
+		t.clear(t.cur.X, t.cur.Y, t.cur.X+c.maxarg(0, 1)-1, t.cur.Y) // ECH 0 means 1 (ARTEX patch)
 	case 'P': // DCH - delete <n> chars
 		t.deleteChars(c.arg(0, 1))
 	case 'Z': // CBT - cursor backward tabulation <n> tab stops
-		n := c.arg(0, 1)
-		for i := 0; i < n; i++ {
-			t.putTab(false)
-		}
+		t.putTabs(false, c.arg(0, 1))
 	case 'd': // VPA - move to <row>
 		t.moveAbsTo(t.cur.X, c.arg(0, 1)-1)
 	case 'h': // SM - set terminal mode

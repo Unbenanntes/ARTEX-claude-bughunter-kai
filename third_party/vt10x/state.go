@@ -228,6 +228,20 @@ func (t *State) putTab(forward bool) {
 	t.moveTo(x, t.cur.Y)
 }
 
+// putTabs moves n tab stops forward or backward. Each step moves at least one
+// column or stops at the edge, so it never takes more than cols steps, whatever
+// n the sequence asked for (ARTEX patch).
+func (t *State) putTabs(forward bool, n int) {
+	n = clamp(n, 0, t.cols)
+	for i := 0; i < n; i++ {
+		x := t.cur.X
+		t.putTab(forward)
+		if t.cur.X == x {
+			return
+		}
+	}
+}
+
 func (t *State) newline(firstCol bool) {
 	y := t.cur.Y
 	if y == t.bottom {
@@ -693,6 +707,9 @@ func (t *State) setAttr(attr []int) {
 }
 
 func (t *State) insertBlanks(n int) {
+	// ICH 0 means 1, and more than the line holds is the whole line (ARTEX patch:
+	// a negative n sliced out of range).
+	n = clamp(n, 1, t.cols)
 	src := t.cur.X
 	dst := src + n
 	size := t.cols - dst
@@ -722,6 +739,7 @@ func (t *State) deleteLines(n int) {
 }
 
 func (t *State) deleteChars(n int) {
+	n = clamp(n, 1, t.cols) // as insertBlanks (ARTEX patch)
 	src := t.cur.X + n
 	dst := t.cur.X
 	size := t.cols - src
