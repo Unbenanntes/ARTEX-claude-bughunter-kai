@@ -21,8 +21,8 @@ var unexpandedTokens = []string{
 var plainTokens = []string{
 	"super-runner-tok",
 	strings.Repeat("0123456789abcdef", 4), // openssl rand -hex 32
-	strings.Repeat("aB3", 8),              // install.sh: letters and digits only
-	strings.Repeat("aB", 11),              // install.sh after tr dropped two of its 24 characters
+	strings.Repeat("aB3", 8),              // scripts/install.sh: letters and digits only
+	strings.Repeat("aB", 11),              // scripts/install.sh after tr dropped two of its 24 characters
 	"pa$$word-for-the-runner",
 	"cost$-of-a-runner-token",
 	"a(b){c}-runner-token-x",

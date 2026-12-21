@@ -69,7 +69,7 @@ you; the ones that can change behaviour on an existing install are listed first.
 - **Recording proxy** (`4f3f256a`). Clients without task credentials are only
   admitted from inside the panel container. Other containers and the Docker host
   are refused unless `ARTEX_CAPTURE_PROXY_OPEN=1`.
-- **Dev servers bind to loopback** (`61a07a37`). `dev.sh` and `npm run dev` listen
+- **Dev servers bind to loopback** (`61a07a37`). `scripts/dev.sh` and `npm run dev` listen
   on `127.0.0.1`, and `allowedDevOrigins` no longer accepts any IP.
 - **Browser extension** (`ce615352`). Refuses to send the operator token to a
   plain `http://` server that is not loopback.

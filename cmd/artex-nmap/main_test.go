@@ -389,14 +389,14 @@ func TestTaskProxyScanBounded(t *testing.T) {
 
 // The worker image puts this scan on the PATH as nmap.
 func TestWorkerImageInstallsTaskProxyScan(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "Dockerfile.worker"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docker/Dockerfile.worker"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	df := string(raw)
 	for _, want := range []string{"-o /out/artex-nmap ./cmd/artex-nmap", "COPY --from=wrap-build /out/artex-nmap /usr/local/bin/nmap"} {
 		if !strings.Contains(df, want) {
-			t.Fatalf("Dockerfile.worker lacks %q", want)
+			t.Fatalf("docker/Dockerfile.worker lacks %q", want)
 		}
 	}
 }

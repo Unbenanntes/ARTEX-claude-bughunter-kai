@@ -2,12 +2,12 @@
 
 ARTEX is self-hosted. The primary deployment method is Docker Compose, which builds and runs the ARTEX control panel, PostgreSQL, the sandbox runner, and per-task worker/egress-proxy images together. The web console starts without LLM credentials so you can configure either a **Claude subscription profile (`claude-oauth`)** or a standard API key in the UI after logging in.
 
-> **Build from this repository checkout**: Do not use upstream's prebuilt `ghcr.io/baarai/artex` images (`docker-compose.ghcr.yml`) if you want the Claude subscription bridge. Upstream images do not include the `claude-bridge` sidecar or fork database migrations.
+> **Build from this repository checkout**: Do not use upstream's prebuilt `ghcr.io/baarai/artex` images (`deploy/compose/ghcr.yml`) if you want the Claude subscription bridge. Upstream images do not include the `claude-bridge` sidecar or fork database migrations.
 
 | Method | Requirements | Best For |
 | --- | --- | --- |
 | **Docker Compose (Manual)** | Docker Engine 24+ or Docker Desktop, Compose v2, Buildx | Linux, Windows, and macOS deployments with full control over overlays |
-| **Interactive Script (`./install.sh`)** | Native Linux with Docker + Compose v2 | Quick guided setup on a Linux host |
+| **Interactive Script (`scripts/install.sh`)** | Native Linux with Docker + Compose v2 | Quick guided setup on a Linux host |
 | **Source Build** | Go 1.26+, Node.js 22+, PostgreSQL 16, Linux started as root (the sidecar's `npm ci` installs the Claude Code binary for `claude-oauth`) | Development or environments where the control panel runs outside Docker |
 
 ---
@@ -15,7 +15,7 @@ ARTEX is self-hosted. The primary deployment method is Docker Compose, which bui
 ## Requirements
 
 - **Container engine**: Docker Engine 24+ with the **Compose v2** and **Buildx** plugins (Docker Desktop on Windows and macOS bundles both). Builds fail with `failed to parse platform` if Buildx is missing.
-  - *Rootless Podman*: Supported when its Docker-compatible Unix socket is reachable. `artex-runner` always connects to `/var/run/docker.sock` inside its container, mapped from `ARTEX_DOCKER_SOCK` on the host (`install.sh` and `update.sh` detect rootless Podman via `podman info` and record the path in `.env`). Task networking, cgroup limits, and port publishing under rootless Podman remain experimental.
+  - *Rootless Podman*: Supported when its Docker-compatible Unix socket is reachable. `artex-runner` always connects to `/var/run/docker.sock` inside its container, mapped from `ARTEX_DOCKER_SOCK` on the host (`scripts/install.sh` and `scripts/update.sh` detect rootless Podman via `podman info` and record the path in `.env`). Task networking, cgroup limits, and port publishing under rootless Podman remain experimental.
 - **Database**: PostgreSQL 16 (started automatically in Docker Compose deployments; required externally for standalone binary runs).
 - **LLM credentials**: Either a Claude subscription token generated with `claude setup-token` (on any machine with Claude Code and a browser; entered in the web UI after startup) or an Anthropic / OpenAI-compatible API key (in the web UI, or as `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` in `.env`).
 - **Host ports**: `8787` (web console) and `8788` (traffic recording proxy) free on `127.0.0.1`.
@@ -60,7 +60,7 @@ Both `build` commands are mandatory: `artex-worker` and `artex-egress-proxy` are
 
 ### 3. Build and Start on Docker Desktop (Windows and macOS)
 
-Docker Desktop bind mounts do not preserve POSIX ownership semantics required by ARTEX's startup isolation self-test, causing `artex` to restart in a loop (`self-test failed`). Layer `docker-compose.desktop.yml` to store `data`, `keys`, and `skills` in named Docker volumes instead:
+Docker Desktop bind mounts do not preserve POSIX ownership semantics required by ARTEX's startup isolation self-test, causing `artex` to restart in a loop (`self-test failed`). Layer `deploy/compose/desktop.yml` to store `data`, `keys`, and `skills` in named Docker volumes instead:
 
 ```bash
 # 1. Build main services
@@ -70,10 +70,10 @@ docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 
 # 3. Start the stack with the desktop overlay
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
+docker compose -f docker-compose.yml -f deploy/compose/desktop.yml up -d
 ```
 
-Keep passing `-f docker-compose.yml -f docker-compose.desktop.yml` on subsequent `logs`, `ps`, `up`, and `down` commands. (If you run Docker Engine inside WSL2 with the checkout under `/mnt/c`, either move the checkout to the native WSL2 filesystem or use the desktop overlay above.)
+Keep passing `-f docker-compose.yml -f deploy/compose/desktop.yml` on subsequent `logs`, `ps`, `up`, and `down` commands. (If you run Docker Engine inside WSL2 with the checkout under `/mnt/c`, either move the checkout to the native WSL2 filesystem or use the desktop overlay above.)
 
 ### 4. First Login and Health Check
 
@@ -98,17 +98,17 @@ curl -sS http://127.0.0.1:8787/api/health
 
 ## Option 2: Interactive Script (Native Linux)
 
-On native Linux hosts, `./install.sh` automates `.env` creation, random secret generation, version stamping, and image builds:
+On native Linux hosts, `scripts/install.sh` automates `.env` creation, random secret generation, version stamping, and image builds:
 
 ```bash
 git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
 cd ARTEX-claude-bughunter-kai
-./install.sh
+scripts/install.sh
 ```
 
 Select **`1) All-Docker install`**, then grab your setup token with `docker compose logs artex | grep -i "setup token"` and visit `http://localhost:8787`.
 
-*(On Windows or macOS with Docker Desktop, use [Option 1](#3-build-and-start-on-docker-desktop-windows-and-macos) instead so `docker-compose.desktop.yml` is applied.)*
+*(On Windows or macOS with Docker Desktop, use [Option 1](#3-build-and-start-on-docker-desktop-windows-and-macos) instead so `deploy/compose/desktop.yml` is applied.)*
 
 ---
 
@@ -125,7 +125,7 @@ Running the `artex` binary directly on the host requires **Go 1.26+**, **Node.js
    cd ../..
    ```
 
-   ARTEX automatically locates `sidecar/claude-bridge/dist/main.js` relative to the binary or working directory. `install.sh`'s "Run locally" mode and `update.sh` do not build the sidecar; without this step `claude-oauth` fails with `sidecar not found`.
+   ARTEX automatically locates `sidecar/claude-bridge/dist/main.js` relative to the binary or working directory. `scripts/install.sh`'s "Run locally" mode and `scripts/update.sh` do not build the sidecar; without this step `claude-oauth` fails with `sidecar not found`.
 
 2. **Build the frontend and embedded Go binary**:
 
@@ -135,7 +135,7 @@ Running the `artex` binary directly on the host requires **Go 1.26+**, **Node.js
    CGO_ENABLED=0 go build -tags embedui -trimpath -o artex ./cmd/artex
    ```
 
-3. **Configure and run**: copy `config.example.json` to `config.json` (or set `ARTEX_PG_DSN`), then start `./artex` as root (for example `sudo ./start.sh`): agent processes run as an unprivileged executor (uid 10001), and startup stops when that isolation cannot be checked. A standalone binary defaults to `ARTEX_SANDBOX=required` and refuses to run tasks unless it can reach an `artex-runner` (`ARTEX_RUNNER_URL`, `ARTEX_RUNNER_TOKEN`); `ARTEX_SANDBOX=off` runs without a sandbox in degraded mode.
+3. **Configure and run**: copy `config.example.json` to `config.json` (or set `ARTEX_PG_DSN`), then start `./artex` as root (for example `sudo scripts/start.sh`): agent processes run as an unprivileged executor (uid 10001), and startup stops when that isolation cannot be checked. A standalone binary defaults to `ARTEX_SANDBOX=required` and refuses to run tasks unless it can reach an `artex-runner` (`ARTEX_RUNNER_URL`, `ARTEX_RUNNER_TOKEN`); `ARTEX_SANDBOX=off` runs without a sandbox in degraded mode.
 
    For config.json details, degraded mode, systemd service units and production host configuration, see [docs/operations/systemd.md](../operations/systemd.md).
 
@@ -174,8 +174,8 @@ Pull new commits (or merge upstream) and rebuild **both** the main containers an
 
 ```bash
 git pull
-# Native Linux: ./update.sh
-# Or manually (use -f docker-compose.yml -f docker-compose.desktop.yml on up -d for Docker Desktop):
+# Native Linux: scripts/update.sh
+# Or manually (use -f docker-compose.yml -f deploy/compose/desktop.yml on up -d for Docker Desktop):
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
@@ -197,7 +197,7 @@ Back up three items together (see [docs/operations/index.md](../operations/index
 
 ### `required variable ARTEX_RUNNER_TOKEN is missing a value`
 
-Compose stops before it builds or starts anything because `.env` is missing or its `ARTEX_RUNNER_TOKEN=` line is empty. `.env.example` ships no token, and only `install.sh` and `update.sh` generate one. Run Compose from the checkout, create `.env` if it does not exist, and set the token as shown in [Option 1](#1-clone-and-configure-env), which also has the PowerShell commands. If `.env` holds a token and the message stays, the shell has an empty `ARTEX_RUNNER_TOKEN` of its own, which Compose reads before `.env`: remove it with `unset ARTEX_RUNNER_TOKEN`, or `Remove-Item Env:ARTEX_RUNNER_TOKEN` in PowerShell.
+Compose stops before it builds or starts anything because `.env` is missing or its `ARTEX_RUNNER_TOKEN=` line is empty. `.env.example` ships no token, and only `scripts/install.sh` and `scripts/update.sh` generate one. Run Compose from the checkout, create `.env` if it does not exist, and set the token as shown in [Option 1](#1-clone-and-configure-env), which also has the PowerShell commands. If `.env` holds a token and the message stays, the shell has an empty `ARTEX_RUNNER_TOKEN` of its own, which Compose reads before `.env`: remove it with `unset ARTEX_RUNNER_TOKEN`, or `Remove-Item Env:ARTEX_RUNNER_TOKEN` in PowerShell.
 
 ### `http://localhost:8787` does not respond
 
@@ -208,7 +208,7 @@ Compose stops before it builds or starts anything because `.env` is missing or i
 
 ### `artex` container restarts in a loop (`self-test failed`)
 
-Host bind mounts on Docker Desktop (Windows/macOS) or WSL2 `/mnt/c` directories fail POSIX ownership checks. Bring the stack down and start it with `-f docker-compose.yml -f docker-compose.desktop.yml` as shown in [Docker Desktop setup](#3-build-and-start-on-docker-desktop-windows-and-macos). On native Linux, ensure `./data`, `./keys`, and `./skills` reside on a native POSIX filesystem rather than NTFS/9p.
+Host bind mounts on Docker Desktop (Windows/macOS) or WSL2 `/mnt/c` directories fail POSIX ownership checks. Bring the stack down and start it with `-f docker-compose.yml -f deploy/compose/desktop.yml` as shown in [Docker Desktop setup](#3-build-and-start-on-docker-desktop-windows-and-macos). On native Linux, ensure `./data`, `./keys`, and `./skills` reside on a native POSIX filesystem rather than NTFS/9p.
 
 ### First task fails with `No such image: artex-egress-proxy:local` or `artex-worker:local`
 
@@ -228,7 +228,7 @@ docker compose --profile build-only build artex-worker artex-egress-proxy
 On Fedora, RHEL, Rocky, or AlmaLinux with SELinux enforcing, layer the SELinux overlay so bind mounts receive private `:Z` labels:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.selinux.yml up -d
+docker compose -f docker-compose.yml -f deploy/compose/selinux.yml up -d
 ```
 
 Never replace `:Z` with shared `:z` labels, which would allow other containers on the host to read `keys/secret.key`.
@@ -243,9 +243,9 @@ Install the Buildx plugin for your platform:
 
 ### A local build stops with `agent isolation self-test failed`
 
-A binary started outside Docker (`./install.sh` option 2, `./start.sh`, `./artex`) runs agent processes as an unprivileged executor (uid 10001), and startup is fail-closed when that isolation cannot be checked:
+A binary started outside Docker (`scripts/install.sh` option 2, `scripts/start.sh`, `./artex`) runs agent processes as an unprivileged executor (uid 10001), and startup is fail-closed when that isolation cannot be checked:
 
-- `the server is not root` or `the privilege drop is off`: start ARTEX as root, for example `sudo ./start.sh`.
+- `the server is not root` or `the privilege drop is off`: start ARTEX as root, for example `sudo scripts/start.sh`.
 - `the probe did not run through the Bash shim: exit status 126 ... Permission denied`: the key directory is the directory of the `artex` binary, which the server makes 0700, so the executor cannot run the binary. Current builds default to `keys/` next to the binary. With an older build, start it with `ARTEX_JWT_KEY_DIR="$PWD/keys"`, after moving any existing `jwt.key` and `secret.key` into `keys/` (without `secret.key` the stored secrets cannot be decrypted), and `chmod 755` the binary's directory once.
 
 ### `fork/exec /usr/bin/bash: no such file or directory`
@@ -254,7 +254,7 @@ The Bash execution tool runs `bash` from `PATH`. In minimal custom environments 
 
 ### Version badge in the UI says `dev`
 
-Manual `docker compose build` runs default `ARTEX_VERSION` to `dev` unless `ARTEX_VERSION` and `ARTEX_REVISION` are populated in `.env` (which `install.sh` and `update.sh` stamp automatically from `git describe` and `git rev-parse HEAD`).
+Manual `docker compose build` runs default `ARTEX_VERSION` to `dev` unless `ARTEX_VERSION` and `ARTEX_REVISION` are populated in `.env` (which `scripts/install.sh` and `scripts/update.sh` stamp automatically from `git describe` and `git rev-parse HEAD`).
 
 ### Port `8787` or `8788` is already allocated
 
@@ -268,7 +268,7 @@ Re-read it from container logs if first-run setup has not been completed yet:
 docker compose logs artex | grep -i "setup token"
 ```
 
-Once `/setup` has been completed, log in with your console password instead (restarting containers does not reset an existing password; use `./reset-password.sh -m docker`, then `docker compose restart artex`, if needed).
+Once `/setup` has been completed, log in with your console password instead (restarting containers does not reset an existing password; use `scripts/reset-password.sh -m docker`, then `docker compose restart artex`, if needed).
 
 ---
 
@@ -276,36 +276,36 @@ Once `/setup` has been completed, log in with your console password instead (res
 
 These notes come from the [upstream ARTEX README](https://github.com/BaaRai/ARTEX/blob/521e0121694664128d6d6bde0832a51fe9b12a84/README.md) and cover cases the options above do not.
 
-> **Upstream builds have no bridge.** The prebuilt GHCR images (`ghcr.io/baarai/artex*`, `docker-compose.ghcr.yml`) and the release zips from [upstream Releases](https://github.com/BaaRai/ARTEX/releases) are built from upstream ARTEX: they do not contain the `claude-bridge` sidecar or this fork's migrations, so `claude-oauth` profiles do not work with them. Use them only if you want plain upstream ARTEX with API-key profiles.
+> **Upstream builds have no bridge.** The prebuilt GHCR images (`ghcr.io/baarai/artex*`, `deploy/compose/ghcr.yml`) and the release zips from [upstream Releases](https://github.com/BaaRai/ARTEX/releases) are built from upstream ARTEX: they do not contain the `claude-bridge` sidecar or this fork's migrations, so `claude-oauth` profiles do not work with them. Use them only if you want plain upstream ARTEX with API-key profiles.
 
 ### Docker Desktop: why the overlay, and migrating an existing install
 
-Docker Desktop runs containers inside a Linux VM and serves `./data`, `./keys` and `./skills` into the container as bind mounts the server cannot lock down. At startup the server runs as root and `chown`/`chmod`s those paths so the uid-10001 agent executor cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind mount world-writable (`0777`) and ignores `chown`/`chmod`, while macOS serves it as a `fakeowner` filesystem that reports `root:root 0755` inside the container but does not enforce it. (That is also why the `chmod -R go-w` workaround helps on WSL but does nothing on a Mac.) `docker-compose.desktop.yml` swaps the three bind mounts for named volumes inside the VM's own filesystem, where the hardening takes effect, so isolation stays enabled.
+Docker Desktop runs containers inside a Linux VM and serves `./data`, `./keys` and `./skills` into the container as bind mounts the server cannot lock down. At startup the server runs as root and `chown`/`chmod`s those paths so the uid-10001 agent executor cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind mount world-writable (`0777`) and ignores `chown`/`chmod`, while macOS serves it as a `fakeowner` filesystem that reports `root:root 0755` inside the container but does not enforce it. (That is also why the `chmod -R go-w` workaround helps on WSL but does nothing on a Mac.) `deploy/compose/desktop.yml` swaps the three bind mounts for named volumes inside the VM's own filesystem, where the hardening takes effect, so isolation stays enabled.
 
 If you are migrating an **existing bind-mount deployment** whose database already holds encrypted secrets, seed the named `keys` and `data` volumes **before the first `up`** (or set `ARTEX_SECRET_KEY`); otherwise ARTEX refuses to start against a database with sealed secrets and an empty `keys` volume:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml create artex
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./keys/. artex:/app/keys
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./data/. artex:/app/data
+docker compose -f docker-compose.yml -f deploy/compose/desktop.yml create artex
+docker compose -f docker-compose.yml -f deploy/compose/desktop.yml cp ./keys/. artex:/app/keys
+docker compose -f docker-compose.yml -f deploy/compose/desktop.yml cp ./data/. artex:/app/data
 ```
 
-The named volumes persist across rebuilds, but `data` and `keys` are no longer browsable at the project path: copy them out with `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` (the same for `/app/keys`). `/app/skills` is seeded from the image's built-in skills when the volume is first created; refresh it from the checkout with `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills`. Backups and upgrades on the overlay are covered in [Backups and updates](../operations/backups-and-updates.md).
+The named volumes persist across rebuilds, but `data` and `keys` are no longer browsable at the project path: copy them out with `docker compose -f docker-compose.yml -f deploy/compose/desktop.yml cp artex:/app/data ./data` (the same for `/app/keys`). `/app/skills` is seeded from the image's built-in skills when the volume is first created; refresh it from the checkout with `docker compose -f docker-compose.yml -f deploy/compose/desktop.yml cp ./skills/. artex:/app/skills`. Backups and upgrades on the overlay are covered in [Backups and updates](../operations/backups-and-updates.md).
 
 ### Optional: Ghidra static binary analysis
 
 An optional sidecar adds Ghidra's `analyzeHeadless` behind the built-in `ghidra_*` tools and the `ghidra` skill. Binaries are analyzed, never executed:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.ghidra.yml up -d
+docker compose -f docker-compose.yml -f deploy/compose/ghidra.yml up -d
 ```
 
 The overlay runs a digest-pinned image on an isolated `internal: true` network with no host port and no outbound egress. Without it the tools report that the service is not configured. See [Ghidra](../guides/ghidra.md).
 
 ### Cross-platform release archives
 
-`./build.sh --release` builds and embeds the frontend, strips debug info, and writes zips for Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 to `dist/artex-<version>-*.zip` (`ARTEX_TARGETS=linux/amd64,windows/amd64` narrows the set; `--upx` compresses, only after confirming the target runtime supports it). `build.sh` does not build the `claude-bridge` sidecar: for `claude-oauth`, build it as in [Option 3](#option-3-building-from-source) on the target platform (its `node_modules` holds a platform-specific Claude Code binary) and place the built package as `claude-bridge/` or `sidecar/claude-bridge/` next to the `artex` binary, with Node.js 22+ on `PATH`. Start a release build with `start.sh` / `start.bat`, a daemon script that restarts the process after a backoff, rather than `./artex`.
+`scripts/build.sh --release` builds and embeds the frontend, strips debug info, and writes zips for Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 to `dist/artex-<version>-*.zip` (`ARTEX_TARGETS=linux/amd64,windows/amd64` narrows the set; `--upx` compresses, only after confirming the target runtime supports it). `scripts/build.sh` does not build the `claude-bridge` sidecar: for `claude-oauth`, build it as in [Option 3](#option-3-building-from-source) on the target platform (its `node_modules` holds a platform-specific Claude Code binary) and place the built package as `claude-bridge/` or `sidecar/claude-bridge/` next to the `artex` binary, with Node.js 22+ on `PATH`. Start a release build with `scripts/start.sh` / `scripts/start.bat`, a daemon script that restarts the process after a backoff, rather than `./artex`.
 
 ### Upstream prebuilt images and binaries
 
-For plain upstream ARTEX (no bridge, see the warning above), upstream documents three more paths: the GHCR Compose stack (`docker compose -f docker-compose.ghcr.yml --profile build-only pull`, then `up -d`; `--profile build-only` is needed to pull the per-task `artex-worker` and `artex-egress-proxy` images), a standalone `docker run` of `ghcr.io/baarai/artex` against an existing database, and the release zips. Each upstream release attaches `SHA256SUMS`, a CycloneDX SBOM and a GitHub build provenance attestation; verify with `sha256sum -c SHA256SUMS` and `gh attestation verify <zip> --repo BaaRai/ARTEX`. Details are in the [upstream README](https://github.com/BaaRai/ARTEX#installation).
+For plain upstream ARTEX (no bridge, see the warning above), upstream documents three more paths: the GHCR Compose stack (`docker compose --project-directory . -f deploy/compose/ghcr.yml --profile build-only pull`, then `up -d`; `--profile build-only` is needed to pull the per-task `artex-worker` and `artex-egress-proxy` images), a standalone `docker run` of `ghcr.io/baarai/artex` against an existing database, and the release zips. Each upstream release attaches `SHA256SUMS`, a CycloneDX SBOM and a GitHub build provenance attestation; verify with `sha256sum -c SHA256SUMS` and `gh attestation verify <zip> --repo BaaRai/ARTEX`. Details are in the [upstream README](https://github.com/BaaRai/ARTEX#installation).

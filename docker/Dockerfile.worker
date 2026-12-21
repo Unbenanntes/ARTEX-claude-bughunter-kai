@@ -51,11 +51,11 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldfl
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG TARGETARCH
-# Keep these version/checksum values in sync with Dockerfile.mcp-rea; the
+# Keep these version/checksum values in sync with docker/Dockerfile.mcp-rea; the
 # Dockerfile pin test checks both images carry the same platform-tools release.
 ARG ANDROID_PLATFORM_TOOLS_VERSION=37.0.3
 ARG ANDROID_PLATFORM_TOOLS_SHA256=214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1
-# Keep FRIDA_VERSION in sync with Dockerfile.mcp-rea and sandbox/rea/package-lock.json
+# Keep FRIDA_VERSION in sync with docker/Dockerfile.mcp-rea and sandbox/rea/package-lock.json
 # so the worker Python client and REA MCP Node binding speak the same Frida protocol.
 ARG FRIDA_VERSION=17.23.2
 ARG FRIDA_TOOLS_VERSION=14.11.0

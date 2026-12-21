@@ -5,6 +5,8 @@
 #   ./start.sh                       run in the foreground (Ctrl-C to stop)
 #   nohup ./start.sh >artex.log 2>&1 &   run persistently in the background
 #   ./start.sh -addr :9000           extra arguments are passed through to artex as-is
+# (In a release archive or the image it sits next to artex; in a source checkout
+# run it as scripts/start.sh.)
 #
 # It does exactly one thing: run artex and, once the process exits, decide by exit code whether to relaunch it.
 #
@@ -13,6 +15,10 @@
 set -u
 
 cd "$(dirname "$0")" || exit 1
+# Release archives and the Docker image keep this script next to the binary. In a
+# source checkout it lives in scripts/ and the binary is built at the repository
+# root, so fall back to the parent directory.
+if [ ! -x ./artex ] && [ -x ../artex ]; then cd .. || exit 1; fi
 
 BIN=./artex
 [ -x "$BIN" ] || { echo "[artex] executable $BIN not found" >&2; exit 1; }

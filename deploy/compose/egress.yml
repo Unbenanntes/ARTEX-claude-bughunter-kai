@@ -1,6 +1,6 @@
-# Optional, Linux-only egress allowlist for the ARTEX network. See egress-guard/README.md.
+# Optional, Linux-only egress allowlist for the ARTEX network. See deploy/egress-guard/README.md.
 # Enable by adding this overlay to every compose command:
-#   docker compose -f docker-compose.yml -f docker-compose.egress.yml up -d
+#   docker compose -f docker-compose.yml -f deploy/compose/egress.yml up -d
 # It needs NET_ADMIN and edits the host firewall (DOCKER-USER chain). Without
 # this overlay the main compose file is unchanged, so this is fully opt-in.
 services:
@@ -15,7 +15,7 @@ services:
 
   egress-guard:
     build:
-      context: ./egress-guard
+      context: ./deploy/egress-guard
     image: artex-egress-guard:local
     network_mode: host
     cap_add:
@@ -29,8 +29,8 @@ services:
       ARTEX_GATEWAY: 172.31.250.1
       UPSTREAM_DNS: ${EGRESS_UPSTREAM_DNS:-}
     volumes:
-      - ./egress-guard/lists:/etc/egress-guard:ro
-      - ./egress-guard/logs:/var/log/egress
+      - ./deploy/egress-guard/lists:/etc/egress-guard:ro
+      - ./deploy/egress-guard/logs:/var/log/egress
     restart: unless-stopped
 
 # Give the ARTEX network a fixed subnet/gateway so dnsmasq and the firewall

@@ -22,7 +22,7 @@ cd ARTEX-claude-bughunter-kai
 
 > [!NOTE]
 > **Build from this checkout**
-> Do not use `docker-compose.ghcr.yml`, the prebuilt release binaries, or upstream's one-click install paths. They pull upstream [ARTEX](https://github.com/BaaRai/ARTEX) builds (`ghcr.io/baarai/artex`), which have no `claude-bridge` sidecar and no fork database migrations, so the Claude OAuth format is missing. See [Fork vs. upstream](../reference/fork-vs-upstream.md).
+> Do not use `deploy/compose/ghcr.yml`, the prebuilt release binaries, or upstream's one-click install paths. They pull upstream [ARTEX](https://github.com/BaaRai/ARTEX) builds (`ghcr.io/baarai/artex`), which have no `claude-bridge` sidecar and no fork database migrations, so the Claude OAuth format is missing. See [Fork vs. upstream](../reference/fork-vs-upstream.md).
 
 ## 2. Configure `.env`
 
@@ -61,10 +61,10 @@ The first build takes a while: it compiles the Go server, the Next.js UI and the
 Docker Desktop bind mounts do not keep the file ownership that ARTEX's startup isolation self-test checks, so `artex` restarts in a loop (`self-test failed`). Run the same two `build` commands, then start with the Desktop overlay, which keeps runtime directories in named volumes:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
+docker compose -f docker-compose.yml -f deploy/compose/desktop.yml up -d
 ```
 
-Keep passing `-f docker-compose.yml -f docker-compose.desktop.yml` on later `up`, `down`, `ps` and `logs` commands.
+Keep passing `-f docker-compose.yml -f deploy/compose/desktop.yml` on later `up`, `down`, `ps` and `logs` commands. Or add `COMPOSE_FILE=docker-compose.yml:deploy/compose/desktop.yml` to `.env` (use `;` instead of `:` on Windows), and plain `docker compose` commands pick up both files.
 
 ## 4. First login
 

@@ -114,7 +114,7 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
-        # The user of Dockerfile.jepa. fsGroup makes a checkpoint that the
+        # The user of docker/Dockerfile.jepa. fsGroup makes a checkpoint that the
         # trainer wrote as root readable to it.
         runAsUser: 10002
         runAsGroup: 10002

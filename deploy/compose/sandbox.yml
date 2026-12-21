@@ -1,9 +1,9 @@
 # ARTEX sandbox compatibility overlay.
 #
 # Since 0.7.1 the runner, worker and egress proxy are part of
-# docker-compose.yml and docker-compose.ghcr.yml, so a plain
+# docker-compose.yml and deploy/compose/ghcr.yml, so a plain
 # `docker compose up -d` runs the sandbox. This file is kept so existing
-# `-f docker-compose.yml -f docker-compose.sandbox.yml` commands keep working;
+# `-f docker-compose.yml -f deploy/compose/sandbox.yml` commands keep working;
 # it is no longer required.
 #
 # Security boundary:
@@ -34,7 +34,7 @@ services:
   artex-runner:
     build:
       context: .
-      dockerfile: Dockerfile.runner
+      dockerfile: docker/Dockerfile.runner
     image: artex-runner:local
     networks:
       - runner-net
@@ -96,14 +96,14 @@ services:
   artex-worker:
     build:
       context: .
-      dockerfile: Dockerfile.worker
+      dockerfile: docker/Dockerfile.worker
     image: artex-worker:local
     profiles: ["build-only"]
 
   artex-egress-proxy:
     build:
       context: .
-      dockerfile: Dockerfile.egress-proxy
+      dockerfile: docker/Dockerfile.egress-proxy
     image: artex-egress-proxy:local
     profiles: ["build-only"]
 

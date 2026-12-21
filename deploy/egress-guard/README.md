@@ -37,8 +37,8 @@ DNS) until the guard restarts cleanly.
 ## Operation
 - New engagement: edit `lists/scope-domains.txt` and `lists/scope-cidrs.txt` (or
   generate them, see "Deriving the scope lists from ARTEX"), then
-  `docker compose -f docker-compose.yml -f docker-compose.egress.yml restart egress-guard`.
-- Calibrate: `sudo egress-guard/report.sh` (or pass `"48 hours ago"`). Lists flagged
+  `docker compose -f docker-compose.yml -f deploy/compose/egress.yml restart egress-guard`.
+- Calibrate: `sudo deploy/egress-guard/report.sh` (or pass `"48 hours ago"`). Lists flagged
   connections and resolved names outside the allowlist.
 - Turn blocking on: set `EGRESS_MODE=enforce` in `.env` and bring the service up again.
 - Stopping the service removes the rules. If dnsmasq dies on its own, the rules stay
@@ -50,9 +50,9 @@ the ARTEX database instead of by hand, so the overlay cannot drift from the scop
 the operator approved:
 
 ```bash
-egress-guard/export-scope.sh            # every task that is not finished
-egress-guard/export-scope.sh --tasks 12,15
-docker compose -f docker-compose.yml -f docker-compose.egress.yml restart egress-guard
+deploy/egress-guard/export-scope.sh            # every task that is not finished
+deploy/egress-guard/export-scope.sh --tasks 12,15
+docker compose -f docker-compose.yml -f deploy/compose/egress.yml restart egress-guard
 ```
 
 - **Same source as the sandbox egress proxy.** The export runs the derivation the

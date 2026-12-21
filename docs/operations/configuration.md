@@ -34,7 +34,7 @@ variables (see [External PostgreSQL](external-postgres.md)):
 }
 ```
 
-In `docker-compose.yml` and `docker-compose.ghcr.yml`, `POSTGRES_PASSWORD` is passed to ARTEX as
+In `docker-compose.yml` and `deploy/compose/ghcr.yml`, `POSTGRES_PASSWORD` is passed to ARTEX as
 its own variable. The server percent-encodes it into the connection URL, so a password may contain
 `/`, `?`, `%`, `@`, `:` or spaces. In `.env`, quote a value that contains `#`, and write `$$` for a
 literal `$`. The `ARTEX_PG_*` variables take the password raw; quote it in a shell.
@@ -247,12 +247,12 @@ panel ask the optional `artex-jepa` sidecar to score the traffic a task's record
 from secret-free structural descriptions. It never widens scope or forbids a request, and a slow or
 dead sidecar never blocks a task. The model starts untrained: record transitions with
 `ARTEX_JEPA_RECORD=true` and train it first, or download a published checkpoint. Start it with
-the `docker-compose.jepa.yml` overlay (or `jepa.enabled` in Helm); see [World model](../guides/world-model.md).
+the `deploy/compose/jepa.yml` overlay (or `jepa.enabled` in Helm); see [World model](../guides/world-model.md).
 
 ## Common flags
 
-`./start.sh -addr :8787 -proxy :8788` (`-addr` frontend/API, `-proxy` traffic
-recording proxy).
+`./start.sh -addr :8787 -proxy :8788` in a release archive, or `scripts/start.sh` with the same
+flags in a source checkout (`-addr` frontend/API, `-proxy` traffic recording proxy).
 
 ## Local disk usage (`data/`)
 

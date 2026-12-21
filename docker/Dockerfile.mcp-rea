@@ -21,7 +21,7 @@ FROM eclipse-temurin:21-jdk-jammy@sha256:d8f38a1b0dd10ea48bfdd161614157d29ef6154
 
 FROM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS runtime
 ARG TARGETARCH
-# Keep these version/checksum values in sync with Dockerfile.worker; the
+# Keep these version/checksum values in sync with docker/Dockerfile.worker; the
 # Dockerfile pin test checks both images carry the same platform-tools release.
 ARG ANDROID_PLATFORM_TOOLS_VERSION=37.0.3
 ARG ANDROID_PLATFORM_TOOLS_SHA256=214548146cadb2ca3508143d8a1d4be4c59de5bb837253e3ede89ed74cf450d1
@@ -50,7 +50,7 @@ WORKDIR /workspace
 FROM runtime AS rea
 ARG TARGETARCH
 # Keep FRIDA_VERSION in sync with sandbox/rea/package-lock.json and
-# Dockerfile.worker; the Dockerfile pin test checks all three match.
+# docker/Dockerfile.worker; the Dockerfile pin test checks all three match.
 ARG FRIDA_VERSION=17.23.2
 ARG FRIDA_NAPI_SHA256_AMD64=9fa8f668ce91eb03713e8564de4f8fbde232233ee91d729c16773fde11dbae95
 ARG FRIDA_NAPI_SHA256_ARM64=11083f016a429e87506cd68166bd1445da8febd506a24edf3f6c4a9a7a3ea9fe

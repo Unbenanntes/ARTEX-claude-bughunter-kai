@@ -4,7 +4,8 @@
 #
 # For the single-binary mode (frontend embedded), see the "Single binary" section of the README; it does not use this script.
 set -euo pipefail
-cd "$(dirname "$0")"
+# Run from the repository root (this script lives in scripts/).
+cd "$(dirname "$0")/.."
 
 # On exit, kill all child processes in this process group (backend + frontend).
 cleanup() { kill 0 2>/dev/null || true; }

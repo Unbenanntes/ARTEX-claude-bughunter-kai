@@ -3,7 +3,7 @@
 # (jwt.key, secret.key), ./data, or ./skills.
 #
 # Usage:
-#   docker compose -f docker-compose.yml -f docker-compose.selinux.yml up -d
+#   docker compose -f docker-compose.yml -f deploy/compose/selinux.yml up -d
 services:
   artex:
     volumes: !override

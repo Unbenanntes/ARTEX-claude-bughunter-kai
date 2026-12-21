@@ -35,7 +35,7 @@ docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d
 ```
 
-在 Windows 或 macOS 的 Docker Desktop 上，用 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d` 启动，之后的 compose 命令也要带上这两个 `-f`。
+在 Windows 或 macOS 的 Docker Desktop 上，用 `docker compose -f docker-compose.yml -f deploy/compose/desktop.yml up -d` 启动，之后的 compose 命令也要带上这两个 `-f`。
 
 启动后：
 

@@ -34,9 +34,9 @@ body:
     attributes:
       label: Installation method
       options:
-        - ./install.sh
+        - scripts/install.sh
         - docker compose up -d --build
-        - docker-compose.ghcr.yml
+        - deploy/compose/ghcr.yml
         - Prebuilt release binary
         - Built from source
         - Other, explained below

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ARTEX install script: 1) all-Docker  2) local build & run
 set -euo pipefail
-cd "$(cd "$(dirname "$0")" && pwd)"
+# Run from the repository root (this script lives in scripts/).
+cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 info(){ printf '\033[36m[*]\033[0m %s\n' "$*"; }
 ok(){   printf '\033[32m[+]\033[0m %s\n' "$*"; }

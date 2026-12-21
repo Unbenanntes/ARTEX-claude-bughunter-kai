@@ -3,7 +3,7 @@
 # OWN network namespace (NOT network_mode host), so it exercises the real ipset + iptables
 # without touching the host firewall:
 #
-#   docker build -t artex-egress-guard:local ./egress-guard
+#   docker build -t artex-egress-guard:local ./deploy/egress-guard
 #   docker run --rm --cap-add NET_ADMIN --cap-add NET_RAW \
 #     -v "$PWD/egress-guard/selftest.sh:/selftest.sh:ro" \
 #     --entrypoint bash artex-egress-guard:local /selftest.sh

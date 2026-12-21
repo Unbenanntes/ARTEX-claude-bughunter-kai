@@ -13,7 +13,7 @@ import (
 )
 
 // EgressGuardScope is the operator-approved scope of a set of tasks in the
-// form the egress-guard overlay reads (egress-guard/lists/scope-domains.txt
+// form the egress-guard overlay reads (deploy/egress-guard/lists/scope-domains.txt
 // and scope-cidrs.txt). The overlay has one allowlist for the whole ARTEX
 // network, so this is the union over the tasks.
 type EgressGuardScope struct {
@@ -119,7 +119,7 @@ func ExportEgressGuardScope(pg *db.DB, taskIDs []int64) (EgressGuardScope, error
 	return out, nil
 }
 
-// Render writes the scope as the line protocol egress-guard/export-scope.sh
+// Render writes the scope as the line protocol deploy/egress-guard/export-scope.sh
 // reads: "domain <suffix>" and "cidr <prefix>" lines, then a trailer carrying
 // both counts so a truncated stream is detectable. Comment lines start with "#".
 func (s EgressGuardScope) Render(w io.Writer) error {

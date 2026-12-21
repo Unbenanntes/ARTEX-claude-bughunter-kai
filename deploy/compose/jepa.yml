@@ -1,23 +1,23 @@
 # Optional world model sidecar (artex-jepa, see docs/guides/world-model.md).
 # Enable by adding this overlay to every compose command:
-#   docker compose -f docker-compose.yml -f docker-compose.jepa.yml up -d --build
+#   docker compose -f docker-compose.yml -f deploy/compose/jepa.yml up -d --build
 # Set ARTEX_JEPA_TOKEN in .env first: paste there what `openssl rand -hex 32`
 # prints (Compose runs no command it finds in .env). Without this overlay the
 # main compose file is unchanged and the panel never calls the service.
 # Needs Docker Engine 28 or later, for the isolated bridge at the end of this
 # file.
 #
-# The image is built from Dockerfile.jepa as artex-jepa:local. To pull a
+# The image is built from docker/Dockerfile.jepa as artex-jepa:local. To pull a
 # released one instead, set ARTEX_JEPA_IMAGE in .env to
 # ghcr.io/baarai/artex-jepa:<tag>, with the tag of the panel image, and start
-# without --build (with it, Compose builds Dockerfile.jepa under that name):
-#   docker compose -f docker-compose.ghcr.yml -f docker-compose.jepa.yml up -d
+# without --build (with it, Compose builds docker/Dockerfile.jepa under that name):
+#   docker compose --project-directory . -f deploy/compose/ghcr.yml -f deploy/compose/jepa.yml up -d
 #
 # The model starts untrained: it answers with neutral values and the panel acts
 # on nothing until transitions have been recorded and a model trained on them:
-#   docker compose -f docker-compose.yml -f docker-compose.jepa.yml run --rm jepa-train
+#   docker compose -f docker-compose.yml -f deploy/compose/jepa.yml run --rm jepa-train
 # or until a published checkpoint has been downloaded (see jepa-fetch below):
-#   docker compose -f docker-compose.yml -f docker-compose.jepa.yml run --rm jepa-fetch \
+#   docker compose -f docker-compose.yml -f deploy/compose/jepa.yml run --rm jepa-fetch \
 #     --url https://... --sha256 <64 hexadecimal characters>
 services:
   artex:
@@ -37,7 +37,7 @@ services:
   jepa:
     build:
       context: .
-      dockerfile: Dockerfile.jepa
+      dockerfile: docker/Dockerfile.jepa
     image: ${ARTEX_JEPA_IMAGE:-artex-jepa:local}
     # No host port and attached ONLY to the internal network: only the panel
     # reaches it, and it has no outbound network at all. Never attach it to

@@ -12,7 +12,7 @@ this optional runtime; it returns an explicit error without a panel fallback.
 Build on the Docker engine used by the runner:
 
 ```sh
-docker build -f Dockerfile.mcp-rea --target rea -t artex-mcp-rea:local .
+docker build -f docker/Dockerfile.mcp-rea --target rea -t artex-mcp-rea:local .
 ```
 
 This installs the lockfile-pinned REA 6.8.0 dependency tree with lifecycle scripts
@@ -70,7 +70,7 @@ profiles; an operator registers the server through the management page.
 
 ## Other MCP images and files
 
-The `runtime` target of `Dockerfile.mcp-rea` supplies the bridge, exec wrapper,
+The `runtime` target of `docker/Dockerfile.mcp-rea` supplies the bridge, exec wrapper,
 Node and Python. Derive an administrator-built image from it and install the
 chosen stdio server. Images must include `/usr/local/bin/artex-mcp-bridge` and
 `/usr/local/bin/artex-exec-wrap`, support uid/gid 10001 and a read-only rootfs,
@@ -118,8 +118,8 @@ cgroup OOM telemetry remain separate work (see issue #945).
 The live fixture test uses temporary workspaces and unique container names:
 
 ```sh
-docker build -f Dockerfile.mcp-rea --target runtime -t artex-mcp-runtime:test .
-docker build -f Dockerfile.egress-proxy -t artex-egress-proxy:local .
+docker build -f docker/Dockerfile.mcp-rea --target runtime -t artex-mcp-runtime:test .
+docker build -f docker/Dockerfile.egress-proxy -t artex-egress-proxy:local .
 ARTEX_MCP_TEST_IMAGE=artex-mcp-runtime:test go test -race ./sandbox -run TestDockerMCPIsolation -count=1 -v
 ```
 

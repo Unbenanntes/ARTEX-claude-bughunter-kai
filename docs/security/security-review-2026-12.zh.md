@@ -142,7 +142,7 @@
 
 #### M8. 外部核心库与预构建镜像不在审查范围内（信任边界）
 - `go.mod:100`：`replace github.com/Autumn-27/norma => github.com/BaaRai/Norma v0.4.14`。agent 循环、工具调度和所有 LLM 请求都在这个库里，**本次没有审查**。它在 go.sum 里固定版本，并经 sum.golang.org 校验。
-- `docker-compose.ghcr.yml` 拉取的是 `ghcr.io/baarai/artex*:0.7.1`：
+- `deploy/compose/ghcr.yml` 拉取的是 `ghcr.io/baarai/artex*:0.7.1`：
   - 这些是**上游**镜像，只按 tag 固定，没有按 digest 固定。
   - 里面**不包含** fork 的 claude-bridge，也无法和当前代码对照审计。
   - **不要用**这个文件，坚持本地构建。
@@ -154,7 +154,7 @@
 |---|---|---|---|---|
 | L1 | 录制代理 `127.0.0.1:8788` 对没带认证的客户端同样放行，等于一个开放代理，可以借它进入 Docker 内网或用你的出口 IP 发流量（内网各服务仍各自需要凭据）（已复核） | `traffic/capture.go:369-375`，`docker-compose.yml:146` | 不需要时不发布 8788，或者要求 Proxy-Authorization | **已修复**（`4f3f256a`）：没有任务凭据的客户端只能从面板容器内部接入；`ARTEX_CAPTURE_PROXY_OPEN=1` 恢复旧行为 |
 | L2 | 不校验 Host 头，JSON 接口也不检查 Content-Type：恶意网页可以用 `text/plain` 的简单 POST 或 DNS rebinding 反复向本地登录接口发请求，可能把你锁在登录外面（不能偷 token） | `server/server_mgmt.go:167`，`server/login_limit.go` | 加 Host 白名单，要求 `application/json`（需要在你的环境里实测客户端 IP 是否都被归成同一个） | **已修复**（`5de14d3d`）：Host 白名单（`ARTEX_ALLOWED_HOSTS`，其它域名返回 `421`），公开认证接口只接受 JSON（否则 `415`）；Helm chart 自动传入 Ingress 域名（`94f6f2cc`） |
-| L3 | `dev.sh` 让后端监听所有网卡，`next dev` 默认 `0.0.0.0`，`allowedDevOrigins: ["*.*.*.*"]`（已复核） | `dev.sh:18`，`web/next.config.mjs:17` | 不要用 dev.sh；要用就改成 127.0.0.1 | **已修复**（`61a07a37`）：开发服务器只监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP |
+| L3 | `scripts/dev.sh` 让后端监听所有网卡，`next dev` 默认 `0.0.0.0`，`allowedDevOrigins: ["*.*.*.*"]`（已复核） | `scripts/dev.sh:18`，`web/next.config.mjs:17` | 不要用 scripts/dev.sh；要用就改成 127.0.0.1 | **已修复**（`61a07a37`）：开发服务器只监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP |
 | L4 | MITM CA 有效期 3 年、所有任务共用，EKU 还包含代码签名、S/MIME、时间戳（已复核） | `traffic/ca.go:113-149` | **绝对不要**把 `mitmproxy-ca-cert.pem` 导入系统或浏览器信任库 | **部分修复**（`0ad0ce35`）：新生成的 CA 只用于服务器认证；已有 CA 保持不变（删除 `data/traffic/_ca` 重新生成），有效期和共用方式不变 |
 | L5 | 导出的 Markdown 报告直接插入攻击者可影响的文本（标题、摘要），在 Typora、Obsidian 这类渲染 HTML 或远程图片的查看器里会被注入或泄露阅读行为 | `report/report.go:150,204` | 对单行字段转义或用行内代码包裹 | **部分修复**（`2a6b1e3e`）：标题、发现名称、目标、备注等单行字段已转义；按 Markdown 写的正文仍原样输出 |
 | L6 | CSV 公式转义不完整（漏了开头的 `\n` 和全角 `＝＋`） | `report/findings.go:217-226` | 先做 NFKC 规范化再判断 | **已修复**（`2a6b1e3e`）：处理开头的换行、前导空白后的公式和全角 `＝＋－＠` |
@@ -164,7 +164,7 @@
 | L10 | 敏感环境变量的过滤是黑名单，`DATABASE_URL`、`*_APIKEY` 这类名字会漏过去（目前没有实际泄露） | `sandbox/validate.go:108` | 改成白名单 | **部分修复**（`fb1dde94`）：补上 `DATABASE_URL`、`*_DSN`、`*APIKEY*`、`*SECRET*`、`*PASSWORD*`、`*_PASS`、`*CREDENTIAL*`、`ANTHROPIC_*`、`OPENAI_*`；仍是黑名单，没有改成白名单 |
 | L11 | 捕获流量里的 headers（Cookie、Authorization）在 SQLite 里是明文；数据目录权限是 0700 | `traffic/traffic.go:72-80` | 把 WSL 的数据目录放在加密卷上 | **未修改**：数据目录仍为 `0700`，请放在加密磁盘上 |
 | L12 | `.env.example` 里默认 `POSTGRES_PASSWORD=change-me-please`（已复核） | `.env.example:18` | 改成随机值 | **已修复**（`26bd9ec0`）：`.env.example` 留空，不设置就无法启动 Compose |
-| L13 | `install.sh:151` 会执行 `curl get.docker.com \| sh`（需要交互确认）；`update.sh` 直接 `git pull` 不做签名校验（已复核） | | 自己装 Docker；更新前先看 diff | **未修改**：脚本没有改，[Bug bounty 安全配置](../getting-started/bug-bounty-setup.zh.md)要求不使用自动安装 Docker，更新前先审 diff |
+| L13 | `scripts/install.sh:151` 会执行 `curl get.docker.com \| sh`（需要交互确认）；`scripts/update.sh` 直接 `git pull` 不做签名校验（已复核） | | 自己装 Docker；更新前先看 diff | **未修改**：脚本没有改，[Bug bounty 安全配置](../getting-started/bug-bounty-setup.zh.md)要求不使用自动安装 Docker，更新前先审 diff |
 | L14 | 不是图片形式的工具结果（例如截图的 base64）会被序列化成 JSON 文本发给模型，大量浪费额度，模型也看不到图片（fork） | `agent/claude_bridge_history.go:124-138` | 丢弃图片或改成以图片内容传递 | **已修复**（`c42f2c51`）：非文本内容块换成简短的占位文本 |
 | L15 | bridge 进程小问题（fork）：`cmd.Wait()` 和读 stderr 的 goroutine 有竞争，可能丢掉崩溃原因；事件行没有长度上限；`ensure()` 持锁最长等 30 秒；进程被 kill 后 `claude` 子进程可能成为孤儿 | `agent/claude_bridge_process.go:317-413,676` | 等 stderr 读完再 Wait；用 Setpgid 杀掉整个进程组 | **已修复**（`b87aef0b`、`9d315adc`）：sidecar 运行在独立进程组，kill 时连同 CLI 进程一起结束；事件行双向上限 64 MiB；退出时保留最后几行 stderr；sidecar 启动慢不再阻塞其它会话 |
 | L16 | worker 领取任务出错时错误被吞掉：数据库故障看起来就像"没有工作可做" | `server/engine.go:2131` | 记录日志 | **已修复**（`955e046e`）：领取任务时的数据库错误和调度器状态写入错误都会记入日志 |
@@ -208,7 +208,7 @@
 
 这份清单按加固后的默认值更新过。持续维护的版本见[Bug bounty 安全配置](../getting-started/bug-bounty-setup.zh.md)。
 
-1. **只从源码本地构建**：`docker compose build artex artex-runner`，再执行 `docker compose --profile build-only build artex-worker artex-egress-proxy`。**不要**用 `docker-compose.ghcr.yml`、`dev.sh`，也不要叠加 bench、egress 这些 overlay。
+1. **只从源码本地构建**：`docker compose build artex artex-runner`，再执行 `docker compose --profile build-only build artex-worker artex-egress-proxy`。**不要**用 `deploy/compose/ghcr.yml`、`scripts/dev.sh`，也不要叠加 bench、egress 这些 overlay。
 2. **改 `.env`**：
    - `POSTGRES_PASSWORD`：`.env.example` 里现在是空的，不设置 Compose 就拒绝启动。用 `openssl rand -hex 24` 生成后把值粘贴进去（Compose 不会执行 `.env` 里的 `$(...)`）。
    - `ARTEX_RUNNER_TOKEN`：用 `openssl rand -hex 32` 生成；短于 16 个字符时 `artex` 和 `artex-runner` 拒绝启动。
@@ -221,7 +221,7 @@
 7. **加固 WSL2**：在 `/etc/wsl.conf` 里设 `[interop] enabled=false`、`appendWindowsPath=false`，drvfs 挂载加 `umask=077`；如果用 mirrored 网络模式，确认 8787 和 8788 在局域网访问不到。
 8. **Claude token** 只填在 Web UI 的 profile 里，不要写进 `.env`。拒答回退默认关闭，除非你想清楚了，否则保持关闭；sidecar 已自动设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`。
 9. **保护 `./keys`**（里面是 `secret.key`、`jwt.key`）和 `./data`（里面有捕获的凭据）；如果泄露，运行 `scripts/rotate-secrets.sh`。
-10. **以后合并上游或 cos7 的更新**：先 `git fetch && git log -p HEAD..upstream/main` 审一遍，重点看 `go.mod`、`Dockerfile*`、`docker-compose*.yml`、`sidecar/`、`install.sh`、`update.sh`。
+10. **以后合并上游或 cos7 的更新**：先 `git fetch && git log -p HEAD..upstream/main` 审一遍，重点看 `go.mod`、`Dockerfile*`、`docker-compose*.yml`、`sidecar/`、`scripts/install.sh`、`scripts/update.sh`。
 
 ---
 

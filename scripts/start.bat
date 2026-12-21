@@ -14,6 +14,8 @@ rem   other  crash             -> rerun after backoff (1->2->4... up to 60 secon
 
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
+rem In a source checkout this script lives in scripts\ and the binary at the root.
+if not exist "artex.exe" if exist "..\artex.exe" cd ..
 
 set "BIN=artex.exe"
 if not exist "%BIN%" (

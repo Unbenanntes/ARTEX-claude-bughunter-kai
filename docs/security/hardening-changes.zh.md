@@ -31,7 +31,7 @@
 - **Host 白名单**（`5de14d3d`、`94f6f2cc`）。`Host` 不是 `localhost`、`*.localhost`、IP 字面量、单标签主机名，也不在 `ARTEX_ALLOWED_HOSTS` 里的请求会收到 `421`。这可以挡住 DNS rebinding 页面。
 - **公开认证接口只接受 JSON**（`5de14d3d`）。`init`、`login` 和 `change-password`（以及带请求体的 `logout`）要求 `application/json`，所以跨站的 `text/plain` 表单提交不经过 CORS 预检就到不了这些接口。这可以防止恶意页面借登录限流把你锁在外面。
 - **录制代理**（`4f3f256a`）。没有任务凭据的客户端只允许从面板容器内部接入。其它容器和 Docker 宿主机都会被拒绝，除非设置 `ARTEX_CAPTURE_PROXY_OPEN=1`。
-- **开发服务器只绑定 loopback**（`61a07a37`）。`dev.sh` 和 `npm run dev` 监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP。
+- **开发服务器只绑定 loopback**（`61a07a37`）。`scripts/dev.sh` 和 `npm run dev` 监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP。
 - **浏览器扩展**（`ce615352`）。拒绝把操作者 token 发给不是 loopback 的明文 `http://` 服务器。
 
 ## 凭据与数据

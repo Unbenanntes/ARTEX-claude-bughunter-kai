@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline regression test for egress-guard/entrypoint.sh and selftest.sh using
+# Offline regression test for deploy/egress-guard/entrypoint.sh and selftest.sh using
 # shimmed iptables/ip6tables/ipset/dnsmasq binaries (never touches host firewall).
 set -euo pipefail
 

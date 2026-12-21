@@ -54,6 +54,23 @@ Upstream numbers its migrations in `db/migrations/` without knowing about this f
 
 A `claude-bridge` build stage compiles the sidecar's TypeScript. The runtime stage installs the sidecar's production dependencies into `/app/claude-bridge`, which brings the Claude Code binary for the image's platform, removes the unused musl build, and runs `claude --version` so the build fails if the binary is missing or does not run.
 
+### Repository layout
+
+The repository root holds only the files that conventionally live there (README, LICENSE, `go.mod`, `docker-compose.yml`, `.env.example`, `config.example.json`, ...). Upstream keeps more at the root; this fork moved:
+
+| Upstream path | This fork |
+|---|---|
+| `Dockerfile`, `Dockerfile.{runner,worker,egress-proxy,jepa,mcp-rea}`, `requirements-bbot*.lock` | `docker/` (same names; the build context is still the repository root) |
+| `docker-compose.{desktop,orbstack,selinux,sandbox,egress,ghidra,jepa}.yml` | `deploy/compose/<name>.yml`, layered after `-f docker-compose.yml` as before |
+| `docker-compose.ghcr.yml` | `deploy/compose/ghcr.yml`, run with `docker compose --project-directory . -f deploy/compose/ghcr.yml` |
+| `docker-compose.bench.yml` | removed (it referenced files that are not in the repository) |
+| `install.sh`, `update.sh`, `start.sh`, `start.bat`, `reset-password.sh`, `dev.sh`, `build.sh` | `scripts/` (run them as `scripts/<name>` from the repository root; release archives and the image still carry `start.sh` next to the binary) |
+| `screenshots/` | `docs/assets/screenshots/` |
+| `egress-guard/` | `deploy/egress-guard/` |
+| `INSTALL.md`, `RSI.md`, `docs/*.md` | sections under `docs/` (see Documentation above) |
+
+The Go packages stay at the root, where upstream has them, so upstream code merges without import-path changes.
+
 ### Documentation
 
 - `README.md` and `README.zh.md` are short entry points for this fork. Upstream's long README was split into pages on this site ([How it works](../getting-started/how-it-works.md), [Features](../getting-started/features.md), [Configuration](../operations/configuration.md) and others).
@@ -92,7 +109,7 @@ git merge artex/main
 
 After a merge:
 
-1. **Resolve documentation conflicts by path.** Upstream still writes to its old paths (`INSTALL.md`, `docs/<name>.md`, the long `README.md`). Git's rename detection usually carries edits over to the moved files; if it does not, apply them to the new location and keep this fork's short README. Then run `cd site && npm run check`: it fails on any new Markdown under `docs/` that is not filed in `site/scripts/manifest.mjs`.
+1. **Resolve conflicts by path.** Upstream still writes to its old paths (`INSTALL.md`, `docs/<name>.md`, the long `README.md`, root `Dockerfile*`, `docker-compose.*.yml` overlays and scripts; see [Repository layout](#repository-layout)). A new upstream file at an old location belongs in the matching new directory, and a new upstream test that reads a moved file needs its path updated. Git's rename detection usually carries edits over to the moved files; if it does not, apply them to the new location and keep this fork's short README. Then run `cd site && npm run check`: it fails on any new Markdown under `docs/` that is not filed in `site/scripts/manifest.mjs`.
 2. **Keep `claude-oauth` in the format CHECK.** If upstream changes the `llm_profiles_format_check` constraint in `db/schema.sql` (for example to add a format), the merged constraint must still list `claude-oauth`, and a new fork migration must restate it.
 3. **Do not add fork migrations to `db/migrations/`.** New fork DDL goes in `db/migrations_fork/` with the next fork number.
 4. **Rebuild and test.** `go build ./... && go test ./agent ./llmpool ./db ./server` (database tests need `ARTEX_PG_DSN`), `cd sidecar/claude-bridge && npm ci && npm test && npm run build`, then rebuild the images as in the [Quick start](../getting-started/quick-start.md#3-build-and-start).
@@ -104,11 +121,11 @@ After a merge:
 
 Several install and update paths that upstream documents give you upstream ARTEX, not this fork:
 
-- The prebuilt GHCR images (`ghcr.io/baarai/artex*`, `docker-compose.ghcr.yml`).
+- The prebuilt GHCR images (`ghcr.io/baarai/artex*`, `deploy/compose/ghcr.yml`).
 - The release zips from [upstream Releases](https://github.com/BaaRai/ARTEX/releases).
 - The optional update banner (`ARTEX_UPDATE_CHECK=1`), which reports new **upstream** releases.
 
-None of these include the `claude-bridge` sidecar or the fork migrations, so `claude-oauth` profiles do not work with them. Build from this checkout instead. `./update.sh` is safe in that respect: it only runs `git pull --ff-only` from the branch's tracked remote (normally `origin`, this fork) and rebuilds locally; it does not merge upstream. Its local-build option does not rebuild the sidecar; run `npm ci && npm run build` in `sidecar/claude-bridge` yourself. See [Backups and updates](../operations/backups-and-updates.md).
+None of these include the `claude-bridge` sidecar or the fork migrations, so `claude-oauth` profiles do not work with them. Build from this checkout instead. `scripts/update.sh` is safe in that respect: it only runs `git pull --ff-only` from the branch's tracked remote (normally `origin`, this fork) and rebuilds locally; it does not merge upstream. Its local-build option does not rebuild the sidecar; run `npm ci && npm run build` in `sidecar/claude-bridge` yourself. See [Backups and updates](../operations/backups-and-updates.md).
 
 ### Downgrading to upstream fails while claude-oauth profiles exist
 

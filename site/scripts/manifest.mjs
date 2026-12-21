@@ -86,7 +86,7 @@ export const sections = [
       { src: "docs/security/mcp-containers.md", origin: "upstream" },
       { src: "docs/security/runtime-script-targets.md", origin: "upstream" },
       { src: "docs/security/managed-execution-scope-and-audit.md", origin: "upstream" },
-      { src: "egress-guard/README.md", slug: "egress-guard", origin: "upstream" },
+      { src: "deploy/egress-guard/README.md", slug: "egress-guard", origin: "upstream" },
       { src: "hardening/README.md", slug: "third-party-code-approval", origin: "upstream" },
     ],
   },
@@ -166,7 +166,7 @@ export const unpublished = [
 ];
 
 // Static files the pages link to, copied as-is into the site.
-export const assets = ["docs/claude-oauth/diagrams/*.svg", "screenshots/*.png"];
+export const assets = ["docs/claude-oauth/diagrams/*.svg", "docs/assets/screenshots/*.png"];
 
 // The projects this fork builds on, credited on every page that comes from them.
 export const upstreams = {

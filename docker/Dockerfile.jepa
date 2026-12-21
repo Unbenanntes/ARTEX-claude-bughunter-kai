@@ -1,5 +1,5 @@
 # artex-jepa: the optional world model sidecar (docs/guides/world-model.md), started by
-# docker-compose.jepa.yml. The panel and the sandbox images do not need it.
+# deploy/compose/jepa.yml. The panel and the sandbox images do not need it.
 #
 # The Python dependencies come from jepa_service/requirements.lock, the fully
 # hashed export of jepa_service/uv.lock. After a change to pyproject.toml, with
