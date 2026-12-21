@@ -276,5 +276,6 @@ ingress:
   enabled: false
   className: ""
   annotations: {}
+  # Also passed to the panel as ARTEX_ALLOWED_HOSTS unless panel.env sets it.
   host: artex.example.com
   tls: []

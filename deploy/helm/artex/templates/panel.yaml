@@ -161,6 +161,12 @@ spec:
             - name: ARTEX_JEPA_RECORD
               value: {{ .Values.jepa.record | toString | quote }}
             {{- end }}
+            {{- if and .Values.ingress.enabled (not (hasKey .Values.panel.env "ARTEX_ALLOWED_HOSTS")) }}
+            # The panel answers only to the Host names it knows (DNS-rebinding
+            # guard); the Ingress forwards its own host.
+            - name: ARTEX_ALLOWED_HOSTS
+              value: {{ .Values.ingress.host | quote }}
+            {{- end }}
             {{- range $k, $v := .Values.panel.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}
