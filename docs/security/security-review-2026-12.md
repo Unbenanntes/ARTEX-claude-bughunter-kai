@@ -235,4 +235,4 @@ The code changes the review suggested making in the fork (the Turbo default, the
 - Later verified: the full Go suite, `-race`, the root isolation tests and govulncheck pass in CI, and a local deployment was smoke-tested (startup isolation self-test, setup and login, Host and Content-Type guards, CSP, the recording proxy refusing outside clients, password reset). Known vulnerabilities in `next 16.4.6` and `react-markdown 10.1.0` were not checked one by one.
 - `traffic/` re-checking tunnels: verified in round 2 that it did not, and fixed (see M2).
 - Not verified whether, behind Docker port forwarding, all clients appear as the same IP for L2.
-- The Kubernetes backend was not covered, and it was not verified whether the panel's database tools can read data across tasks.
+- The Kubernetes backend, cross-task data access and dependency advisories were reviewed afterwards: see the [supplementary review](supplementary-review-2026-12.md).

@@ -235,4 +235,4 @@
 - 后来已验证：完整的 Go 测试、`-race`、root 隔离测试和 govulncheck 在 CI 中通过；本地部署做过冒烟测试（启动时的隔离自检、首次设置与登录、Host 与 Content-Type 防护、CSP、录制代理拒绝外部客户端、重置密码）。`next 16.4.6`、`react-markdown 10.1.0` 的已知漏洞仍未逐一核对。
 - `traffic/` 是否重新检查隧道：第二轮已核实——不会，并已修复（见 M2）。
 - 没核实 L2 在 Docker 端口转发下，所有客户端是否都显示为同一个 IP。
-- 没覆盖 Kubernetes 后端，也没核实面板的数据库工具能否跨任务读取数据。
+- Kubernetes 后端、跨任务数据访问和依赖漏洞后来单独做了审查，见[补充审查](supplementary-review-2026-12.zh.md)。
