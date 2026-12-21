@@ -12,11 +12,14 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/intercept"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
 // Platform operation tools (for the built-in Auto agent): create/edit skills,
-// custom tools, MCP. All are host tools, seeded into the tools table, bound to auto by default, and injected via hostTools. They reuse the existing db/filesystem logic.
+// custom tools, MCP. All are host tools, seeded into the tools table and injected
+// via hostTools; see platformToolDefaultAgents for who gets each one by default.
+// They reuse the existing db/filesystem logic.
 
 func (s *Server) platformTools() []actool.CoreTool {
 	return []actool.CoreTool{
@@ -33,13 +36,33 @@ func (s *Server) platformTools() []actool.CoreTool {
 	}
 }
 
-// platformToolKeys are the tool keys the Auto agent gets bound by default.
+// platformToolKeys are the platform tool keys the Auto agent gets bound by
+// default. The persistence tools (intercept.PersistenceTools: create/update a
+// skill, custom tool or MCP server) are not among them: what they store runs or
+// is loaded by agents later, so a prompt-injected Auto could plant code or
+// instructions. They are bound to no agent on a new install; an operator who
+// wants Auto to manage the platform binds them in System -> Tools. Existing
+// installs keep their stored bindings.
 var platformToolKeys = []string{
-	"create_skill", "update_skill_file",
-	"create_custom_tool", "update_custom_tool",
-	"create_mcp", "update_mcp",
 	"set_finding_status",
 	"delete_assets_by_host",
+}
+
+// platformToolDefaultAgents is the default binding of a platform tool: what a
+// new install seeds and what "reset to default" restores.
+func platformToolDefaultAgents(name string) json.RawMessage {
+	switch {
+	case name == "mcp_status":
+		// health visibility is for the executors too, not just the platform agent
+		return json.RawMessage(`["auto","worker","pentest"]`)
+	case name == "ask_operator":
+		// operator input requests are an executor concern (captcha/OTP walls)
+		return json.RawMessage(`["worker","pentest"]`)
+	case intercept.IsPersistenceTool(name):
+		return json.RawMessage(`[]`) // opt-in, see platformToolKeys
+	default:
+		return json.RawMessage(`["auto"]`)
+	}
 }
 
 // ---- findings ----

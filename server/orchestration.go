@@ -593,7 +593,8 @@ func (s *Server) deriveTaskStatus(t *Task) string {
 // agents). First-insert only, like the traffic seeds.
 func (s *Server) seedOrchestrationTools() {
 	// task-op + platform tools default-bind to the built-in Auto agent (it exists to
-	// operate the platform). SeedTool takes effect on first insert; rows already seeded in old DBs get the binding backfilled by seedAutoDefaultBindings.
+	// operate the platform), except the persistence tools (platformToolDefaultAgents).
+	// SeedTool takes effect on first insert; rows already seeded in old DBs get the binding backfilled by seedAutoDefaultBindings.
 	autoAgents, _ := json.Marshal([]string{"auto"})
 	for _, t := range s.orchestrationTools() {
 		schema, _ := json.Marshal(t.InputSchema())
@@ -605,16 +606,7 @@ func (s *Server) seedOrchestrationTools() {
 	}
 	for _, t := range s.platformTools() {
 		schema, _ := json.Marshal(t.InputSchema())
-		bindings := autoAgents
-		if t.Name() == "mcp_status" {
-			// health visibility is for the executors too, not just the platform agent
-			bindings = json.RawMessage(`["auto","worker","pentest"]`)
-		}
-		if t.Name() == "ask_operator" {
-			// operator input requests are an executor concern (captcha/OTP walls)
-			bindings = json.RawMessage(`["worker","pentest"]`)
-		}
-		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
+		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, platformToolDefaultAgents(t.Name()))
 	}
 	s.refreshBuiltinToolSchemas()
 	s.seedAutoDefaultBindings()
