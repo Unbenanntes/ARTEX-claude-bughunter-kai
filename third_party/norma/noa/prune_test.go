@@ -341,8 +341,12 @@ func TestRenderSummaryMessage(t *testing.T) {
 	if lines[0] != SummaryHeader+" — 认证子系统" {
 		t.Fatalf("header line = %q", lines[0])
 	}
-	if lines[1] != "decided on JWT" {
-		t.Fatalf("summary line = %q, want it trimmed", lines[1])
+	// ARTEX patch N3: the framing line sits between the header and the summary.
+	if lines[1] != SummaryFraming {
+		t.Fatalf("framing line = %q", lines[1])
+	}
+	if lines[2] != "decided on JWT" {
+		t.Fatalf("summary line = %q, want it trimmed", lines[2])
 	}
 	last := lines[len(lines)-1]
 	want := `<noa-archive block="b5" tier="2" range="m00012-m00160" path="/data/noa/s/tier2/b5.md"/>`
@@ -354,7 +358,7 @@ func TestRenderSummaryMessage(t *testing.T) {
 func TestRenderSummaryMessageWithoutTopicOrSummary(t *testing.T) {
 	b := CompressionBlock{BlockID: "b1", Tier: 1, StartRef: "m1", EndRef: "m2", ArchivePath: "/p.md"}
 	m := RenderSummaryMessage(b)
-	if !strings.HasPrefix(m.Text, SummaryHeader+"\n\n<noa-archive") {
+	if !strings.HasPrefix(m.Text, SummaryHeader+"\n"+SummaryFraming+"\n\n<noa-archive") {
 		t.Fatalf("text = %q, want header then archive tag with no topic or body", m.Text)
 	}
 }

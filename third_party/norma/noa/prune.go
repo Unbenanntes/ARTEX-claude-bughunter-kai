@@ -47,6 +47,8 @@ func RenderSummaryMessage(b CompressionBlock) CoreMessage {
 		sb.WriteString(" — ")
 		sb.WriteString(b.Topic)
 	}
+	sb.WriteString("\n")
+	sb.WriteString(SummaryFraming)
 	if s := strings.TrimSpace(b.Summary); s != "" {
 		sb.WriteString("\n")
 		sb.WriteString(s)
