@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Autumn-27/norma/permission"
@@ -200,12 +201,18 @@ func runBashSync(ctx context.Context, tc *ToolContext, command string, timeout t
 	} else {
 		cmd.Env = withEnv(nil)
 	}
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	// The output buffer is bounded like a background task's output file (ARTEX
+	// patch N14): past maxTaskOutputBytes the command's process group is killed
+	// instead of the host buffering, say, `yes` until it runs out of memory.
+	buf := &cappedBuffer{max: maxSyncBashOutputBytes, onFull: cancel}
+	cmd.Stdout = buf
+	cmd.Stderr = buf
 	err := cmd.Run()
 
 	out := Capture(tc, buf.String())
+	if buf.Full() {
+		return Errorf(out + fmt.Sprintf("\n\n[terminated: output exceeded the %s per-command output cap]", humanBytes(maxSyncBashOutputBytes))), nil
+	}
 	if cctx.Err() == context.DeadlineExceeded {
 		return Errorf(out + fmt.Sprintf("\n\n[command timed out after %s]", timeout)), nil
 	}
@@ -230,6 +237,60 @@ func runBashSync(ctx context.Context, tc *ToolContext, command string, timeout t
 		out = "(command produced no output)"
 	}
 	return Text(out), nil
+}
+
+// maxSyncBashOutputBytes bounds what the synchronous Bash path buffers (ARTEX
+// patch N14), the same budget as a background task's output file. A var so
+// tests can shorten it.
+var maxSyncBashOutputBytes int64 = maxTaskOutputBytes
+
+// cappedBuffer collects a command's combined output up to max bytes. The write
+// that would pass max stores what still fits, calls onFull once (which kills the
+// command) and reports success, so the copy goroutines drain the pipe without
+// growing the buffer.
+type cappedBuffer struct {
+	mu     sync.Mutex
+	b      bytes.Buffer
+	max    int64
+	full   bool
+	onFull func()
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	if c.full {
+		c.mu.Unlock()
+		return len(p), nil
+	}
+	room := c.max - int64(c.b.Len())
+	if int64(len(p)) <= room {
+		c.b.Write(p)
+		c.mu.Unlock()
+		return len(p), nil
+	}
+	if room > 0 {
+		c.b.Write(p[:room])
+	}
+	c.full = true
+	onFull := c.onFull
+	c.mu.Unlock()
+	if onFull != nil {
+		onFull()
+	}
+	return len(p), nil
+}
+
+func (c *cappedBuffer) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.b.String()
+}
+
+// Full reports whether the output passed the cap.
+func (c *cappedBuffer) Full() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.full
 }
 
 // autoBackgroundAllowed reports whether a timed-out command may be moved to the
