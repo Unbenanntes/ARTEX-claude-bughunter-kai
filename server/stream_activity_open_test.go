@@ -27,7 +27,7 @@ func TestStreamActivityOpensBeforeReplay(t *testing.T) {
 		t.Cleanup(func() { _ = m.pg.DeleteTask(id) })
 	}
 	s := &Server{m: m, engine: NewEngine(m), ctx: context.Background(), jwtKey: []byte("0123456789abcdef0123456789abcdef"), sessions: newMemSessions()}
-	tok, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
+	tok, _, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

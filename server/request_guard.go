@@ -86,7 +86,8 @@ var jsonOnlyAuthPaths = map[string]bool{
 // authContentTypeOK reports whether r may reach its handler as far as the
 // Content-Type rule goes. Only POST, PUT and PATCH to jsonOnlyAuthPaths are
 // checked. logout carries no body, so a bodiless logout is let through; it
-// needs the bearer header anyway, which a simple request cannot carry.
+// needs the bearer header or, with the session cookie, the CSRF header
+// (cookieRequestAllowed), and a simple request can carry neither.
 func authContentTypeOK(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch:

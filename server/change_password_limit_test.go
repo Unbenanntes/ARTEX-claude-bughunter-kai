@@ -165,12 +165,7 @@ func TestChangePasswordSuccessResetsCounter(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("login after change: status=%d body=%s", w.Code, w.Body.String())
 	}
-	var issued struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil || issued.Token == "" {
-		t.Fatalf("login token: %v body=%s", err, w.Body.String())
-	}
+	issued := struct{ Token string }{Token: tokenOf(t, w)}
 
 	post2 := func(old, neu string) *httptest.ResponseRecorder {
 		body := fmt.Sprintf(`{"old_password":%q,"new_password":%q}`, old, neu)

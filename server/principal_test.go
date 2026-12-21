@@ -286,11 +286,11 @@ func runPrincipalTable(t *testing.T, f *principalFixture) {
 func TestPrincipalNotSetByRequest(t *testing.T) {
 	f := memPrincipalFixture(t)
 	s := f.s
-	aliceTok, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), f.alice, 3)
+	aliceTok, _, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), f.alice, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	artexTok, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), f.artex, 3)
+	artexTok, _, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), f.artex, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestPrincipalPerRequestConcurrent(t *testing.T) {
 	h := s.Handler()
 	toks := map[int64]string{}
 	for _, u := range []*db.User{f.artex, f.alice} {
-		tok, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), u, 3)
+		tok, _, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), u, 3)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -405,7 +405,7 @@ func TestPrincipalPerRequestConcurrent(t *testing.T) {
 func TestRequirePermDoesNotCheckAgain(t *testing.T) {
 	store := newMemSessions()
 	s := &Server{jwtKey: []byte("0123456789abcdef0123456789abcdef"), sessions: store}
-	tok, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
+	tok, _, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestRequirePermDoesNotCheckAgain(t *testing.T) {
 func TestRequirePermResolvesExemptPath(t *testing.T) {
 	store := newMemSessions()
 	s := &Server{jwtKey: []byte("0123456789abcdef0123456789abcdef"), sessions: store}
-	tok, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
+	tok, _, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +549,7 @@ func TestStreamsNeedPrincipal(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = m.Close() })
 	s := &Server{m: m, jwtKey: []byte("0123456789abcdef0123456789abcdef"), sessions: newMemSessions()}
-	tok, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
+	tok, _, err := s.issueSession(httptest.NewRequest("POST", "/api/auth/login", nil), artexUser(t, s), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
