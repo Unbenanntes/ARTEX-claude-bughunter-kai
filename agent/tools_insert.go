@@ -719,7 +719,7 @@ func (t *ToolSet) listAssets() actool.CoreTool {
 func (t *ToolSet) listCompanies() actool.CoreTool {
 	return readTool(
 		"list_companies",
-		"List the [companies] in the asset library with their asset scopes (scope) and attributed asset counts. Used to see which companies exist and "+
+		"List the [companies] in the asset library with their asset scopes (scope) and attributed asset counts. Inside a task only the companies linked to the task's approved scope are listed. Used to see which companies exist and "+
 			"to get a company_id (used when insert_assets links an app, or when list_assets filters by company_id)."+
 			"The optional search fuzzy-filters by company name (case-insensitive); empty returns all.",
 		obj(map[string]any{
@@ -737,6 +737,25 @@ func (t *ToolSet) listCompanies() actool.CoreTool {
 			if err != nil {
 				return actool.Errorf("failed to query companies: " + err.Error()), nil
 			}
+			// Inside a task the list is limited to the companies the task's
+			// approved scope links to (its own and its direct sources'): the
+			// library is shared across programs, and an agent reading target
+			// content must not enumerate other programs' companies and scopes.
+			// Outside a task (Auto, operator chat) the whole library is listed.
+			var linked map[int64]bool
+			if t.taskID > 0 {
+				if t.as == nil {
+					return actool.Errorf("list_companies is not enabled: AssetStore is not initialized"), nil
+				}
+				ids, err := t.as.TaskScopeCompanyIDs(t.taskID)
+				if err != nil {
+					return actool.Errorf("failed to query the task's companies: " + err.Error()), nil
+				}
+				linked = make(map[int64]bool, len(ids))
+				for _, id := range ids {
+					linked[id] = true
+				}
+			}
 			q := strings.ToLower(strings.TrimSpace(a.Search))
 			type companyOut struct {
 				ID         int64    `json:"id"`
@@ -746,6 +765,9 @@ func (t *ToolSet) listCompanies() actool.CoreTool {
 			}
 			out := make([]companyOut, 0, len(cos))
 			for _, c := range cos {
+				if linked != nil && !linked[c.ID] {
+					continue
+				}
 				if q != "" && !strings.Contains(strings.ToLower(c.Name), q) {
 					continue
 				}
