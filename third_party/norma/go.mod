@@ -9,3 +9,7 @@ require (
 )
 
 require gopkg.in/yaml.v3 v3.0.1
+
+// ARTEX: patched terminal emulator (see PATCHES.md). ARTEX's go.mod carries the
+// same replace; this one makes Norma's own tests use it.
+replace github.com/hinshun/vt10x => ../vt10x

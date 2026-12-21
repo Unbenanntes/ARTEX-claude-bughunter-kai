@@ -98,3 +98,5 @@ require (
 )
 
 replace github.com/Autumn-27/norma => ./third_party/norma
+
+replace github.com/hinshun/vt10x => ./third_party/vt10x
