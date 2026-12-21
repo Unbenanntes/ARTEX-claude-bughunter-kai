@@ -148,6 +148,13 @@ spec:
                 secretKeyRef:
                   name: {{ $secret }}
                   key: ARTEX_RUNNER_TOKEN
+            # The runner's never-list ranges: panel-side tools (WebFetch, HTTP
+            # custom tools, the shared browser) dial from this pod and refuse
+            # them too, and operator scope may not overlap them.
+            {{- with include "artex.clusterCIDRs" . }}
+            - name: ARTEX_KUBE_CLUSTER_CIDRS
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .Values.jepa.enabled }}
             - name: ARTEX_JEPA_MODE
               value: {{ .Values.jepa.mode | quote }}

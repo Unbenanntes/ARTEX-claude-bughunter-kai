@@ -342,7 +342,7 @@ func KubeConfigFromEnv() (KubeConfig, error) {
 		ServiceAccount:   get("ARTEX_KUBE_SERVICE_ACCOUNT"),
 		DNSNamespace:     get("ARTEX_KUBE_DNS_NAMESPACE"),
 		PinNode:          get("ARTEX_KUBE_PIN_NODE"),
-		ClusterCIDRs:     ParseCSV(get("ARTEX_KUBE_CLUSTER_CIDRS")),
+		ClusterCIDRs:     ParseCSV(get(EnvKubeClusterCIDRs)),
 
 		WorkerCPULimit:    get("ARTEX_KUBE_WORKER_CPU_LIMIT"),
 		WorkerMemoryLimit: get("ARTEX_KUBE_WORKER_MEMORY_LIMIT"),
