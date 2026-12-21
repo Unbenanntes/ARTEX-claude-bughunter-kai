@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -115,7 +117,8 @@ func newSearchProvider(cfg WebSearchConfig) (searchProvider, error) {
 	if backend == "" {
 		backend = "ddgs"
 	}
-	client := newFetchClient(WebFetchConfig{Proxy: cfg.Proxy, CACert: cfg.CACert, InsecureTLS: cfg.InsecureTLS})
+	client := newFetchClient(WebFetchConfig{Proxy: cfg.Proxy, CACert: cfg.CACert, InsecureTLS: cfg.InsecureTLS,
+		CheckRedirect: sameOriginRedirect})
 	switch backend {
 	case "ddgs":
 		return &ddgsProvider{client: client, endpoint: ddgsEndpoint}, nil
@@ -164,6 +167,39 @@ func newSearchProvider(cfg WebSearchConfig) (searchProvider, error) {
 	default:
 		return nil, fmt.Errorf("web_search: unknown backend %q (want \"ddgs\", \"brave-free\", \"tavily\", \"keenable\", or \"deepseek\")", backend)
 	}
+}
+
+// sameOriginRedirect lets a search request follow a redirect only within the
+// origin (scheme, host and port) it was sent to (ARTEX patch N11). Go strips just
+// Authorization, Cookie and WWW-Authenticate on a cross-host redirect, so the key
+// headers of the search backends (X-Subscription-Token, X-Api-Key, x-api-key)
+// followed it, and on a 307/308 so did a POST body holding Tavily's api_key or a
+// DeepSeek prompt.
+func sameOriginRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("web_search: stopped after 10 redirects")
+	}
+	first := via[0].URL
+	if !strings.EqualFold(req.URL.Scheme, first.Scheme) || !strings.EqualFold(canonicalHostPort(req.URL), canonicalHostPort(first)) {
+		return fmt.Errorf("web_search: refusing a redirect from %s://%s to another origin (%s://%s)",
+			first.Scheme, first.Host, req.URL.Scheme, req.URL.Host)
+	}
+	return nil
+}
+
+// canonicalHostPort returns u's host and port, with the scheme's default port
+// filled in, so https://h and https://h:443 compare equal.
+func canonicalHostPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch strings.ToLower(u.Scheme) {
+		case "https":
+			port = "443"
+		case "http":
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 }
 
 // WebSearchProbe runs a one-off search with cfg and returns the results, bypassing
