@@ -47,6 +47,29 @@ See the [Landlock guide](LANDLOCK.md) for the worker filesystem policy and its s
    ranges: the runner reads the networks when it creates the proxy and passes
    the list as `ARTEX_NEVER_CIDRS`. The host's other addresses (LAN, public)
    stay reachable when a scope covers them.
+   Panel-side tools that check the task's `EgressPolicy` themselves
+   (`WebFetch`, HTTP custom tools, wire tools, target fingerprinting, the
+   recording proxy's pinned leg and shared-browser navigation) get the same
+   hard deny (`sandbox.PanelNeverPrefixes`): the list above without the Docker
+   networks, plus the local-use NAT64 (`64:ff9b:1::/48`), 6to4 (`2002::/16`)
+   and Teredo (`2001::/32`) prefixes, and the panel's own interface networks,
+   read when the policy is built: a private (RFC 1918, ULA) interface network
+   whole, a public or point-to-point (VPN) one by the panel's own address only.
+   RFC 1918 addresses outside those networks still need a scope CIDR, as before.
+   After the policy allows a `CONNECT` or SOCKS5 target, the proxy reads the
+   first bytes the client sends into the tunnel: the SNI of a TLS ClientHello
+   or the `Host` (and absolute request target) of a plain HTTP/1 request must
+   be the target itself or be allowed by the policy on its own (scope domain or
+   CIDR, block rules first, no DNS). Otherwise the tunnel is closed and logged
+   as `deny_sni_mismatch` / `deny_host_mismatch`, so an in-scope name on a
+   shared CDN address cannot front for an out-of-scope one. A ClientHello or
+   request head that cannot be read within 10 seconds and 64 KiB is refused
+   (`deny_tunnel_preamble`); other protocols pass, and a server-first protocol
+   gets its banner relayed while the proxy waits. Only the first ClientHello or
+   request head is read: the `Host` of a request inside TLS, a later request on
+   a kept-alive plaintext tunnel, and HTTP/2 prior-knowledge streams are not
+   checked here (with traffic capture on, the recording proxy sends each
+   request it reads back through the direct leg, which checks it).
    Management overlay ranges `100.64.0.0/10` and `fd7a:115c:a1e0::/48`
    (including mapped/NAT64/6to4 forms) are also denied regardless of scope,
    including by panel tools using `EgressPolicy`. LLM/notification endpoint
@@ -341,6 +364,8 @@ ignores the capture state.
 | `insert_assets` (`AddAutoScope`) | `false` | Auto-discovered coverage-only |
 | `spawn_task` (`CompanyScopeByAgent: true`) | `false`; `true` only for a company whose whole inventory the operator approved **and** the calling task is itself operator-approved for | Standing consent inherits only through the caller's trust boundary (#841); a spawn with no task caller (chat session, direct API) stays coverage-only pending operator confirmation (#830) |
 | Archive restore (`restoreTaskScopes`) | preserved (`false` if absent) | Post-0023 archives preserve `approved_by_operator`; legacy pre-0023 archives default to `false` (fail-closed — operators must re-approve scope rows before sandbox egress is granted) |
+
+`POST /api/tasks/{id}/scope`, `POST /api/companies` and `POST /api/companies/{id}/scope` answer `400` for an `ip` or `cidr` entry that overlaps the hard never-list (`sandbox.IsNeverAllowedPrefix`: loopback, unspecified, link-local, cloud metadata, management overlays and their IPv4-mapped/NAT64 forms), which no proxy would open anyway, or that is broader than `/8` (IPv4) or `/16` (IPv6), such as `0.0.0.0/0` or `::/0`. Split a wider target into narrower entries.
 
 ### Target-Gate Approval vs. Worker Egress (MVP Behavior)
 
