@@ -4,32 +4,32 @@ This page covers backing up an ARTEX installation (database, `data/` and keys), 
 and updating to newer code. Read the fork caution below before updating: most of upstream's update
 paths install upstream builds.
 
-:::caution[Updating this fork]
-Upstream's one-click update paths do not update this fork as such. The prebuilt GHCR images
-(`ghcr.io/baarai/artex*`, `docker-compose.ghcr.yml`) and the release binaries are **upstream ARTEX
-builds without the Claude subscription bridge** (no `claude-bridge` sidecar, no fork migrations),
-and `./update.sh` only runs `git pull --ff-only` from the branch's tracked remote (normally
-`origin`, your fork) before rebuilding. To take in new upstream changes, fetch them, review them,
-merge, and rebuild locally:
-
-```bash
-git fetch upstream                     # the repository you follow, e.g. git remote add upstream <url>
-git log --oneline HEAD..upstream/main  # what is new
-git log -p HEAD..upstream/main         # review the actual changes before running them
-git merge upstream/main
-docker compose build artex artex-runner
-docker compose --profile build-only build artex-worker artex-egress-proxy
-docker compose up -d                   # Docker Desktop: add -f docker-compose.yml -f docker-compose.desktop.yml
-```
-
-ARTEX runs with access to your LLM credentials and launches offensive tooling, so read what a
-merge brings in rather than pulling blindly. Source builds also rebuild the sidecar
-(`cd sidecar/claude-bridge && npm ci && npm run build`) before rebuilding the binary; see the
-[install guide](../getting-started/install.md#updating).
-
-The optional update banner (`ARTEX_UPDATE_CHECK=1`, below) checks the **upstream ARTEX** releases on
-GitHub, so it can announce a release this fork has not merged yet.
-:::
+> [!WARNING]
+> **Updating this fork**
+> Upstream's one-click update paths do not update this fork as such. The prebuilt GHCR images
+> (`ghcr.io/baarai/artex*`, `docker-compose.ghcr.yml`) and the release binaries are **upstream ARTEX
+> builds without the Claude subscription bridge** (no `claude-bridge` sidecar, no fork migrations),
+> and `./update.sh` only runs `git pull --ff-only` from the branch's tracked remote (normally
+> `origin`, your fork) before rebuilding. To take in new upstream changes, fetch them, review them,
+> merge, and rebuild locally:
+>
+> ```bash
+> git fetch upstream                     # the repository you follow, e.g. git remote add upstream <url>
+> git log --oneline HEAD..upstream/main  # what is new
+> git log -p HEAD..upstream/main         # review the actual changes before running them
+> git merge upstream/main
+> docker compose build artex artex-runner
+> docker compose --profile build-only build artex-worker artex-egress-proxy
+> docker compose up -d                   # Docker Desktop: add -f docker-compose.yml -f docker-compose.desktop.yml
+> ```
+>
+> ARTEX runs with access to your LLM credentials and launches offensive tooling, so read what a
+> merge brings in rather than pulling blindly. Source builds also rebuild the sidecar
+> (`cd sidecar/claude-bridge && npm ci && npm run build`) before rebuilding the binary; see the
+> [install guide](../getting-started/install.md#updating).
+>
+> The optional update banner (`ARTEX_UPDATE_CHECK=1`, below) checks the **upstream ARTEX** releases on
+> GitHub, so it can announce a release this fork has not merged yet.
 
 ## Backups
 
@@ -49,17 +49,17 @@ The dump runs inside the bundled `postgres` Compose service. With an
 [external PostgreSQL](external-postgres.md) server, use your own `pg_dump` or the provider's
 snapshots instead.
 
-:::note[With `docker-compose.desktop.yml` (named volumes)]
-`--with-data` archives the host `./data`
-directory, not the Docker-managed `data` volume. Back up the named volume directly via
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`
-(use `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` for GHCR), or archive it with
-`docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/artex-data.tar.gz -C /from .`
-(where `<project>_data` is the Compose project's `data` volume — inspect volume names with
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` and
-`docker volume ls`; back up the project's `keys` volume the same way). The runner still uses the
-`./data/tasks` and `./data/egress-audit` bind mounts on the host.
-:::
+> [!NOTE]
+> **With `docker-compose.desktop.yml` (named volumes)**
+> `--with-data` archives the host `./data`
+> directory, not the Docker-managed `data` volume. Back up the named volume directly via
+> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data`
+> (use `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` for GHCR), or archive it with
+> `docker run --rm -v <project>_data:/from:ro -v "$PWD/backups":/to alpine tar -czf /to/artex-data.tar.gz -C /from .`
+> (where `<project>_data` is the Compose project's `data` volume — inspect volume names with
+> `docker compose -f docker-compose.yml -f docker-compose.desktop.yml config --volumes` and
+> `docker volume ls`; back up the project's `keys` volume the same way). The runner still uses the
+> `./data/tasks` and `./data/egress-audit` bind mounts on the host.
 
 With the `postgres` service running and the target database empty, restore the dump:
 
@@ -97,19 +97,19 @@ in its own transaction; this fork then applies its own migrations from `db/migra
 tracked in a separate table. Restarting the new binary is the upgrade. Back up `./data`, `keys/` and
 the database before upgrading.
 
-:::note[Docker Desktop overlay (Windows/macOS)]
-On the [Docker Desktop overlay](../getting-started/install.md#3-build-and-start-on-docker-desktop-windows-and-macos),
-`data`, `keys` and `skills` are named volumes rather than host directories. `data` and `keys` carry
-across upgrades the same way, but the `skills` volume is seeded from the image only when it is
-first created, so a newer image's updated built-in skills do not reach an existing volume. After
-upgrading, either refresh it from a local checkout with `docker compose -f docker-compose.yml -f
-docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, or — for GHCR installs without a
-checkout — stop the stack first (`docker compose -f docker-compose.ghcr.yml -f
-docker-compose.desktop.yml down`, or `-f docker-compose.yml` for local builds) before removing the
-volume (`docker volume rm <project>_skills`, checking the project's volume name via
-`docker compose ... config --volumes` / `docker volume ls`) so the next start re-seeds built-in
-skills from the new image (alternatively, bind-mount a host directory of custom skills).
-:::
+> [!NOTE]
+> **Docker Desktop overlay (Windows/macOS)**
+> On the [Docker Desktop overlay](../getting-started/install.md#3-build-and-start-on-docker-desktop-windows-and-macos),
+> `data`, `keys` and `skills` are named volumes rather than host directories. `data` and `keys` carry
+> across upgrades the same way, but the `skills` volume is seeded from the image only when it is
+> first created, so a newer image's updated built-in skills do not reach an existing volume. After
+> upgrading, either refresh it from a local checkout with `docker compose -f docker-compose.yml -f
+> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, or — for GHCR installs without a
+> checkout — stop the stack first (`docker compose -f docker-compose.ghcr.yml -f
+> docker-compose.desktop.yml down`, or `-f docker-compose.yml` for local builds) before removing the
+> volume (`docker volume rm <project>_skills`, checking the project's volume name via
+> `docker compose ... config --volumes` / `docker volume ls`) so the next start re-seeds built-in
+> skills from the new image (alternatively, bind-mount a host directory of custom skills).
 
 **Update banner (opt-in, off by default)**: start ARTEX with `ARTEX_UPDATE_CHECK=1` to ask the
 public GitHub releases API for the latest tag of upstream ARTEX, at most once per 24 hours (cached

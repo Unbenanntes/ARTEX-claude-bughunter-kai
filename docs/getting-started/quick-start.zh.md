@@ -2,9 +2,9 @@
 
 本页用 Docker Compose 把 ARTEX 跑起来并接入 Claude 订阅，只走最短路径；所有安装方式、源码构建和故障排查见[安装指南](install.md)。
 
-:::caution[第一次打真实目标前必读]
-默认配置适合在靶场里用。在把 ARTEX 对准漏洞赏金项目或任何真实目标之前，请先看完[漏洞赏金配置](bug-bounty-setup.md)：范围、审批、速率限制和项目规则都要先设好。
-:::
+> [!WARNING]
+> **第一次打真实目标前必读**
+> 默认配置适合在靶场里用。在把 ARTEX 对准漏洞赏金项目或任何真实目标之前，请先看完[漏洞赏金配置](bug-bounty-setup.md)：范围、审批、速率限制和项目规则都要先设好。
 
 ## 前置条件
 
@@ -20,9 +20,9 @@ git clone https://github.com/hannesgao/ARTEX-claude-bughunter.git
 cd ARTEX-claude-bughunter
 ```
 
-:::note[请从本仓库源码构建]
-不要用 `docker-compose.ghcr.yml`、预编译的 release 二进制或上游的一键安装路径。它们拉的是上游 ARTEX 的构建（`ghcr.io/baarai/artex`），没有 `claude-bridge` sidecar，也没有本分支的数据库迁移，所以不会有 Claude OAuth 格式。详见[本分支与上游的差异](../reference/fork-vs-upstream.md)。
-:::
+> [!NOTE]
+> **请从本仓库源码构建**
+> 不要用 `docker-compose.ghcr.yml`、预编译的 release 二进制或上游的一键安装路径。它们拉的是上游 ARTEX 的构建（`ghcr.io/baarai/artex`），没有 `claude-bridge` sidecar，也没有本分支的数据库迁移，所以不会有 Claude OAuth 格式。详见[本分支与上游的差异](../reference/fork-vs-upstream.md)。
 
 ## 2. 配置 `.env`
 

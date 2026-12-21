@@ -2,9 +2,9 @@
 
 ARTEX is a self-hosted, LLM-driven penetration testing platform. A planner splits a goal into intents, workers execute them with real tools inside per-task containers, and the results are written back into two linked graphs: one for what is known about the target, one for how the test is progressing. Every finding can carry the captured request and response that prove it, and every autonomous action passes through scope rules, approval gates and budgets. See [How it works](how-it-works.md) for the loop and [Features](features.md) for everything around it.
 
-:::caution[Authorized testing only]
-ARTEX runs real offensive tools against real systems. Point it only at systems you own or have explicit, written permission to test, and stay inside the scope of that permission. See [License and disclaimer](../reference/legal.md).
-:::
+> [!WARNING]
+> **Authorized testing only**
+> ARTEX runs real offensive tools against real systems. Point it only at systems you own or have explicit, written permission to test, and stay inside the scope of that permission. See [License and disclaimer](../reference/legal.md).
 
 ## What this fork adds
 
@@ -18,9 +18,8 @@ Tools, container sandboxes, approvals, traffic capture and everything else above
 
 ![Bridge deployment view: the artex container holds the panel, the claude-bridge sidecar and the Claude Code CLI; the runner, per-task workers and egress proxies, and PostgreSQL run alongside it in Docker](../claude-oauth/diagrams/bridge-deployment.svg)
 
-:::note
-Check Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) and your plan's terms before running ARTEX on subscription login. If in doubt, use an API-key profile.
-:::
+> [!NOTE]
+> Check Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance) and your plan's terms before running ARTEX on subscription login. If in doubt, use an API-key profile.
 
 ## Who it is for
 

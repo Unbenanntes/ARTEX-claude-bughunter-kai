@@ -97,8 +97,11 @@ function rewriteTarget(target, fromSrc, zh) {
   const pageSrc = rel.endsWith(".zh.md") ? rel.replace(/\.zh\.md$/, ".md") : rel;
   const page = pages.get(pageSrc);
   if (page) {
-    const wantZh = (zh || rel.endsWith(".zh.md")) && page.zhRoute;
-    return urlFor(wantZh ? page.zhRoute : page.route, anchor);
+    // A Chinese page stays in the Chinese site: Starlight serves the English
+    // text under zh-cn/ for a page without a translation.
+    if (zh) return urlFor(page.zhRoute ?? `${ZH}/${page.route}`, anchor);
+    if (rel.endsWith(".zh.md") && page.zhRoute) return urlFor(page.zhRoute, anchor);
+    return urlFor(page.route, anchor);
   }
   if (matchesAny(rel, assets)) return `${base}/generated/${rel}`.replace(/\/+/g, "/");
   if (!exists(rel)) {
@@ -107,6 +110,17 @@ function rewriteTarget(target, fromSrc, zh) {
   }
   const isDir = fs.statSync(path.join(root, rel)).isDirectory();
   return githubUrl(rel, isDir ? "tree" : "blob") + anchor;
+}
+
+// GitHub alerts ("> [!NOTE]" blockquotes) render on GitHub; Starlight renders
+// the same notes as asides. Sources use the GitHub form so both read well.
+const ALERTS = { NOTE: ["note"], TIP: ["tip"], IMPORTANT: ["note", "Important"], WARNING: ["caution"], CAUTION: ["danger"] };
+function alertsToAsides(text) {
+  return text.replace(/^>[ \t]*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*\n((?:>.*(?:\n|$))*)/gm, (_, kind, body) => {
+    const [type, title] = ALERTS[kind];
+    const inner = body.replace(/^>[ \t]?/gm, "").replace(/\n$/, "");
+    return `:::${type}${title ? `[${title}]` : ""}\n${inner}\n:::\n`;
+  });
 }
 
 // Rewrite Markdown and HTML links outside code fences and inline code.
@@ -136,7 +150,7 @@ function rewriteLinks(body, fromSrc, zh) {
   let fence = null;
   let chunk = [];
   const flush = () => {
-    if (chunk.length) out.push(fence ? chunk.join("\n") : rewriteProse(chunk.join("\n")));
+    if (chunk.length) out.push(fence ? chunk.join("\n") : rewriteProse(alertsToAsides(chunk.join("\n"))));
     chunk = [];
   };
   for (const line of body.split("\n")) {

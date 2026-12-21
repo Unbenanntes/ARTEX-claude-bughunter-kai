@@ -169,12 +169,12 @@ flowchart TB
 | **db** | PostgreSQL persistence (pgx); embedded schema and numbered migrations applied at startup |
 | **Supporting** | Recording MITM proxy, approval gate, async enrichment, MCP/skills/memory/report |
 
-:::note[This fork]
-The agent layer can also reach Claude through the `claude-oauth` format: model calls go over
-stdio to a Node.js sidecar (`sidecar/claude-bridge/`) that runs the Claude Agent SDK, while every
-tool still executes inside ARTEX and its sandbox. The fork's own migrations live in
-`db/migrations_fork/`. See the [Claude subscription bridge](../claude-oauth/index.md).
-:::
+> [!NOTE]
+> **This fork**
+> The agent layer can also reach Claude through the `claude-oauth` format: model calls go over
+> stdio to a Node.js sidecar (`sidecar/claude-bridge/`) that runs the Claude Agent SDK, while every
+> tool still executes inside ARTEX and its sandbox. The fork's own migrations live in
+> `db/migrations_fork/`. See the [Claude subscription bridge](../claude-oauth/index.md).
 
 For the code-level map (execution flow, trust boundaries, decisions) see the
 [architecture companion](../development/architecture.md); for startup, configuration precedence,

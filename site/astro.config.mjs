@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import mermaid from "astro-mermaid";
 import { sections, repo } from "./scripts/manifest.mjs";
 import { site, base } from "./site.config.mjs";
 
@@ -9,6 +10,9 @@ export default defineConfig({
   base,
   trailingSlash: "always",
   integrations: [
+    // Renders ```mermaid blocks in the browser from the bundled library (no CDN).
+    // It must run before Starlight's Markdown processing.
+    mermaid({ theme: "neutral", autoTheme: true, enableLog: false }),
     starlight({
       title: "ARTEX claude-oauth fork",
       description:

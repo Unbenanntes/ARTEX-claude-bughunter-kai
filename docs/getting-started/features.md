@@ -4,12 +4,12 @@ This page lists what ARTEX does beyond the core planner/worker loop: evidence ca
 controls that keep autonomy in check, asset coverage, the platform features, and how to spread
 workers across several LLM providers. For the loop itself, see [How it works](how-it-works.md).
 
-:::note[This fork]
-Everything on this page applies to this fork. In addition, the fork adds a **`claude-oauth`**
-LLM format that runs the planner, workers, main agent and chat on a Claude subscription through a
-Node.js sidecar instead of a pay-per-token API key. See the
-[Claude subscription bridge](../claude-oauth/index.md).
-:::
+> [!NOTE]
+> **This fork**
+> Everything on this page applies to this fork. In addition, the fork adds a **`claude-oauth`**
+> LLM format that runs the planner, workers, main agent and chat on a Claude subscription through a
+> Node.js sidecar instead of a pay-per-token API key. See the
+> [Claude subscription bridge](../claude-oauth/index.md).
 
 | Tasks | Findings |
 | :---: | :---: |
@@ -204,8 +204,8 @@ does not reset it; the profile order and switch remain persisted.
 The task creation and `PUT /api/tasks/{id}/llm` APIs accept `llm_rotate: true` alongside
 the ordered `llm_profile_ids`. Omitting `llm_rotate` on an update preserves its value.
 
-:::tip[Subscription windows]
-With `claude-oauth`, parallel workers draw on the same subscription window. A common setup is a
-second `claude-oauth` profile with the same token set to `sonnet`, bound to workers, so the planner
-keeps `opus`. See [Profile pinning and runtime defaults](../claude-oauth/index.md#4-profile-pinning-and-runtime-defaults).
-:::
+> [!TIP]
+> **Subscription windows**
+> With `claude-oauth`, parallel workers draw on the same subscription window. A common setup is a
+> second `claude-oauth` profile with the same token set to `sonnet`, bound to workers, so the planner
+> keeps `opus`. See [Profile pinning and runtime defaults](../claude-oauth/index.md#4-profile-pinning-and-runtime-defaults).

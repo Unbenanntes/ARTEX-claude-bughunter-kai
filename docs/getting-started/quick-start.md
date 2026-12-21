@@ -2,9 +2,9 @@
 
 This page gets ARTEX running with Docker Compose and connected to a Claude subscription. It takes the shortest path; the [Install guide](install.md) covers every option, source builds and troubleshooting.
 
-:::caution[Read before your first real target]
-The defaults are fine for a lab. Before you point ARTEX at a bug bounty program or any other real target, go through [Bug bounty setup](bug-bounty-setup.md): scope, approvals, rate limits and the program's rules all need to be set first.
-:::
+> [!WARNING]
+> **Read before your first real target**
+> The defaults are fine for a lab. Before you point ARTEX at a bug bounty program or any other real target, go through [Bug bounty setup](bug-bounty-setup.md): scope, approvals, rate limits and the program's rules all need to be set first.
 
 ## Prerequisites
 
@@ -20,9 +20,9 @@ git clone https://github.com/hannesgao/ARTEX-claude-bughunter.git
 cd ARTEX-claude-bughunter
 ```
 
-:::note[Build from this checkout]
-Do not use `docker-compose.ghcr.yml`, the prebuilt release binaries, or upstream's one-click install paths. They pull upstream ARTEX builds (`ghcr.io/baarai/artex`), which have no `claude-bridge` sidecar and no fork database migrations, so the Claude OAuth format is missing. See [Fork vs. upstream](../reference/fork-vs-upstream.md).
-:::
+> [!NOTE]
+> **Build from this checkout**
+> Do not use `docker-compose.ghcr.yml`, the prebuilt release binaries, or upstream's one-click install paths. They pull upstream ARTEX builds (`ghcr.io/baarai/artex`), which have no `claude-bridge` sidecar and no fork database migrations, so the Claude OAuth format is missing. See [Fork vs. upstream](../reference/fork-vs-upstream.md).
 
 ## 2. Configure `.env`
 

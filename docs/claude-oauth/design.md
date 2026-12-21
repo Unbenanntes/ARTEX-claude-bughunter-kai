@@ -1,8 +1,7 @@
 # claude-oauth: Architecture and Design
 
-:::note
-This is a translation. The [Chinese version](design.zh.md) is the original and wins if the two disagree.
-:::
+> [!NOTE]
+> This is a translation. The [Chinese version](design.zh.md) is the original and wins if the two disagree.
 
 The design of the `claude-oauth` LLM format: why it is shaped this way, where each piece lives, and which trade-offs are deliberate. This page covers design only; it does not track progress.
 

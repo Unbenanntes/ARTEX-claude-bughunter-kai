@@ -3,17 +3,17 @@
 This page holds the license, the usage terms and disclaimer that come with ARTEX, and the
 project's origins and prior art. The license and terms text below is upstream's, unchanged.
 
-:::note[This fork]
-This fork is a derivative work of ARTEX and is distributed under the same AGPL-3.0 license, so the
-obligations below apply to it too: if you modify it and offer it to users over a network, you must
-make the corresponding complete source code available to them. The usage restrictions and
-disclaimer apply unchanged.
-
-Using a Claude subscription through the `claude-oauth` format is additionally subject to
-Anthropic's terms and your plan's terms, which this project cannot grant or waive. Read the warning
-at the top of the [Claude subscription bridge](../claude-oauth/index.md) page before using it; a
-standard API-key profile avoids the question.
-:::
+> [!NOTE]
+> **This fork**
+> This fork is a derivative work of ARTEX and is distributed under the same AGPL-3.0 license, so the
+> obligations below apply to it too: if you modify it and offer it to users over a network, you must
+> make the corresponding complete source code available to them. The usage restrictions and
+> disclaimer apply unchanged.
+>
+> Using a Claude subscription through the `claude-oauth` format is additionally subject to
+> Anthropic's terms and your plan's terms, which this project cannot grant or waive. Read the warning
+> at the top of the [Claude subscription bridge](../claude-oauth/index.md) page before using it; a
+> standard API-key profile avoids the question.
 
 ## Open source license
 

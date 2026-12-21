@@ -1,8 +1,7 @@
 # claude-oauth: Implementation Notes and Status
 
-:::note
-This is a translation. The [Chinese version](implementation-notes.zh.md) is the original and wins if the two disagree. It is a dated status record (2026-12-06), not a description of current behaviour; for that, see the [usage guide](index.md) and the [design](design.md).
-:::
+> [!NOTE]
+> This is a translation. The [Chinese version](implementation-notes.zh.md) is the original and wins if the two disagree. It is a dated status record (2026-12-06), not a description of current behaviour; for that, see the [usage guide](index.md) and the [design](design.md).
 
 Based on upstream ARTEX, as of 2026-12-06.
 

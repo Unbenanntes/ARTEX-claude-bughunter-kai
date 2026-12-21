@@ -50,13 +50,13 @@ addresses; to test a local server, add its exact `host:port` to `ARTEX_LLM_PRIVA
 (comma-separated, for example `host.docker.internal:11434`). On a self-hosted model, see
 [Local models](local-models.md) for the four settings that decide whether a task can finish by proof.
 
-:::note[Claude subscription (`claude-oauth`, this fork)]
-A `claude-oauth` profile can only be created in the UI (**LLM → Model profiles → Create**, format
-**Claude OAuth**). There is no environment-variable equivalent: `ARTEX_LLM_PROVIDER` does not
-accept it, and a `CLAUDE_CODE_OAUTH_TOKEN` variable is ignored and scrubbed from the environment
-at startup. Paste the `claude setup-token` value into the profile instead. See the
-[Claude subscription bridge](../claude-oauth/index.md).
-:::
+> [!NOTE]
+> **Claude subscription (`claude-oauth`, this fork)**
+> A `claude-oauth` profile can only be created in the UI (**LLM → Model profiles → Create**, format
+> **Claude OAuth**). There is no environment-variable equivalent: `ARTEX_LLM_PROVIDER` does not
+> accept it, and a `CLAUDE_CODE_OAUTH_TOKEN` variable is ignored and scrubbed from the environment
+> at startup. Paste the `claude setup-token` value into the profile instead. See the
+> [Claude subscription bridge](../claude-oauth/index.md).
 
 ### Base URL gotcha
 

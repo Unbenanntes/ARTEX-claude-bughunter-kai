@@ -68,12 +68,12 @@ services:
 and the other parts there instead. For a database on the Docker host itself, the `artex` service
 already maps `host.docker.internal` to the host gateway.
 
-:::note[Upstream snippet]
-Upstream's README showed a stand-alone `artex` service using the prebuilt
-`ghcr.io/baarai/artex` image. That image does not contain this fork's Claude subscription bridge,
-and a service without the runner networks cannot start sandboxed tasks, so this page edits the
-checkout's own `docker-compose.yml` instead.
-:::
+> [!NOTE]
+> **Upstream snippet**
+> Upstream's README showed a stand-alone `artex` service using the prebuilt
+> `ghcr.io/baarai/artex` image. That image does not contain this fork's Claude subscription bridge,
+> and a service without the runner networks cannot start sandboxed tasks, so this page edits the
+> checkout's own `docker-compose.yml` instead.
 
 `scripts/backup.sh` dumps the database through the bundled `postgres` service. With an external
 server, back it up with your own `pg_dump` (or the provider's snapshots), and keep backing up

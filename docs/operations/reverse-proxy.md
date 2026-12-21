@@ -87,8 +87,7 @@ Only when SSE needs a different origin from the page (e.g. a dedicated subdomain
 `NEXT_PUBLIC_SSE_BASE` **at build time** (it is baked into the static bundle during `next build`;
 setting it at container runtime has no effect).
 
-:::caution
-The one-time setup token only guards the first account claim. Do not expose the console to the
-internet before `/setup` is completed, and keep the proxy behind a firewall or additional
-authentication where possible.
-:::
+> [!WARNING]
+> The one-time setup token only guards the first account claim. Do not expose the console to the
+> internet before `/setup` is completed, and keep the proxy behind a firewall or additional
+> authentication where possible.

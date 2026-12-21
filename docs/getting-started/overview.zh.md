@@ -2,9 +2,9 @@
 
 ARTEX 是一个自托管、由 LLM 驱动的渗透测试平台。planner 把目标拆成 intent，worker 在每个任务独立的容器里用真实工具执行，结果写回两张相互关联的图：一张记录对目标已知的情况，一张记录测试的进展。每条发现都可以附上证明它的请求和响应，每个自主动作都要经过范围规则、审批关卡和预算。整体循环见[工作原理](how-it-works.md)，其余功能见[功能一览](features.md)。
 
-:::caution[仅限授权测试]
-ARTEX 会对真实系统运行真实的攻击工具。只能用于你拥有或已获得明确书面授权的系统，并且不要超出授权范围。详见[许可证与免责声明](../reference/legal.md)。
-:::
+> [!WARNING]
+> **仅限授权测试**
+> ARTEX 会对真实系统运行真实的攻击工具。只能用于你拥有或已获得明确书面授权的系统，并且不要超出授权范围。详见[许可证与免责声明](../reference/legal.md)。
 
 ## 本分支增加了什么
 
@@ -18,9 +18,8 @@ ARTEX 会对真实系统运行真实的攻击工具。只能用于你拥有或�
 
 ![Bridge 部署视图：artex 容器里有面板、claude-bridge sidecar 和 Claude Code CLI；runner、每个任务的 worker 和出口代理以及 PostgreSQL 也在 Docker 里](../claude-oauth/diagrams/bridge-deployment.svg)
 
-:::note
-用订阅登录运行 ARTEX 之前，请先阅读 Anthropic 的[法律与合规页面](https://code.claude.com/docs/en/legal-and-compliance)和你所属订阅的条款。拿不准就用 API Key profile。
-:::
+> [!NOTE]
+> 用订阅登录运行 ARTEX 之前，请先阅读 Anthropic 的[法律与合规页面](https://code.claude.com/docs/en/legal-and-compliance)和你所属订阅的条款。拿不准就用 API Key profile。
 
 ## 适合谁用
 
