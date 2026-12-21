@@ -23,6 +23,7 @@ copy, not a module download, is what ARTEX builds.
 
 | ID | Finding | Change | Files | Upstream-able |
 |---|---|---|---|---|
+| N1 | Tools hidden for wrap-up (`Settlement.DisabledTools`) and deferred tools could still be called by name | `execOne` refuses a name whose schema was withheld: `DeferredTools` for the whole run (they run only through `ExecuteExtraTool`, which checks the unlock set), `DisabledTools` once wrap-up starts | `harness/query.go`, `harness/tools.go`, `harness/hidden_tools_test.go` | Yes |
 
 ## Re-syncing with upstream
 

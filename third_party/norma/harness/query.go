@@ -252,6 +252,13 @@ type loop struct {
 	boundaryCount   int       // boundary markers already seen, so Recorder fires once each
 	startTime       time.Time // loop start, for MaxDuration (wall-clock budget)
 
+	// hidden names tools whose schema the model is not offered: DeferredTools for the
+	// whole run, plus Settlement.DisabledTools once wrap-up begins. execOne refuses
+	// them, so hiding a tool also stops it from running (ARTEX patch N1). Read from
+	// the tool goroutines, written between turns.
+	hiddenMu sync.RWMutex
+	hidden   map[string]string // tool name -> refusal reason
+
 	// settlement (wrap-up) phase state, entered when a budget is hit
 	settling     bool
 	settleReason TerminalReason // the budget reason to finish with after wrap-up
@@ -394,6 +401,9 @@ func (l *loop) run() {
 			schemas = filterToolSchemas(schemas, l.in.DeferredTools)
 		}
 	}
+	// A deferred tool runs only through ExecuteExtraTool, which checks the unlock
+	// set; called directly by name it would skip that gate.
+	l.hideTools(l.in.DeferredTools, "it is a deferred tool: call it through "+tool.ExecuteExtraToolName)
 	l.turnCount = 1 // the first model call is turn 1
 	l.boundaryCount = countBoundaries(l.messages)
 	l.startTime = time.Now() // wall-clock baseline for MaxDuration
@@ -629,8 +639,40 @@ func (l *loop) beginSettlement(reason TerminalReason, schemas *[]llm.ToolSchema)
 	l.settleTurn = 0
 	if len(s.DisabledTools) > 0 {
 		*schemas = filterToolSchemas(*schemas, s.DisabledTools)
+		l.hideTools(s.DisabledTools, "it is disabled for the wrap-up phase")
 	}
 	return true
+}
+
+// hideTools makes execOne refuse the named tools with reason (ARTEX patch N1).
+// Withholding a schema only stops the model from seeing a tool; a model that
+// names it anyway (prompt injection, or a name remembered from earlier turns)
+// must not get it run.
+func (l *loop) hideTools(names []string, reason string) {
+	if len(names) == 0 {
+		return
+	}
+	l.hiddenMu.Lock()
+	defer l.hiddenMu.Unlock()
+	if l.hidden == nil {
+		l.hidden = make(map[string]string, len(names))
+	}
+	for _, n := range names {
+		if n == tool.ExecuteExtraToolName || n == tool.SearchExtraToolsName {
+			continue // the access tools are never deferred
+		}
+		if _, ok := l.hidden[n]; !ok {
+			l.hidden[n] = reason
+		}
+	}
+}
+
+// hiddenReason reports whether execOne must refuse name, and why.
+func (l *loop) hiddenReason(name string) (string, bool) {
+	l.hiddenMu.RLock()
+	defer l.hiddenMu.RUnlock()
+	r, ok := l.hidden[name]
+	return r, ok
 }
 
 // filterToolSchemas returns schemas with the named tools removed.

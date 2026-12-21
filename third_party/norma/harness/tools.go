@@ -41,6 +41,12 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 	if !ok {
 		return llm.ToolResultText(use.ID, fmt.Sprintf("Error: unknown tool %q", use.Name), true), nil
 	}
+	// A tool whose schema was withheld from this request is not callable by name
+	// (ARTEX patch N1): Settlement.DisabledTools during wrap-up, and DeferredTools,
+	// which only ExecuteExtraTool may run (it checks the unlock set).
+	if reason, hidden := l.hiddenReason(use.Name); hidden {
+		return llm.ToolResultText(use.ID, fmt.Sprintf("Error: tool %q is not available: %s", use.Name, reason), true), nil
+	}
 	input := use.Input
 
 	// Pre-tool hook. It runs first, so that the schema gate and the permission
