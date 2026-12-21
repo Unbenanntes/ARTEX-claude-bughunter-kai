@@ -80,6 +80,7 @@ export const sections = [
     items: [
       { src: "SECURITY.md", slug: "policy", origin: "upstream" },
       { src: "docs/security/security-review-2026-12.md", origin: "fork" },
+      { src: "docs/security/norma-review-2026-12.md", origin: "fork" },
       { src: "docs/security/hardening-changes.md", origin: "fork" },
       { src: "docs/security/sandbox.md", origin: "upstream" },
       { src: "docs/security/landlock.md", origin: "upstream" },

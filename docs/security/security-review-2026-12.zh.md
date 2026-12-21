@@ -58,7 +58,7 @@
   - 漏洞赏金项目里常见的排除项（`status.example.com`、第三方托管的子域、`*.example.com` 中的 out-of-scope 资产）会被**静默测试**。
   - 另外，没有关联 company 和 intercept 规则的任务，`target_gate` 默认关闭（`server.go:2056`），这时只剩沙箱出网这一层范围控制。
 - **处理**：建任务时显式设置 `turbo: false`；把每个项目的排除项写成**阻止规则**（block rule），不要只靠不批准；长期来看应该把默认值改回 false，并修正注释。
-- **状态**：**已修复**（`3d031f3d`、`e4d133e4`）。`POST /api/tasks`、`spawn_task` 和 `POST /api/conversations` 在 `turbo` 缺省、为 null 或 false 时都是关闭，chat 会话也一样，UI 默认值与之一致。域名后缀匹配没有变，排除项仍要写成阻止规则。
+- **状态**：**已修复**（`41fdc58b`、`e9579aea`）。`POST /api/tasks`、`spawn_task` 和 `POST /api/conversations` 在 `turbo` 缺省、为 null 或 false 时都是关闭，chat 会话也一样，UI 默认值与之一致。域名后缀匹配没有变，排除项仍要写成阻止规则。
 
 #### H2. 默认没有任何运行上限，任务可能无限消耗额度（上游，已复核）
 - **代码位置**
@@ -67,33 +67,33 @@
   - planner 没有调用 `SetRunTimeout`（`server/task_llm.go:929`），单轮 planner 既没有时间上限也没有轮数上限。
 - **后果**：一个"找漏洞"类的目标永远不会被判定为完成。planner 至少每 600 秒醒一次并派发 worker，循环不会结束，持续消耗你的 Claude 订阅窗口（fork 会在 90% 时暂停等待重置，然后**继续跑**），对目标的请求也会一直持续。
 - **处理**：每个任务都设 `timeout_seconds`；在 `.env` 里设置 `ARTEX_TASK_BUDGET_TOKENS`、`_TURNS`，给 planner agent 设 `max_turns`。
-- **状态**：**部分修复**。`.env.example` 现在自带运行预算：每个任务 2000 次 LLM 调用、1.5 亿 token，每次 worker 运行 150 次、1500 万 token（`26bd9ec0`）；planner agent 的 `run_seconds`（默认 1200 秒）现在限制每一轮 planner（`89d15c25`）。遗留：任务的 `timeout_seconds` 仍默认为 0（没有截止时间）；已有的 `.env` 不会自动加上预算。
+- **状态**：**部分修复**。`.env.example` 现在自带运行预算：每个任务 2000 次 LLM 调用、1.5 亿 token，每次 worker 运行 150 次、1500 万 token（`dacd1d72`）；planner agent 的 `run_seconds`（默认 1200 秒）现在限制每一轮 planner（`cecddd12`）。遗留：任务的 `timeout_seconds` 仍默认为 0（没有截止时间）；已有的 `.env` 不会自动加上预算。
 
 #### H3. 用订阅 OAuth 跑自动化渗透的账号和合规风险（fork 设计层面，不是代码缺陷）
 - fork 自己的文档（[bridge 指南](../claude-oauth/index.zh.md)、README）已经提示：Anthropic 的条款要求 Agent SDK 开发者使用 API key，并限制通过订阅凭据转发请求。
 - 另外，`agent/claude_bridge_refusal.go:23` 会在 Claude 安全机制拒绝某一轮时，**自动换到 `claude-opus-5` 重跑**这一轮。sidecar 关掉了 CLI 自带的回退，改由宿主端自己做。
 - 大量自动化攻击性流量，加上系统性地绕过拒绝重试，可能导致订阅账号被标记或封禁。
 - **处理**：自己读一遍条款后再决定；对恶意目标的正式工作考虑改用 API key profile；考虑禁用拒绝回退。
-- **状态**：**部分修复**。拒答回退改为可选（`ARTEX_CLAUDE_REFUSAL_FALLBACK`，默认关闭）；关闭时，被拒的回合直接返回错误，任务路由的重试和 worker 的 `model_error` 重跑都不会再发一次（`f337385c`、`bfbc07b5`）。用订阅跑自动化流量的条款风险本身仍然存在，需要你自己判断。
+- **状态**：**部分修复**。拒答回退改为可选（`ARTEX_CLAUDE_REFUSAL_FALLBACK`，默认关闭）；关闭时，被拒的回合直接返回错误，任务路由的重试和 worker 的 `model_error` 重跑都不会再发一次（`d2c87ecc`、`6c8a5657`）。用订阅跑自动化流量的条款风险本身仍然存在，需要你自己判断。
 
 ### Medium
 
 #### M1. 面板进程内工具的出网策略缺少硬性禁止列表（上游，已复核）
-- **代码位置**：`agent/sandbox.go:434` 调用 `sandbox.NewEgressPolicy(..., nil)`，最后一个参数 `Never` 传的是 nil。`server/server.go:2684-2712` 的 `taskScopeAdd` 接受任意 CIDR。
+- **代码位置**：`agent/sandbox.go:434` 用 `sandbox.NewEgressPolicy(...)` 构建策略，但从没设置策略的 `Never` 列表（构造函数最后一个参数是 logger）。`server/server.go:2684-2712` 的 `taskScopeAdd` 接受任意 CIDR。
 - **和 runner 侧的差别**：runner 侧的 egress proxy 有 `sandbox/never.go` 硬性禁止 loopback、169.254/16、Docker 子网、网关、NAT64；**在面板进程内执行的工具**（WebFetch、自定义 `http` 工具、`target_fingerprint`、共享浏览器导航）没有这层禁止。
 - **攻击路径**：
   1. 你批准了很宽的 CIDR，比如内网项目里的 `10.0.0.0/8` 或 `172.16.0.0/12`，或者误填了 `0.0.0.0/0`。
   2. 被注入的 agent 用 WebFetch 访问 `127.0.0.1:8788`（无认证的录制代理，见 L1），进而访问任意地址，或者直接打 `127.0.0.1:8787` 面板 API、Postgres、runner、云上的 metadata 服务。
   3. [沙箱](sandbox.md)文档里"没有任何 scope 能打开 loopback"的说法只对 runner 侧成立。
 - **处理**：永远不要把 loopback、link-local、172.16/12 这类覆盖 Docker 网段的大 CIDR 加进 scope。代码层面应该把 `neverCIDRs` 也加到 `SandboxEgressPolicy` 里，并在添加 scope 时拒绝这些前缀。
-- **状态**：**已修复**（`7f60d25d`、`8aed1bc8`）。面板侧工具现在有硬性禁止列表：无论 scope 怎么写，都拒绝 loopback、`0.0.0.0/8`、link-local 和 metadata 地址、NAT64 / 6to4 / Teredo 形式，以及面板自己接口所在的网络。task 和 company 的 scope 接口对宽于 `/8`（IPv4）或 `/16`（IPv6）、或与禁止列表重叠的前缀返回 `400`。遗留：面板没有接入的 Docker bridge 网络的网关不在禁止列表里。
+- **状态**：**已修复**（`75a5d5c7`、`98bd217e`）。面板侧工具现在有硬性禁止列表：无论 scope 怎么写，都拒绝 loopback、`0.0.0.0/8`、link-local 和 metadata 地址、NAT64 / 6to4 / Teredo 形式，以及面板自己接口所在的网络。task 和 company 的 scope 接口对宽于 `/8`（IPv4）或 `/16`（IPv6）、或与禁止列表重叠的前缀返回 `400`。遗留：面板没有接入的 Docker bridge 网络的网关不在禁止列表里。
 
 #### M2. CONNECT 和 SOCKS 隧道不校验 SNI 和 Host，可借共享 CDN 打到越界站点（上游）
 - **代码位置**：`sandbox/proxy.go:206+`。策略只检查 CONNECT 请求里的 authority，固定解析出的 IP 后就原样转发字节。
 - **攻击路径**：先 `CONNECT in-scope.example:443`（解析到 Cloudflare、Akamai 等共享边缘 IP），再在隧道里发 `SNI/Host = out-of-scope.com`，CDN 会把请求路由给越界客户。CONNECT 也不限制端口。
 - **为什么重要**：对漏洞赏金来说这是**项目规则和法律风险**，而且 prompt injection 可以有意触发它。
 - **处理**：尽量开启流量捕获（MITM），让内层请求被重新检查；代码层面应该解析 ClientHello，校验 SNI 与 authority 一致。另外要知道：domain 类型的 scope 等于信任目标自己的 DNS 解析结果。
-- **状态**：**已修复**（`73437680`），有文档说明的限制。出网代理放行 `CONNECT` 或 SOCKS5 目标后，会读取客户端发出的第一段数据：TLS ClientHello 的 SNI 或 HTTP/1 的 `Host`。这个名字既不是目标本身、也不在 scope 内时关闭隧道（`deny_sni_mismatch` / `deny_host_mismatch`）。限制：TLS 内部的 `Host`、明文长连接隧道上的后续请求、h2c prior-knowledge 都不检查，详见[沙箱](sandbox.md)。domain 类型的 scope 仍然信任目标的 DNS 解析结果。
+- **状态**：**已修复**（`800749b2`），有文档说明的限制。出网代理放行 `CONNECT` 或 SOCKS5 目标后，会读取客户端发出的第一段数据：TLS ClientHello 的 SNI 或 HTTP/1 的 `Host`。这个名字既不是目标本身、也不在 scope 内时关闭隧道（`deny_sni_mismatch` / `deny_host_mismatch`）。限制：TLS 内部的 `Host`、明文长连接隧道上的后续请求、h2c prior-knowledge 都不检查，详见[沙箱](sandbox.md)。domain 类型的 scope 仍然信任目标的 DNS 解析结果。
 
 #### M3. 共享浏览器的 Chromium 以 `--no-sandbox` 运行在面板容器内（上游，可选功能，默认关闭，已复核）
 - **代码位置**：`server/sharedbrowser.go:337`。功能开关是 `ARTEX_SHARED_BROWSER`，默认关闭（`sharedbrowser.go:39`）。另外 `skills/api-recon/scripts/runtime_harvest.js:97` 也用了 `--no-sandbox --ignore-certificate-errors`，但这个脚本在 worker 沙箱里跑，影响较小。
@@ -111,7 +111,7 @@
   - 目标提供的 URL 都经过 `httpHref` 只允许 http/https。
 - **风险**：将来任何一个 XSS（新功能或依赖漏洞）都能直接偷走 token，拿到平台完全控制权，相当于能执行命令并导出所有凭据。
 - **处理**：加上 `default-src 'self'; script-src 'self' 'sha256-…'; connect-src 'self'; object-src 'none'; base-uri 'none'`。
-- **状态**：**部分修复**（`5de14d3d`）。每个响应都带 `default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`，控制台页面只按 SHA-256 放行自己的内联脚本，没有 `'unsafe-inline'`。token 仍存在 localStorage，有效期不变；CSP 阻止注入的脚本加载外部代码或用 `fetch` 把 token 发到别的源。
+- **状态**：**部分修复**（`ea094a2b`）。每个响应都带 `default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`，控制台页面只按 SHA-256 放行自己的内联脚本，没有 `'unsafe-inline'`。token 仍存在 localStorage，有效期不变；CSP 阻止注入的脚本加载外部代码或用 `fetch` 把 token 发到别的源。
 
 #### M5. runner 挂载 docker.sock，能访问它就等于拿到宿主机 root（上游，有意设计，已复核）
 - **代码位置**：`docker-compose.yml:181`。
@@ -121,7 +121,7 @@
   - compose 在 token 为空时拒绝启动。
 - **注意**：`sandbox/types.go:308` 的 `CheckRunnerToken` 不检查 token 长度和熵。
 - **处理**：token 必须用 `openssl rand -hex 32` 生成；条件允许的话用 rootless Docker 或 Podman。在 WSL2 上，这意味着 Docker VM 加上挂载进来的 Windows 文件都在风险范围内。
-- **状态**：**部分修复**。token 长度不足 16 个字符时 `artex` 和 `artex-runner` 拒绝启动（`71788b2d`）。runner 持有 Docker socket 属于有意设计，未修改。
+- **状态**：**部分修复**。token 长度不足 16 个字符时 `artex` 和 `artex-runner` 拒绝启动（`72d9bc3d`）。runner 持有 Docker socket 属于有意设计，未修改。
 
 #### M6. 引擎健壮性问题（上游）
 - **panic 不隔离**：`runTaskRoutine`（`server/engine.go:375`）、`startTaskEngine`、compaction、心跳这几处 goroutine 都没有 `recover`。一个空指针就会让所有任务崩溃；如果触发 panic 的是一条持久化的数据，还会进入崩溃循环。
@@ -129,16 +129,16 @@
 - **数据竞争**：`Task.Goal` 和 `PlanQuietMode` 的写入和读取不是在同一把锁下进行的（`server/retarget.go:34` 对比 `engine.go:1364`、`manager.go:1385`）。
 - **调度器全表扫描**：每 5 秒扫一次会持续增长的表（`MetGoals`、`NewToolCallsSince`，见 `server/scheduler.go:207`），长期运行后会变慢。
 - **状态**：**部分修复**。
-  - panic 隔离：**已修复**（`d02a80b0`）。任务 goroutine 里的 panic 会连同调用栈记入日志，只让这个任务失败。
-  - 数据竞争：**已修复**（`fdb16877`、`bfbc07b5`）。目标和 quiet mode 改为在锁内读取。
-  - 数据库超时：**部分修复**（`22be6c86`、`bfbc07b5`）。连接池会话默认 `idle_in_transaction_session_timeout=5min`、`lock_timeout=5min`（DSN 里已设置的值优先）。没有全局 `statement_timeout`，因为归档、恢复和迁移可能运行很久；Query/Exec 仍不带 context。
-  - 调度器扫描：**部分修复**（`2128e7fd`）。没有能触发的 trigger 时，不再每 5 秒加载工具调用的完整内容；`MetGoals` 的扫描没有加索引。
+  - panic 隔离：**已修复**（`1b4512dd`）。任务 goroutine 里的 panic 会连同调用栈记入日志，只让这个任务失败。
+  - 数据竞争：**已修复**（`d8c65302`、`6c8a5657`）。目标和 quiet mode 改为在锁内读取。
+  - 数据库超时：**部分修复**（`d836e68d`、`6c8a5657`）。连接池会话默认 `idle_in_transaction_session_timeout=5min`、`lock_timeout=5min`（DSN 里已设置的值优先）。没有全局 `statement_timeout`，因为归档、恢复和迁移可能运行很久；Query/Exec 仍不带 context。
+  - 调度器扫描：**部分修复**（`0919d2ec`）。没有能触发的 trigger 时，不再每 5 秒加载工具调用的完整内容；`MetGoals` 的扫描没有加索引。
 
 #### M7. bridge 一轮对话没有空闲超时（fork）
 - **代码位置**：`agent/claude_bridge.go:496` 的 `sub.next(ctx)`。
 - **问题**：上游 3 分钟的流空闲超时实现在 HTTP transport 里，而 claude-oauth 绕过了这个 transport。如果 CLI 挂住又不报错，worker 会一直等到任务截止时间，而默认情况下任务没有截止时间（H2）。
 - **处理**：在 `turn()` 里每收到一个事件就重置一个空闲计时器，超时就放弃这个会话。
-- **状态**：**已修复**（`4c4b7eae`，bridge 协议 v5）。一轮对话在流空闲超时内（3 分钟；收到第一帧前为 5 分钟）没有收到任何事件就放弃并重试。sidecar 会转发 keep-alive ping 和 CLI 的重试通知，长时间思考和退避不会误触发超时。
+- **状态**：**已修复**（`f64df506`，bridge 协议 v5）。一轮对话在流空闲超时内（3 分钟；收到第一帧前为 5 分钟）没有收到任何事件就放弃并重试。sidecar 会转发 keep-alive ping 和 CLI 的重试通知，长时间思考和退避不会误触发超时。
 
 #### M8. 外部核心库与预构建镜像不在审查范围内（信任边界）
 - `go.mod:100`：`replace github.com/Autumn-27/norma => github.com/BaaRai/Norma v0.4.14`。agent 循环、工具调度和所有 LLM 请求都在这个库里，**本次没有审查**。它在 go.sum 里固定版本，并经 sum.golang.org 校验。
@@ -152,22 +152,22 @@
 
 | # | 问题 | 位置 | 建议 | 状态 |
 |---|---|---|---|---|
-| L1 | 录制代理 `127.0.0.1:8788` 对没带认证的客户端同样放行，等于一个开放代理，可以借它进入 Docker 内网或用你的出口 IP 发流量（内网各服务仍各自需要凭据）（已复核） | `traffic/capture.go:369-375`，`docker-compose.yml:146` | 不需要时不发布 8788，或者要求 Proxy-Authorization | **已修复**（`4f3f256a`）：没有任务凭据的客户端只能从面板容器内部接入；`ARTEX_CAPTURE_PROXY_OPEN=1` 恢复旧行为 |
-| L2 | 不校验 Host 头，JSON 接口也不检查 Content-Type：恶意网页可以用 `text/plain` 的简单 POST 或 DNS rebinding 反复向本地登录接口发请求，可能把你锁在登录外面（不能偷 token） | `server/server_mgmt.go:167`，`server/login_limit.go` | 加 Host 白名单，要求 `application/json`（需要在你的环境里实测客户端 IP 是否都被归成同一个） | **已修复**（`5de14d3d`）：Host 白名单（`ARTEX_ALLOWED_HOSTS`，其它域名返回 `421`），公开认证接口只接受 JSON（否则 `415`）；Helm chart 自动传入 Ingress 域名（`94f6f2cc`） |
-| L3 | `scripts/dev.sh` 让后端监听所有网卡，`next dev` 默认 `0.0.0.0`，`allowedDevOrigins: ["*.*.*.*"]`（已复核） | `scripts/dev.sh:18`，`web/next.config.mjs:17` | 不要用 scripts/dev.sh；要用就改成 127.0.0.1 | **已修复**（`61a07a37`）：开发服务器只监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP |
-| L4 | MITM CA 有效期 3 年、所有任务共用，EKU 还包含代码签名、S/MIME、时间戳（已复核） | `traffic/ca.go:113-149` | **绝对不要**把 `mitmproxy-ca-cert.pem` 导入系统或浏览器信任库 | **部分修复**（`0ad0ce35`）：新生成的 CA 只用于服务器认证；已有 CA 保持不变（删除 `data/traffic/_ca` 重新生成），有效期和共用方式不变 |
-| L5 | 导出的 Markdown 报告直接插入攻击者可影响的文本（标题、摘要），在 Typora、Obsidian 这类渲染 HTML 或远程图片的查看器里会被注入或泄露阅读行为 | `report/report.go:150,204` | 对单行字段转义或用行内代码包裹 | **部分修复**（`2a6b1e3e`）：标题、发现名称、目标、备注等单行字段已转义；按 Markdown 写的正文仍原样输出 |
-| L6 | CSV 公式转义不完整（漏了开头的 `\n` 和全角 `＝＋`） | `report/findings.go:217-226` | 先做 NFKC 规范化再判断 | **已修复**（`2a6b1e3e`）：处理开头的换行、前导空白后的公式和全角 `＝＋－＠` |
-| L7 | 浏览器扩展持有一个完整的管理员 token，权限包括 `debugger` 和 `<all_urls>`；`serverUrl` 允许明文 http | `extension/manifest.json`，`popup.js:17` | 用的时候只指向本地；最好改成只能上传流量的专用 token | **部分修复**（`ce615352`）：拒绝把 token 发给非 loopback 的明文 `http://` 地址；仍然使用完整的管理员 token，没有专用 token |
-| L8 | runner 创建的容器没有日志大小限制，工作区也没有磁盘配额；Docker Desktop 的磁盘被写满会导致整个栈不可用 | `sandbox/docker.go:1513,1612` | 设置 `LogConfig` 的 max-size，给 `data/tasks` 设配额 | **部分修复**（`7536c3f4`）：daemon 使用 `json-file` 或 `local` 驱动时日志轮转（10 MB × 3）；工作区仍没有磁盘配额 |
+| L1 | 录制代理 `127.0.0.1:8788` 对没带认证的客户端同样放行，等于一个开放代理，可以借它进入 Docker 内网或用你的出口 IP 发流量（内网各服务仍各自需要凭据）（已复核） | `traffic/capture.go:369-375`，`docker-compose.yml:146` | 不需要时不发布 8788，或者要求 Proxy-Authorization | **已修复**（`30d8942d`）：没有任务凭据的客户端只能从面板容器内部接入；`ARTEX_CAPTURE_PROXY_OPEN=1` 恢复旧行为 |
+| L2 | 不校验 Host 头，JSON 接口也不检查 Content-Type：恶意网页可以用 `text/plain` 的简单 POST 或 DNS rebinding 反复向本地登录接口发请求，可能把你锁在登录外面（不能偷 token） | `server/server_mgmt.go:167`，`server/login_limit.go` | 加 Host 白名单，要求 `application/json`（需要在你的环境里实测客户端 IP 是否都被归成同一个） | **已修复**（`ea094a2b`）：Host 白名单（`ARTEX_ALLOWED_HOSTS`，其它域名返回 `421`），公开认证接口只接受 JSON（否则 `415`）；Helm chart 自动传入 Ingress 域名（`56d5c6e4`） |
+| L3 | `scripts/dev.sh` 让后端监听所有网卡，`next dev` 默认 `0.0.0.0`，`allowedDevOrigins: ["*.*.*.*"]`（已复核） | `scripts/dev.sh:18`，`web/next.config.mjs:17` | 不要用 scripts/dev.sh；要用就改成 127.0.0.1 | **已修复**（`3c35b592`）：开发服务器只监听 `127.0.0.1`，`allowedDevOrigins` 不再接受任意 IP |
+| L4 | MITM CA 有效期 3 年、所有任务共用，EKU 还包含代码签名、S/MIME、时间戳（已复核） | `traffic/ca.go:113-149` | **绝对不要**把 `mitmproxy-ca-cert.pem` 导入系统或浏览器信任库 | **部分修复**（`8eeecda9`）：新生成的 CA 只用于服务器认证；已有 CA 保持不变（删除 `data/traffic/_ca` 重新生成），有效期和共用方式不变 |
+| L5 | 导出的 Markdown 报告直接插入攻击者可影响的文本（标题、摘要），在 Typora、Obsidian 这类渲染 HTML 或远程图片的查看器里会被注入或泄露阅读行为 | `report/report.go:150,204` | 对单行字段转义或用行内代码包裹 | **部分修复**（`ec7e9801`）：标题、发现名称、目标、备注等单行字段已转义；按 Markdown 写的正文仍原样输出 |
+| L6 | CSV 公式转义不完整（漏了开头的 `\n` 和全角 `＝＋`） | `report/findings.go:217-226` | 先做 NFKC 规范化再判断 | **已修复**（`ec7e9801`）：处理开头的换行、前导空白后的公式和全角 `＝＋－＠` |
+| L7 | 浏览器扩展持有一个完整的管理员 token，权限包括 `debugger` 和 `<all_urls>`；`serverUrl` 允许明文 http | `extension/manifest.json`，`popup.js:17` | 用的时候只指向本地；最好改成只能上传流量的专用 token | **部分修复**（`8a492252`）：拒绝把 token 发给非 loopback 的明文 `http://` 地址；仍然使用完整的管理员 token，没有专用 token |
+| L8 | runner 创建的容器没有日志大小限制，工作区也没有磁盘配额；Docker Desktop 的磁盘被写满会导致整个栈不可用 | `sandbox/docker.go:1513,1612` | 设置 `LogConfig` 的 max-size，给 `data/tasks` 设配额 | **部分修复**（`a16432d1`）：daemon 使用 `json-file` 或 `local` 驱动时日志轮转（10 MB × 3）；工作区仍没有磁盘配额 |
 | L9 | 审批和拦截规则只是正则匹配的报警线，写成脚本、`python -c`、base64 都能绕过（文档承认） | `guard/guard.go:204-316` | 不要靠它防止破坏性操作；真正的范围控制靠出网代理 | **未修改**：设计如此，网络范围由出网代理强制执行 |
-| L10 | 敏感环境变量的过滤是黑名单，`DATABASE_URL`、`*_APIKEY` 这类名字会漏过去（目前没有实际泄露） | `sandbox/validate.go:108` | 改成白名单 | **部分修复**（`fb1dde94`）：补上 `DATABASE_URL`、`*_DSN`、`*APIKEY*`、`*SECRET*`、`*PASSWORD*`、`*_PASS`、`*CREDENTIAL*`、`ANTHROPIC_*`、`OPENAI_*`；仍是黑名单，没有改成白名单 |
+| L10 | 敏感环境变量的过滤是黑名单，`DATABASE_URL`、`*_APIKEY` 这类名字会漏过去（目前没有实际泄露） | `sandbox/validate.go:108` | 改成白名单 | **部分修复**（`082c25db`）：补上 `DATABASE_URL`、`*_DSN`、`*APIKEY*`、`*SECRET*`、`*PASSWORD*`、`*_PASS`、`*CREDENTIAL*`、`ANTHROPIC_*`、`OPENAI_*`；仍是黑名单，没有改成白名单 |
 | L11 | 捕获流量里的 headers（Cookie、Authorization）在 SQLite 里是明文；数据目录权限是 0700 | `traffic/traffic.go:72-80` | 把 WSL 的数据目录放在加密卷上 | **未修改**：数据目录仍为 `0700`，请放在加密磁盘上 |
-| L12 | `.env.example` 里默认 `POSTGRES_PASSWORD=change-me-please`（已复核） | `.env.example:18` | 改成随机值 | **已修复**（`26bd9ec0`）：`.env.example` 留空，不设置就无法启动 Compose |
+| L12 | `.env.example` 里默认 `POSTGRES_PASSWORD=change-me-please`（已复核） | `.env.example:18` | 改成随机值 | **已修复**（`dacd1d72`）：`.env.example` 留空，不设置就无法启动 Compose |
 | L13 | `scripts/install.sh:151` 会执行 `curl get.docker.com \| sh`（需要交互确认）；`scripts/update.sh` 直接 `git pull` 不做签名校验（已复核） | | 自己装 Docker；更新前先看 diff | **未修改**：脚本没有改，[Bug bounty 安全配置](../getting-started/bug-bounty-setup.zh.md)要求不使用自动安装 Docker，更新前先审 diff |
-| L14 | 不是图片形式的工具结果（例如截图的 base64）会被序列化成 JSON 文本发给模型，大量浪费额度，模型也看不到图片（fork） | `agent/claude_bridge_history.go:124-138` | 丢弃图片或改成以图片内容传递 | **已修复**（`c42f2c51`）：非文本内容块换成简短的占位文本 |
-| L15 | bridge 进程小问题（fork）：`cmd.Wait()` 和读 stderr 的 goroutine 有竞争，可能丢掉崩溃原因；事件行没有长度上限；`ensure()` 持锁最长等 30 秒；进程被 kill 后 `claude` 子进程可能成为孤儿 | `agent/claude_bridge_process.go:317-413,676` | 等 stderr 读完再 Wait；用 Setpgid 杀掉整个进程组 | **已修复**（`b87aef0b`、`9d315adc`）：sidecar 运行在独立进程组，kill 时连同 CLI 进程一起结束；事件行双向上限 64 MiB；退出时保留最后几行 stderr；sidecar 启动慢不再阻塞其它会话 |
-| L16 | worker 领取任务出错时错误被吞掉：数据库故障看起来就像"没有工作可做" | `server/engine.go:2131` | 记录日志 | **已修复**（`955e046e`）：领取任务时的数据库错误和调度器状态写入错误都会记入日志 |
+| L14 | 不是图片形式的工具结果（例如截图的 base64）会被序列化成 JSON 文本发给模型，大量浪费额度，模型也看不到图片（fork） | `agent/claude_bridge_history.go:124-138` | 丢弃图片或改成以图片内容传递 | **已修复**（`ad3f8be7`）：非文本内容块换成简短的占位文本 |
+| L15 | bridge 进程小问题（fork）：`cmd.Wait()` 和读 stderr 的 goroutine 有竞争，可能丢掉崩溃原因；事件行没有长度上限；`ensure()` 持锁最长等 30 秒；进程被 kill 后 `claude` 子进程可能成为孤儿 | `agent/claude_bridge_process.go:317-413,676` | 等 stderr 读完再 Wait；用 Setpgid 杀掉整个进程组 | **已修复**（`6cbc60fa`、`c935374a`）：sidecar 运行在独立进程组，kill 时连同 CLI 进程一起结束；事件行双向上限 64 MiB；退出时保留最后几行 stderr；sidecar 启动慢不再阻塞其它会话 |
+| L16 | worker 领取任务出错时错误被吞掉：数据库故障看起来就像"没有工作可做" | `server/engine.go:2131` | 记录日志 | **已修复**（`50978817`）：领取任务时的数据库错误和调度器状态写入错误都会记入日志 |
 | L17 | Auto agent 默认绑定了会修改平台的工具（`create_mcp`、`create_custom_tool` 等） | `server/orchestration.go:1205` | 不需要的话解绑 | **未修改**：默认绑定没有变，不需要的话在 agent 设置里自行解绑 |
 
 ### Info / 已验证安全的部分
@@ -183,7 +183,7 @@
   - `permissionMode: "dontAsk"`、`settingSources: []`、`strictMcpConfig: true`。
   - 运行时一旦出现未注册的工具名，会话会立即关闭。
   - 所有工具调用都回到 ARTEX 自己的沙箱和审批流程执行。
-- **Claude Code CLI 自身的遥测**：审查时没有设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`，所以 CLI 会照常向 Anthropic 发送非必要流量（只发给 Anthropic，不会发给 fork 作者）。现在 sidecar 会设置这个变量以及 `DISABLE_TELEMETRY`、`DISABLE_ERROR_REPORTING`、`DISABLE_AUTOUPDATER`（`38f9f010`）。
+- **Claude Code CLI 自身的遥测**：审查时没有设置 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`，所以 CLI 会照常向 Anthropic 发送非必要流量（只发给 Anthropic，不会发给 fork 作者）。现在 sidecar 会设置这个变量以及 `DISABLE_TELEMETRY`、`DISABLE_ERROR_REPORTING`、`DISABLE_AUTOUPDATER`（`d372499f`）。
 - **遥测和通知都是可选的**：没设置 `OTEL_EXPORTER_OTLP_*` 就不会导出；不配置渠道就不会发通知；更新检查也需要手动开启。
 - **认证**：
   - 路由权限默认拒绝，只有 7 个公开路由。
