@@ -3,19 +3,9 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 )
-
-func init() {
-	// httptest.NewRequest sends Host: example.com, a name the Host allowlist
-	// (requestGuard) only accepts when configured. Tests that go through the
-	// production handler run as a deployment reached by that name would.
-	if os.Getenv(allowedHostsEnv) == "" {
-		os.Setenv(allowedHostsEnv, "example.com")
-	}
-}
 
 func TestHostAllowlist(t *testing.T) {
 	a := newHostAllowlist(" Console.Example.org:443 , ,artex.internal.")

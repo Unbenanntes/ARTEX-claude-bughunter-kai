@@ -52,6 +52,15 @@ func TestMain(m *testing.M) {
 	if os.Getenv("ARTEX_SEAL_TEST_HELPER") != "1" {
 		os.Setenv("ARTEX_SECRET_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 	}
+	// httptest.NewRequest sends Host: example.com, a name the Host allowlist
+	// (requestGuard) only accepts when configured; tests that go through the
+	// production handler run as a deployment reached by that name would. Set
+	// here, after the shim dispatch above, and not in an init(): this binary is
+	// also re-executed as the Bash shim, whose sealed environment the isolation
+	// self-test checks, and an init() would put the variable back.
+	if os.Getenv(allowedHostsEnv) == "" {
+		os.Setenv(allowedHostsEnv, "example.com")
+	}
 	dsn, _, err := db.DSN()
 	if err != nil {
 		os.Exit(run())
