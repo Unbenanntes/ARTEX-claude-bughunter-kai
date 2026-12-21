@@ -681,6 +681,10 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			// pins the connection so the proxy's own dial of the target is
 			// made by the task egress policy.
 			agent.SetSandboxRecordingProxy(tr.ProxyAddr(), tr.PinUpstream)
+			// A request inside an intercepted tunnel of such a connection, or of
+			// a sandbox worker's chained one, that names another host than the
+			// tunnel target is sent only when the task policy allows that name.
+			tr.SetTunnelHostCheck(tunnelHostCheck(pg))
 			agent.SetRecordingProxyTaskURL(tr.TaskProxyURL)
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
