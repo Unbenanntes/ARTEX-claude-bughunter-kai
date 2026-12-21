@@ -87,11 +87,11 @@ func writeExportDetails(b *strings.Builder, f *db.DBFinding, generatedAt *time.T
 	name := findingTitle(f)
 	writeFindingSummary(b, name, f.Summary, single)
 	if f.VulnClass != "" && f.VulnClass != name {
-		fmt.Fprintf(b, "- **Class**: %s\n", f.VulnClass)
+		fmt.Fprintf(b, "- **Class**: %s\n", mdInline(f.VulnClass))
 	}
-	fmt.Fprintf(b, "- **Status**: %s\n", nz(f.Status, "pending"))
-	fmt.Fprintf(b, "- **Report stage**: %s\n", nz(f.ReportState, "none"))
-	if desc := strings.TrimSpace(f.TaskDescription); desc != "" {
+	fmt.Fprintf(b, "- **Status**: %s\n", mdInline(nz(f.Status, "pending")))
+	fmt.Fprintf(b, "- **Report stage**: %s\n", mdInline(nz(f.ReportState, "none")))
+	if desc := mdInline(f.TaskDescription); desc != "" {
 		fmt.Fprintf(b, "- **Task**: %s\n", desc)
 	}
 	fmt.Fprintf(b, "- **Found at**: %s\n", reportTime(f.CreatedAt))
@@ -213,17 +213,35 @@ func FindingsCSV(fs []*db.DBFinding) []byte {
 
 // csvCell prefixes cells that spreadsheet apps treat as formulas. encoding/csv
 // only quotes delimiters; Excel/LibreOffice still evaluate a leading
-// '=', '+', '-', '@', tab, or CR when the file is opened.
+// '=', '+', '-', '@', tab, CR or LF when the file is opened. The formula
+// character may also follow leading whitespace, and spreadsheet apps fold the
+// fullwidth forms (＝＋－＠) to ASCII, so the first non-space rune is
+// compared after NFKC normalization.
 func csvCell(s string) string {
 	if s == "" {
 		return s
 	}
 	switch s[0] {
-	case '=', '+', '-', '@', '\t', '\r':
+	case '\t', '\r', '\n':
 		return "'" + s
+	}
+	t := strings.TrimLeftFunc(s, unicode.IsSpace)
+	if t == "" {
+		return s
+	}
+	r, _ := utf8.DecodeRuneInString(t)
+	if n := norm.NFKC.String(string(r)); n != "" {
+		switch n[0] {
+		case '=', '+', '-', '@':
+			return "'" + s
+		}
 	}
 	return s
 }
+
+// codeSpanText makes s safe inside a single-backtick code span: a backtick
+// would close the span and a line break would end the list item.
+var codeSpanText = strings.NewReplacer("`", "%60", "\r", " ", "\n", " ").Replace
 
 func findingTrafficIDs(f *db.DBFinding) string {
 	ids := make([]string, 0, len(f.TrafficBindings))
@@ -245,9 +263,9 @@ func findingTrafficMarkdown(f *db.DBFinding, attachments bool) string {
 	}
 	fmt.Fprintf(&out, "Evidence version: %d · bindings: %d\n\n", f.EvidenceVersion, len(f.TrafficBindings))
 	for i, b := range f.TrafficBindings {
-		fmt.Fprintf(&out, "%d. **Evidence #%d · %s** — `%s %s`, status %d\n", i+1, b.ID, b.Role, b.Snapshot.Method, strings.ReplaceAll(b.Snapshot.URL, "`", "%60"), b.Snapshot.Status)
-		if b.Note != "" {
-			fmt.Fprintf(&out, "   %s\n", strings.ReplaceAll(b.Note, "\n", "\n   "))
+		fmt.Fprintf(&out, "%d. **Evidence #%d · %s** — `%s %s`, status %d\n", i+1, b.ID, mdInline(b.Role), codeSpanText(b.Snapshot.Method), codeSpanText(b.Snapshot.URL), b.Snapshot.Status)
+		if note := mdInline(b.Note); note != "" {
+			fmt.Fprintf(&out, "   %s\n", note)
 		}
 		if attachments {
 			fmt.Fprintf(&out, "   [Request message](evidence/%d/%d/request.http) · [Response message](evidence/%d/%d/response.http)\n", f.ID, b.ID, f.ID, b.ID)
