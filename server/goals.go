@@ -447,7 +447,8 @@ func (s *Server) createGoals(ctx context.Context, t *Task, emit func(db.Activity
 	if t == nil {
 		return nil, fmt.Errorf("task is nil")
 	}
-	if strings.TrimSpace(t.Goal) == "" {
+	goal := t.CurrentGoal()
+	if strings.TrimSpace(goal) == "" {
 		return nil, fmt.Errorf("task %s has empty goal", t.ID)
 	}
 	// Use the SAME LLM the task runs on (its pinned profile, else the active profile),
@@ -459,7 +460,7 @@ func (s *Server) createGoals(ctx context.Context, t *Task, emit func(db.Activity
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
 	s.engine.BeginLLMCall(t.ID)
 	goalRuntime := s.agentsForTask(t).runtime
-	decomposed, err := agent.DecomposeGoalsWithProvider(ctx, goalRuntime, s.m.dir, t.Goal, t.Description, as, t.Store, taskID, goalRuntime.nonStreaming(), goalRuntime.maxTokens(), ssrfVerificationGuidance(s.m.pg), emit)
+	decomposed, err := agent.DecomposeGoalsWithProvider(ctx, goalRuntime, s.m.dir, goal, t.Description, as, t.Store, taskID, goalRuntime.nonStreaming(), goalRuntime.maxTokens(), ssrfVerificationGuidance(s.m.pg), emit)
 	s.engine.EndLLMCall(t.ID)
 	if err != nil {
 		if errors.Is(err, agent.ErrGoalDecompositionNoProvider) {
@@ -467,7 +468,7 @@ func (s *Server) createGoals(ctx context.Context, t *Task, emit func(db.Activity
 			// so the task gets a single raw goal node linked to its origin fact and
 			// stays alive until an LLM is configured. Structured contract failures
 			// from an actual model remain strict and fail the task.
-			g := strings.TrimSpace(t.Goal)
+			g := strings.TrimSpace(goal)
 			log.Printf("[goals] task %s: no LLM provider configured, seeding raw goal as a single goal", t.ID)
 			origin, _ := t.Store.OriginFactID()
 			id, addErr := t.Store.AddNode(db.KindGoal, map[string]any{"text": g}, 0, "open", "system", nil)

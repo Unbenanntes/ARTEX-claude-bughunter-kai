@@ -44,7 +44,7 @@ type Task struct {
 	CategoryName string `json:"category_name,omitempty"`
 	PinnedAt     int64  `json:"pinned_at,omitempty"`
 	Description  string `json:"description"`
-	Goal         string `json:"goal"`
+	Goal         string `json:"goal"` // mutable mid-run (RetargetTask): read it with CurrentGoal
 	CreatedAt    int64  `json:"created_at"`
 	CompletedAt  int64  `json:"completed_at,omitempty"` // unix seconds when a terminal state was reached; 0 = not finished
 	Paused       bool   `json:"paused"`
@@ -71,7 +71,7 @@ type Task struct {
 	// Task-level timeout (see docs/task-timeout-and-settle-design.md). DeadlineAt/FirstRunAt are unix seconds, 0 = unset/not yet run.
 	TimeoutSeconds       int                    `json:"timeout_seconds"`
 	PlanHeartbeatSeconds int                    `json:"plan_heartbeat_seconds"` // planner heartbeat trigger interval (seconds)
-	PlanQuietMode        bool                   `json:"plan_quiet_mode"`        // planner quiet-mode switch (#86), editable mid-run
+	PlanQuietMode        bool                   `json:"plan_quiet_mode"`        // planner quiet-mode switch (#86), editable mid-run: read it with QuietModeEnabled
 	CoverageEnabled      bool                   `json:"coverage_enabled"`       // asset coverage feature switch (fixed at creation, on by default)
 	TaskMode             string                 `json:"task_mode"`              // "goal" (default) or "coverage" (Active-SLAM frontier)
 	CoverageProfile      string                 `json:"coverage_profile,omitempty"`
@@ -190,6 +190,42 @@ func (t *Task) updateLifecycle(update func(*taskLifecycleState)) {
 	t.CompanyIDs = append(t.CompanyIDs[:0], state.CompanyIDs...)
 	t.CategoryID = cloneInt64Ptr(state.CategoryID)
 	t.CategoryName = state.CategoryName
+	t.lifecycleMu.Unlock()
+}
+
+// CurrentGoal returns the task goal. RetargetTask rewrites it while the planner,
+// workers and handlers read it, so concurrent readers use this accessor (guarded
+// by lifecycleMu) instead of the Goal field.
+func (t *Task) CurrentGoal() string {
+	if t == nil {
+		return ""
+	}
+	t.lifecycleMu.RLock()
+	defer t.lifecycleMu.RUnlock()
+	return t.Goal
+}
+
+func (t *Task) setGoal(goal string) {
+	t.lifecycleMu.Lock()
+	t.Goal = goal
+	t.lifecycleMu.Unlock()
+}
+
+// QuietModeEnabled reports the planner quiet-mode switch (#86). It is toggled
+// through the API mid-run while the planner loop reads it, so it is guarded by
+// lifecycleMu like the other live-editable fields.
+func (t *Task) QuietModeEnabled() bool {
+	if t == nil {
+		return false
+	}
+	t.lifecycleMu.RLock()
+	defer t.lifecycleMu.RUnlock()
+	return t.PlanQuietMode
+}
+
+func (t *Task) setQuietMode(on bool) {
+	t.lifecycleMu.Lock()
+	t.PlanQuietMode = on
 	t.lifecycleMu.Unlock()
 }
 
@@ -1382,7 +1418,7 @@ func (m *Manager) UpdateTaskMetadata(taskID string, patch pgdb.TaskPatch) (*Task
 	})
 	// Live switch (#86): runRound reads the flag per round, so the next
 	// planning round (edge or heartbeat) already respects the new value.
-	task.PlanQuietMode = updated.PlanQuietMode
+	task.setQuietMode(updated.PlanQuietMode)
 	// Turbo: the committed flag is what a decision is checked against, so a
 	// switch off holds from the commit above even before this store.
 	task.turbo.Store(updated.Turbo)
