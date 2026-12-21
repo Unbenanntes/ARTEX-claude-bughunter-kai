@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -32,6 +33,10 @@ import (
 //	warn:<used> / overage         a rate_limit event (allowed_warning at that utilization /
 //	                              served from extra usage), then a text turn
 //	crash                         message_start, then the process exits
+//	stderrcrash:<text>            <text> on stderr, then the process exits
+//	huge:<n>                      a text turn whose delta is n bytes long
+//	child                         starts a child process that sleeps (as a CLI would), then
+//	                              a text turn "child <pid>"
 //	hang                          message_start, then nothing until interrupt
 //	desync:<text>                 a text turn, then the session is closed while idle
 //	localfail:<kind>              a turn_error of that kind with no HTTP status, every time
@@ -48,9 +53,17 @@ import (
 // A continue with tool results is answered "results: id=text; ...". Every
 // command received is appended to the log file the test reads back. With
 // ARTEX_CLAUDE_BRIDGE_FAKE_ENV set, each start also appends the login it was
-// given (CLAUDE_CODE_OAUTH_TOKEN) to that file.
+// given (CLAUDE_CODE_OAUTH_TOKEN) to that file. ARTEX_CLAUDE_BRIDGE_FAKE_READY_DELAY
+// delays the ready line by that duration.
 func init() {
+	if os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE_CHILD") == "1" {
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
 	if os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE") == "1" {
+		if d, err := time.ParseDuration(os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE_READY_DELAY")); err == nil {
+			time.Sleep(d)
+		}
 		if p := os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE_ENV"); p != "" {
 			recordFakeBridgeLogin(p)
 		}
@@ -218,6 +231,20 @@ func runFakeBridge(in io.Reader, out io.Writer, logPath string) int {
 		case directive == "crash":
 			stream(c.Session, c.Turn, map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_" + c.Turn, "usage": usage}})
 			os.Exit(3)
+		case strings.HasPrefix(directive, "stderrcrash:"):
+			fmt.Fprintln(os.Stderr, strings.TrimPrefix(directive, "stderrcrash:"))
+			os.Exit(3)
+		case strings.HasPrefix(directive, "huge:"):
+			n, _ := strconv.Atoi(strings.TrimPrefix(directive, "huge:"))
+			text(c.Session, c.Turn, strings.Repeat("x", 2*n))
+		case directive == "child":
+			child := exec.Command(os.Args[0], "-test.run=^$")
+			child.Env = append(os.Environ(), "ARTEX_CLAUDE_BRIDGE_FAKE_CHILD=1")
+			if err := child.Start(); err != nil {
+				text(c.Session, c.Turn, "no child: "+err.Error())
+				return
+			}
+			text(c.Session, c.Turn, fmt.Sprintf("child %d", child.Process.Pid))
 		case directive == "hang":
 			stream(c.Session, c.Turn, map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_" + c.Turn, "usage": usage}})
 			s.hung = c.Turn

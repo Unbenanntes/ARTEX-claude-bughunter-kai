@@ -506,7 +506,7 @@ func (p *claudeBridgeProvider) turn(ctx context.Context, proc *bridgeProc, t bri
 	}
 	acc := llm.NewAccumulator()
 	for {
-		ev, err := sub.next(ctx)
+		ev, err := sub.next(ctx, nil)
 		if err != nil {
 			p.account(s, acc.Usage) // before the close log below
 			if ctx.Err() != nil {
