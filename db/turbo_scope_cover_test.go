@@ -63,3 +63,14 @@ func TestGrantsCoverScope(t *testing.T) {
 		t.Error("an empty grant set covered a keyword")
 	}
 }
+
+// Turbo never approves a company entry, even one an operator grant covers:
+// a company link opens every asset of that company in the shared library.
+func TestTurboNeverApprovesCompanyScope(t *testing.T) {
+	if taskScopeAllowedForTurbo(nil, "company", "", "", "42", nil) {
+		t.Fatal("Turbo may approve a company scope entry")
+	}
+	if !taskScopeAllowedForTurbo(nil, "keyword", "", "", "acme", nil) {
+		t.Fatal("keyword entries changed behaviour")
+	}
+}

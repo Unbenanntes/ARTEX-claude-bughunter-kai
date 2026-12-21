@@ -1,6 +1,6 @@
 # Every option: image digest, pull secret, recording proxy, RuntimeClass,
 # PriorityClass, ReadWriteMany, external database, IPv6 cluster CIDRs, ingress
-# with TLS, an API server outside the cluster ranges.
+# with TLS, an API server outside the cluster ranges, a ResourceQuota.
 images:
   tag: "0.8.0"
   worker:
@@ -54,3 +54,8 @@ ingress:
   tls:
     - hosts: [artex.example.com]
       secretName: artex-tls
+resourceQuota:
+  enabled: true
+  hard:
+    pods: "40"
+    requests.storage: 200Gi

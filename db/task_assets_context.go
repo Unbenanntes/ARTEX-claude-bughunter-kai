@@ -134,6 +134,24 @@ target AS (
      OR a.company_id IN (SELECT company_id FROM task_companies)
 )`
 
+// TaskScopeCompanyIDs returns the companies a task (with its direct source
+// tasks) is linked to through its operator-approved scope: approved company
+// rows, plus the companies that own assets inside the approved scope
+// (scopeTargetCTE). The agent-facing list_companies uses it so an agent inside
+// a task sees only its own program's companies, not the whole library.
+func (s *AssetStore) TaskScopeCompanyIDs(taskID int64) ([]int64, error) {
+	if taskID <= 0 {
+		return nil, nil
+	}
+	return queryList(s.db, scanInt64, `WITH `+scopeTargetCTE+`
+SELECT company_id FROM (
+  SELECT company_id FROM task_companies
+  UNION
+  SELECT a.company_id FROM assets a JOIN target ON target.id=a.id WHERE a.company_id IS NOT NULL
+) linked
+ORDER BY company_id`, taskID)
+}
+
 // ListTaskScopeWithSources returns the current task's scope followed by the
 // scopes of its direct source tasks. TaskScope.TaskID preserves provenance.
 func (s *AssetStore) ListTaskScopeWithSources(taskID int64) ([]TaskScope, error) {

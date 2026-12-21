@@ -22,7 +22,8 @@ const (
 // checkScopePrefix refuses an IP or CIDR an operator asks to approve as scope
 // when it overlaps the hard never-list (sandbox.IsNeverAllowedPrefix: loopback,
 // unspecified, link-local, cloud metadata, management overlays and their
-// IPv4-mapped or NAT64 forms), which the egress proxies refuse whatever the
+// IPv4-mapped or NAT64 forms) or, in Kubernetes, the cluster's own ranges
+// (sandbox.SetPanelClusterCIDRs), which the egress proxies refuse whatever the
 // scope, or when it is wider than minScopePrefixBitsV4/V6.
 func checkScopePrefix(pfx netip.Prefix) error {
 	if a := pfx.Addr(); a.Is4In6() && pfx.Bits() >= 96 {
@@ -31,6 +32,9 @@ func checkScopePrefix(pfx netip.Prefix) error {
 	pfx = pfx.Masked()
 	if sandbox.IsNeverAllowedPrefix(pfx) {
 		return fmt.Errorf("scope %s overlaps a range no task scope may open (loopback, unspecified, link-local, cloud metadata, management networks or their IPv4-mapped/NAT64 forms)", pfx)
+	}
+	if sandbox.OverlapsPanelClusterCIDRs(pfx) {
+		return fmt.Errorf("scope %s overlaps the Kubernetes cluster's own ranges (pod, service or node CIDRs or the API server, %s), which no task scope may open", pfx, sandbox.EnvKubeClusterCIDRs)
 	}
 	minBits := minScopePrefixBitsV6
 	if pfx.Addr().Is4() {

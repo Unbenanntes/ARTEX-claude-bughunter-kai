@@ -287,7 +287,15 @@ type PanelConfig struct {
 	Mode        string
 	RunnerURL   string
 	RunnerToken string
+	// ClusterCIDRs is ARTEX_KUBE_CLUSTER_CIDRS on the panel (Helm sets it to
+	// the same list as the runner's): pass it to SetPanelClusterCIDRs.
+	ClusterCIDRs []string
 }
+
+// EnvKubeClusterCIDRs lists the Kubernetes pod, service and node CIDRs and the
+// API server addresses, read by the runner (kube.go) and the panel
+// (PanelConfigFromEnv, SetPanelClusterCIDRs).
+const EnvKubeClusterCIDRs = "ARTEX_KUBE_CLUSTER_CIDRS"
 
 // ModeFromEnv reads ARTEX_SANDBOX. Unset/empty defaults to "required".
 func ModeFromEnv() (string, error) {
@@ -326,7 +334,8 @@ func CheckRunnerToken(token string) error {
 	return nil
 }
 
-// PanelConfigFromEnv parses panel sandbox env vars (ARTEX_SANDBOX, ARTEX_RUNNER_URL, ARTEX_RUNNER_TOKEN).
+// PanelConfigFromEnv parses panel sandbox env vars (ARTEX_SANDBOX, ARTEX_RUNNER_URL, ARTEX_RUNNER_TOKEN,
+// ARTEX_KUBE_CLUSTER_CIDRS).
 func PanelConfigFromEnv() (PanelConfig, error) {
 	mode, err := ModeFromEnv()
 	if err != nil {
@@ -341,9 +350,10 @@ func PanelConfigFromEnv() (PanelConfig, error) {
 		return PanelConfig{}, err
 	}
 	return PanelConfig{
-		Mode:        mode,
-		RunnerURL:   strings.TrimRight(u, "/"),
-		RunnerToken: token,
+		Mode:         mode,
+		RunnerURL:    strings.TrimRight(u, "/"),
+		RunnerToken:  token,
+		ClusterCIDRs: ParseCSV(os.Getenv(EnvKubeClusterCIDRs)),
 	}, nil
 }
 

@@ -1460,6 +1460,36 @@ type intentItem struct {
 	WaitForLease bool              `json:"wait_for_lease,omitempty"`
 }
 
+// checkIntentAssetsInScope refuses asset ids outside the task's approved scope
+// (GetByIDsInScope: the current task plus its direct source tasks). Without a
+// task context or an asset store there is nothing to check against; the worker
+// side (loadIntentAssets) fails closed in that case.
+func (t *ToolSet) checkIntentAssetsInScope(ids []int64) error {
+	if t.as == nil || t.taskID <= 0 || len(ids) == 0 {
+		return nil
+	}
+	in, err := t.as.GetByIDsInScope(t.taskID, ids)
+	if err != nil {
+		return fmt.Errorf("asset scope check failed: %w", err)
+	}
+	ok := make(map[int64]bool, len(in))
+	for _, a := range in {
+		if a != nil {
+			ok[a.ID] = true
+		}
+	}
+	var out []string
+	for _, id := range ids {
+		if !ok[id] {
+			out = append(out, strconv.FormatInt(id, 10))
+		}
+	}
+	if len(out) > 0 {
+		return fmt.Errorf("asset_ids [%s] are not in this task's approved scope (or do not exist): use only ids returned by list_assets / list_untested_assets for this task, or leave asset_ids empty; nothing was created", strings.Join(out, ", "))
+	}
+	return nil
+}
+
 // addOneIntent creates one intent node, links its upstream lineage, and returns the id.
 // Constraint: an intent may anchor only on confirmed knowledge — every parent_id must
 // be an existing fact/finding node (cannot attach to other intents/goals/hints). Leave
@@ -1500,6 +1530,14 @@ func (t *ToolSet) addOneIntent(it intentItem) (int64, error) {
 		priority = 5
 	}
 	anchors := pidList(it.AssetIDs)
+	// Scope: asset_ids must belong to this task's (or a direct source task's)
+	// operator-approved scope. The asset library is global and shared across
+	// companies, and the worker that runs this intent is shown the anchored
+	// assets in full (auth, params), so an id the model picked up from target
+	// content must not reach another program's asset.
+	if err := t.checkIntentAssetsInScope(anchors); err != nil {
+		return 0, err
+	}
 	// Asset interception: if the assets bound to an intent hit the system's asset
 	// interception rules, the intent is forbidden from being dispatched.
 	if t.as != nil && len(anchors) > 0 {

@@ -219,6 +219,17 @@
         "apiServerCIDRs": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/definitions/cidr" } }
       }
     },
+    "resourceQuota": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "hard": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "integer"] }
+        }
+      }
+    },
     "ingress": {
       "type": "object",
       "additionalProperties": false,

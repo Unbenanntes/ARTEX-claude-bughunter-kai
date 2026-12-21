@@ -164,7 +164,9 @@ sandbox:
     memoryLimit: 2Gi
   # Required. The cluster's pod, service and node CIDRs (IPv4 and IPv6,
   # network address form). No task scope can open them, nor their NAT64 forms,
-  # and the panel's egress excepts them. List the node CIDR too: without it a
+  # and the panel's egress excepts them. The panel also gets them (with
+  # apiServerCIDRs, as ARTEX_KUBE_CLUSTER_CIDRS): its own tools refuse them and
+  # it refuses operator scope that overlaps them. List the node CIDR too: without it a
   # scope such as 172.16.0.0/12 reaches the kubelet of every node. To find them:
   #   pod CIDRs:     kubectl get nodes -o jsonpath='{.items[*].spec.podCIDRs}'
   #                  (per node; list the cluster-wide range they come from)
@@ -206,6 +208,12 @@ persistence:
   # (NFS, CephFS, EFS, ...) lets task pods run anywhere. The runner chowns
   # each task directory to uid 10001, so NFS needs no_root_squash. With
   # existingClaim, set accessMode to the claim's mode.
+  # There is no per-task size limit: one task's workspace can fill the claim
+  # for every task and for the egress audit logs. Size it for the tasks that
+  # run at once and alert on its usage, or back it with a filesystem that
+  # enforces directory (project) quotas, such as XFS prjquota, per tasks/<id>.
+  # A worker's own writable layer and memory volumes are capped (1Gi
+  # ephemeral-storage).
   sandbox:
     existingClaim: ""
     size: 20Gi
@@ -271,6 +279,23 @@ networkPolicy:
   # it, allow it with a CiliumNetworkPolicy (toEntities: kube-apiserver).
   # At most 8.
   apiServerCIDRs: []
+
+# Optional ResourceQuota for the release namespace (off by default). The
+# runner creates two pods, one Service and two NetworkPolicies per running
+# task; the defaults below allow about 25 at once beside the chart's own
+# objects. Keys on cpu, memory or ephemeral-storage make the API server refuse
+# every pod in the namespace that does not set that resource: task pods set
+# CPU and memory limits (workers also ephemeral-storage), the panel, runner,
+# database and world model take theirs from their resources values, so set
+# those first. A quota does not limit what a task writes inside the shared
+# sandbox volume.
+resourceQuota:
+  enabled: false
+  hard:
+    pods: "60"
+    services: "40"
+    count/networkpolicies.networking.k8s.io: "80"
+    persistentvolumeclaims: "8"
 
 ingress:
   enabled: false
