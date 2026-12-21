@@ -158,8 +158,14 @@ func (s *Server) delegateToTask(ctx context.Context, in json.RawMessage, pick fu
 		TaskID string `json:"task_id"`
 	}
 	_ = json.Unmarshal(in, &head)
-	if strings.TrimSpace(head.TaskID) == "" {
+	head.TaskID = strings.TrimSpace(head.TaskID)
+	if head.TaskID == "" {
 		return actool.Errorf("task_id is required"), nil
+	}
+	// A run inside a task may only address its own task and its declared
+	// sources (orchestration_scope.go); operator-facing runs are unrestricted.
+	if err := s.checkCrossTaskAccess(ctx, head.TaskID); err != nil {
+		return actool.Errorf(err.Error()), nil
 	}
 	t, ok := s.m.Task(head.TaskID)
 	if !ok {
@@ -275,7 +281,7 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			"description":            strParam("task description (short title)"),
 			"goal":                   strParam("task goal (what to achieve)"),
 			"parent_ref":             strParam("optional: parent task id (for parent-child linking)"),
-			"source_task_ids":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": fmt.Sprintf("optional: ids of source tasks to inherit read-only (at most %d). The subtask may read the assets/conclusions those tasks already explored as its starting point; unlike parent_ref's plain parent-child pointer, this is content inheritance.", db.MaxTaskSourceCount)},
+			"source_task_ids":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": fmt.Sprintf("optional: ids of source tasks to inherit read-only (at most %d). The subtask may read the assets/conclusions those tasks already explored as its starting point; unlike parent_ref's plain parent-child pointer, this is content inheritance. Called from inside a task, only the current task, its source tasks or a task of the same company are accepted; with company_ids, every source must belong to one of those companies.", db.MaxTaskSourceCount)},
 			"company_ids":            map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": fmt.Sprintf("optional: ids of companies to link to this task at creation (at most %d). Populates task_scope from the linked companies and makes the task visible in company-filtered views.", db.MaxTaskCompanyCount)},
 			"llm_profile_id":         map[string]any{"type": "integer", "description": "optional: the LLM profile id this subtask's planner/worker uses (see list_llm_profiles); empty inherits the parent task, then falls back to the global active profile"},
 			"timeout_seconds":        map[string]any{"type": "integer", "description": "optional: task-level timeout (seconds). When it fires, a graceful wrap-up runs and the task enters the timeout terminal state; empty or 0 = the operator's default deadline (no time limit when none is configured)"},
@@ -322,6 +328,10 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			companyIDs, err := db.NormalizeTaskCompanyIDs(a.CompanyIDs)
 			if err != nil {
 				return actool.Errorf(fmt.Sprintf("invalid linked companies: at most %d valid companies may be selected", db.MaxTaskCompanyCount)), nil
+			}
+			// Inheritance must not carry one program's data into another's task.
+			if err := s.checkSpawnSources(ctx, sourceIDs, companyIDs); err != nil {
+				return actool.Errorf(err.Error()), nil
 			}
 			// LLM profile resolution: explicit id > inherit parent's pin > active(nil).
 			var pin *int64
@@ -405,11 +415,15 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 func (s *Server) toolPauseTask() actool.CoreTool {
 	return wrTool("pause_task", "Pause the given task by stopping its active planner and worker loops while preserving all graph progress and artifacts. Reversible via operator resume or adding a new goal with set_goals.",
 		objSchema(map[string]any{"task_id": strParam("the id of the task to pause")}, "task_id"),
-		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
 			var a struct {
 				TaskID string `json:"task_id"`
 			}
 			_ = json.Unmarshal(in, &a)
+			a.TaskID = strings.TrimSpace(a.TaskID)
+			if err := s.checkCrossTaskAccess(ctx, a.TaskID); err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
 			t, ok := s.m.Task(a.TaskID)
 			if !ok {
 				return actool.Errorf("task not found: " + a.TaskID), nil
