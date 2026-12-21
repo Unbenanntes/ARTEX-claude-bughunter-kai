@@ -91,6 +91,9 @@ describe("open and plain text turn", () => {
     assert.equal(env.PATH, "/bin");
     assert.equal(env.ENABLE_CLAUDEAI_MCP_SERVERS, "false");
     assert.equal(env.ENABLE_TOOL_SEARCH, "false");
+    for (const name of ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "DISABLE_AUTOUPDATER"]) {
+      assert.equal(env[name], "1", `${name} keeps the CLI to inference traffic`);
+    }
     assert.equal(env.CLAUDE_CODE_MAX_OUTPUT_TOKENS, "4096");
     assert.equal(env.CLAUDE_AUTO_BACKGROUND_TASKS, undefined);
     assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, TOKEN);
@@ -583,6 +586,8 @@ describe("error classification", () => {
         CLAUDE_CONFIG_DIR: "/home/u/.claude",
         CLAUDE_SECURESTORAGE_CONFIG_DIR: "",
         CLAUDE_CODE_REMOTE_SESSION_ID: "r",
+        DISABLE_TELEMETRY: "0",
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "",
         HOME: "/h",
       },
       { oauthToken: TOKEN, configDir: "/tmp/private", proxy: "http://p:3128" },
@@ -592,6 +597,8 @@ describe("error classification", () => {
     assert.equal(env.ANTHROPIC_UNIX_SOCKET, undefined);
     assert.equal(env.CLAUDE_CODE_USE_BEDROCK, undefined);
     assert.equal(env.CLAUDE_CODE_REMOTE_SESSION_ID, undefined);
+    assert.equal(env.DISABLE_TELEMETRY, "1", "an inherited value cannot turn telemetry back on");
+    assert.equal(env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, "1");
     assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, TOKEN);
     assert.equal(env.CLAUDE_CONFIG_DIR, "/tmp/private");
     assert.equal(env.CLAUDE_SECURESTORAGE_CONFIG_DIR, "/tmp/private");

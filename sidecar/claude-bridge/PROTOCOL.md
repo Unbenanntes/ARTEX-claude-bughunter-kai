@@ -81,6 +81,7 @@ Option semantics:
 - `max_output_tokens` sets `CLAUDE_CODE_MAX_OUTPUT_TOKENS` for the session.
 - `proxy` sets `HTTP_PROXY` and `HTTPS_PROXY` for the session's CLI API traffic when provided.
 - **Tool sandboxing**: Host tools are served via an in-process MCP server under `mcp__artex__<name>` with byte-identical JSON Schemas. All built-in Claude Code tools are disabled (`tools: []`) and redundantly denied by name (`disallowedTools` covering `BUILTIN_TOOL_NAMES` plus legacy aliases). Automatic context compaction and tool search are also disabled so the Go host retains full control of conversation history.
+- **Quiet CLI**: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1` and `DISABLE_AUTOUPDATER=1` are always set, so the CLI sends no telemetry, error reports, update checks or other non-essential requests; inherited values cannot override them.
 - **Refusal handling**: Built-in CLI refusal reactions are disabled (`CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1`, `CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1`, and `switchModelsOnFlag: false`) so only the Go host decides how to handle a refusal.
 
 ### `continue`
