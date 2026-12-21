@@ -70,6 +70,8 @@ export type CreateTaskForm = {
 export type CreateTaskOptions = {
   profiles: LLMProfile[];
   companies: Company[];
+  /** Deadline (seconds) the backend gives a task created without one (ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS); 0 = none. */
+  defaultTimeoutSeconds: number;
 };
 
 /** File upload (method 1): files are staged under drafts/<draftId>/uploads/ before the task is created. */
@@ -99,6 +101,7 @@ export type CreateTaskSheetAction =
   | { type: "credentialRemoved"; index: number }
   | { type: "profilesLoaded"; profiles: LLMProfile[] }
   | { type: "companiesLoaded"; companies: Company[] }
+  | { type: "defaultTimeoutLoaded"; seconds: number }
   | { type: "filesUploaded"; manifestLines: string[] }
   | { type: "taskCreated" };
 
@@ -127,7 +130,7 @@ export const initialCreateTaskForm: CreateTaskForm = {
 export const initialCreateTaskSheetState: CreateTaskSheetState = {
   open: false,
   form: initialCreateTaskForm,
-  options: { profiles: [], companies: [] },
+  options: { profiles: [], companies: [], defaultTimeoutSeconds: 0 },
   upload: { count: 0 },
   requests: createRequests(["upload", "create"]),
 };
@@ -174,6 +177,8 @@ export function createTaskSheetReducer(
       return { ...state, options: { ...state.options, profiles: action.profiles } };
     case "companiesLoaded":
       return { ...state, options: { ...state.options, companies: action.companies } };
+    case "defaultTimeoutLoaded":
+      return { ...state, options: { ...state.options, defaultTimeoutSeconds: action.seconds } };
     case "filesUploaded":
       return {
         ...withForm(state, { description: appendUploads(state.form.description, action.manifestLines) }),

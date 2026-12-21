@@ -879,6 +879,7 @@
   "Email": "邮件",
   "email or username": "邮箱或用户名",
   "Empty = no limit": "留空 = 不限时",
+  "Empty = default ({minutes} min); 0 = no limit": "留空 = 默认（{minutes} 分钟）；0 = 不限时",
   "Empty = use the default; {hint}.": "留空使用默认值；{hint}。",
   "Empty because of max_tokens truncation does not count (fix that by raising the output cap; resending just hits it again).": "因 max_tokens 截断而没有内容的不算（那要靠调高输出上限解决，重发只会再撞一次）。",
   "Empty directory": "空目录",

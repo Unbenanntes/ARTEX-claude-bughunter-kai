@@ -105,14 +105,17 @@ var localNetworks = func() []localNetwork {
 // PanelNeverPrefixes is the never-list of an egress policy enforced in the
 // panel process (WebFetch, HTTP custom tools, wire tools, target fingerprint,
 // shared-browser navigation): neverCIDRs, panelTransitionNever, the panel's own
-// interface networks, and the NAT64 forms of the denied IPv4 ranges. The
+// interface networks, its gateways and the Docker host's addresses
+// (panelGateways, each as a single address), and the NAT64 forms of the denied
+// IPv4 ranges. The
 // runner's proxies get the same hard deny from ARTEX_NEVER_CIDRS; panel tools
 // dial from the panel's own network namespace, so its subnets (in Docker, the
 // bridge networks it is attached to and their gateways, addresses of the host)
 // take the place of the runner's Docker networks. A private interface network
 // is denied whole; a public or point-to-point (VPN) one only by the panel's own
-// address on it, so a scope can still open its neighbours. Interfaces are read
-// on every call: a network attached later is found the next time.
+// address on it, so a scope can still open its neighbours. Interfaces, routes
+// and /etc/hosts are read on every call: a network attached later is found the
+// next time.
 func PanelNeverPrefixes() []netip.Prefix {
 	never := mustParsePrefixes(neverCIDRs)
 	add := func(p netip.Prefix) {
@@ -130,6 +133,9 @@ func PanelNeverPrefixes() []netip.Prefix {
 		} else {
 			add(netip.PrefixFrom(addr, n.prefix.Bits()).Masked())
 		}
+	}
+	for _, a := range panelGateways() {
+		add(netip.PrefixFrom(a, a.BitLen()))
 	}
 	never, _ = withNAT64Never(never, nil)
 	if exempt := panelNeverExempt.Load(); exempt != nil {

@@ -288,6 +288,9 @@ type Traffic struct {
 	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn),
 	// so no host escapes it. Hot-swappable at runtime via SetUpstreamProxy.
 	upstream atomic.Pointer[url.URL]
+	// tunnelHostCheck is the task policy's verdict on a request inside a TLS
+	// tunnel that names another host than the tunnel target (tunnel_host.go).
+	tunnelHostCheck atomic.Pointer[TunnelHostCheck]
 	// Upstream routes of the client connections (capture.go). conns maps the
 	// peer address of each live client connection to its ClientConn.Id, and
 	// routes maps that id to the connection's *upstreamRoute once its first
@@ -480,9 +483,12 @@ func Open(dir, addr string) (*Traffic, error) {
 	// transparently so the request still reaches the target instead of being killed.
 	p.SetShouldInterceptRule(func(req *http.Request) bool {
 		route, err := t.route(req)
-		if err != nil || route.verifyTargetTLS {
+		if err != nil || route.verifyTargetTLS || route.chained {
 			// Fingerprints must remain visible to the recorder. An undecided route
 			// also stays intercepted rather than falling into a raw TLS tunnel.
+			// So does a sandbox worker's chained connection: only an intercepted
+			// tunnel has each request checked (innerRequestRoute), and a worker
+			// could otherwise get a host marked for passthrough on purpose.
 			return true
 		}
 		return !t.tunneling(hostOnly(req.Host))

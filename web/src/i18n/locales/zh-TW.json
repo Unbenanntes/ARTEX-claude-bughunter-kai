@@ -879,6 +879,7 @@
   "Email": "郵件",
   "email or username": "郵箱或使用者名稱",
   "Empty = no limit": "留空 = 不限時",
+  "Empty = default ({minutes} min); 0 = no limit": "留空 = 預設（{minutes} 分鐘）；0 = 不限時",
   "Empty = use the default; {hint}.": "留空使用預設值；{hint}。",
   "Empty because of max_tokens truncation does not count (fix that by raising the output cap; resending just hits it again).": "因 max_tokens 截斷而沒有內容的不算（那要靠調高輸出上限解決，重發只會再撞一次）。",
   "Empty directory": "空目錄",

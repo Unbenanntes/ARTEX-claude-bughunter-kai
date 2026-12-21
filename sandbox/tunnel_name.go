@@ -319,6 +319,13 @@ func tunnelNameAllowed(pol *EgressPolicy, target, name string) bool {
 	return pol.HostInScope(name)
 }
 
+// TunnelNameAllowed is tunnelNameAllowed for a check made outside this
+// package: the recording proxy asks it about each request it reads from an
+// intercepted tunnel, where this package only sees the first.
+func (p *EgressPolicy) TunnelNameAllowed(target, name string) bool {
+	return tunnelNameAllowed(p, target, name)
+}
+
 // checkTunnelName reads the first bytes the client sends into a tunnel to
 // host:port and refuses the tunnel when they name another host the policy
 // does not allow: the SNI of a TLS ClientHello, or the Host of an HTTP/1

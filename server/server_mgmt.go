@@ -936,14 +936,19 @@ func (s *Server) pgResetTool(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
-	// orchestration/platform tools (auto agent) — default-bind to "auto".
-	autoAgents, _ := json.Marshal([]string{"auto"})
-	for _, t := range append(s.orchestrationTools(), s.platformTools()...) {
+	// orchestration tools (auto agent) default-bind to "auto"; platform tools to
+	// platformToolDefaultAgents (the persistence tools to nobody).
+	orchestration := s.orchestrationTools()
+	for i, t := range append(orchestration, s.platformTools()...) {
 		if t.Name() != key {
 			continue
 		}
+		bindings := json.RawMessage(`["auto"]`)
+		if i >= len(orchestration) {
+			bindings = platformToolDefaultAgents(key)
+		}
 		schema, _ := json.Marshal(t.InputSchema())
-		if err := pg.UpsertToolForce(t.Name(), t.Description(), schema, autoAgents); err != nil {
+		if err := pg.UpsertToolForce(t.Name(), t.Description(), schema, bindings); err != nil {
 			writeErr(w, 500, err.Error())
 			return
 		}

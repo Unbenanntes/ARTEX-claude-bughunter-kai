@@ -26,7 +26,10 @@ const paceWaitMax = 30 * time.Second
 // including those inside its tunnel, is then paced by the current noise
 // profile before it goes upstream. Unmarked connections are not paced here.
 // A plain-HTTP request for another host than the client connection's upstream
-// connection is sent on a connection of its own (otherUpstream).
+// connection is sent on a connection of its own (otherUpstream); on a
+// connection with a policy leg, so is any request that connection cannot carry
+// to the host it names, and a request inside a TLS tunnel for a host the task
+// policy does not allow is refused (innerRequestRoute).
 func (s *sink) Requestheaders(f *mproxy.Flow) {
 	if f.Request == nil || f.ConnContext == nil || f.ConnContext.ClientConn == nil {
 		return
@@ -45,6 +48,7 @@ func (s *sink) Requestheaders(f *mproxy.Flow) {
 	if f.Request.Method == http.MethodConnect || f.Request.URL == nil {
 		return
 	}
+	separate := otherUpstream(f)
 	if s.t != nil {
 		var r *upstreamRoute
 		if route, ok := s.t.routes.Load(id); ok {
@@ -65,10 +69,21 @@ func (s *sink) Requestheaders(f *mproxy.Flow) {
 				}
 			}
 		}
+		var refuse bool
+		var target string
+		if separate, refuse, target = s.t.innerRequestRoute(f, r); refuse {
+			// The deny is logged here: no upstream connection is opened, so the
+			// policy leg never sees the request.
+			slog.Warn("[traffic] refused a request inside a tunnel: it names a host that is neither the tunnel target nor allowed by the task policy",
+				"task", r.taskID, "target", target, "host", f.Request.URL.Hostname(), "decision", "deny_inner_host_mismatch")
+			f.Response = &mproxy.Response{StatusCode: http.StatusForbidden, Header: http.Header{"Content-Type": {"text/plain; charset=utf-8"}},
+				Body: []byte("egress denied: the request names a host that is neither the tunnel target nor in the task scope\n")}
+			return
+		}
 		s.t.rememberFingerprintFlow(f)
 		s.t.rememberFlowTask(f)
 	}
-	if otherUpstream(f) {
+	if separate {
 		f.UseSeparateClient = true
 	}
 	if _, marked := s.paced.Load(id); marked {

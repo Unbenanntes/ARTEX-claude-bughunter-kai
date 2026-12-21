@@ -879,6 +879,7 @@
   "Email": "Email",
   "email or username": "email atau nama pengguna",
   "Empty = no limit": "Kosong = tanpa batas",
+  "Empty = default ({minutes} min); 0 = no limit": "Kosong = bawaan ({minutes} mnt); 0 = tanpa batas",
   "Empty = use the default; {hint}.": "Kosong = gunakan bawaan; {hint}.",
   "Empty because of max_tokens truncation does not count (fix that by raising the output cap; resending just hits it again).": "Kosong karena pemotongan max_tokens tidak dihitung (atasi dengan menaikkan batas output; mengirim ulang hanya akan mengenainya lagi).",
   "Empty directory": "Direktori kosong",

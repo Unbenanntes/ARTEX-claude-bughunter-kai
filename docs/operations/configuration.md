@@ -163,6 +163,17 @@ call fails with the same error three times (`ARTEX_FAILLOOP_REPEAT`, same defaul
 an `ExecuteExtraTool` or MCP failure is counted under the inner tool name. Neither knob changes
 Bash or WebFetch matching.
 
+### Default task deadline
+
+`ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS` (`.env.example`: 14400, 4 hours; unset or `0` = none) is
+the deadline of a task created without one: `timeout_seconds` omitted or `0` in
+`POST /api/tasks`, an empty timeout field in the console, or an agent's `spawn_task`. When it
+expires the task winds down like any timed-out task. An operator who wants one task without a
+deadline enters `0` in the console's timeout field, which sends `timeout_seconds: -1`; a negative
+value from `spawn_task` takes the default instead, so an agent cannot lift it. The default is
+applied at creation and does not change existing tasks; a running task's deadline can be
+extended or removed from the console.
+
 ### Run budgets
 
 Off by default. `ARTEX_TASK_BUDGET_TOKENS` / `ARTEX_TASK_BUDGET_TURNS` cap a
