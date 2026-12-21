@@ -45,6 +45,9 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+# go.mod replaces Norma (and its terminal emulator) with the patched copies under
+# third_party/; go mod download reads their go.mod, so they must be here first.
+COPY third_party/ ./third_party/
 RUN go mod download
 COPY . .
 # Reuse the frontend built above; scripts/build.sh skips its own frontend step.

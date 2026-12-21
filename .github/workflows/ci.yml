@@ -124,8 +124,11 @@ jobs:
           )
           psql "$ARTEX_PG_DSN" -X -v ON_ERROR_STOP=1 -c 'SELECT version()'
       - name: gofmt
+        # third_party/ holds vendored modules kept byte-identical to their
+        # upstream release outside the patched lines (third_party/norma/PATCHES.md),
+        # so a re-sync diff shows only real changes; they are not reformatted here.
         run: |
-          files=$(gofmt -l $(git ls-files '*.go'))
+          files=$(gofmt -l $(git ls-files '*.go' ':!:third_party/**'))
           if [ -n "$files" ]; then echo "gofmt required:"; echo "$files"; exit 1; fi
       - name: Check Go module files and cached dependencies
         run: |
@@ -166,6 +169,14 @@ jobs:
           psql "$SQL_DSN" -X -v ON_ERROR_STOP=1 -f scripts/sql/20261115-task-query-indexes.rollback.sql
       # The memory-budget test would count the race detector's own allocations.
       - run: go test ./traffic/hookvm
+      - name: vendored Norma and vt10x (third_party, own modules)
+        # go.mod replaces both with these directories, and ./... above stops at
+        # their go.mod files, so their patches are only tested here.
+        run: |
+          for m in third_party/norma third_party/vt10x; do
+            [ -f "$m/go.mod" ] || continue
+            (cd "$m" && go mod verify && go vet ./... && go test -race ./...)
+          done
 
   go-test:
     needs: changes

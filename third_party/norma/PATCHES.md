@@ -1,0 +1,43 @@
+# Patched Norma
+
+This directory is Norma, the agent loop library ARTEX is built on, with security patches on
+top. ARTEX's `go.mod` replaces `github.com/Autumn-27/norma` with this directory, so this
+copy, not a module download, is what ARTEX builds.
+
+- **Base:** `github.com/BaaRai/Norma v0.4.14` (tag `v0.4.14`, commit `d582d87`), module path
+  `github.com/Autumn-27/norma`. The import commit is a byte-for-byte copy of what the Go module
+  proxy serves for that version (`h1:MzJpsiBmbIofBSamk8YM5bZW9RPfXSvX6tyV4QK6iRc=`), checked with
+  `diff -r` against a fresh `go mod download`. Nothing was dropped: `examples/` builds with
+  Norma's own dependencies only.
+- **Why vendored:** the [December 2026 Norma review](../../docs/security/norma-review-2026-12.md)
+  and its container tests confirmed findings that need changes inside Norma. Each patch below
+  is one commit in ARTEX's history, with a regression test in this directory.
+- **Terminal emulator:** Norma's PTY tools use `github.com/hinshun/vt10x`, which panics and
+  loops on hostile escape sequences (N4). The patched copy lives in `../vt10x`; both this
+  `go.mod` and ARTEX's replace it there (a `replace` in a dependency's `go.mod` does not apply
+  to the module that imports it, so ARTEX needs its own).
+- **Formatting:** files are left as upstream wrote them. ARTEX's `gofmt` check skips
+  `third_party/`, so a re-sync diff shows only real changes. New and patched code is gofmt'd.
+
+## Patches
+
+| ID | Finding | Change | Files | Upstream-able |
+|---|---|---|---|---|
+
+## Re-syncing with upstream
+
+1. Pick the new base (a BaaRai/Norma tag, or an Autumn-27/Norma tag once the fork and upstream
+   converge) and download it in the pinned Go image:
+   `GOFLAGS=-mod=mod go mod download -json github.com/BaaRai/Norma@vX.Y.Z`.
+   Compare the `Sum` it prints with the checksum database (`sum.golang.org`).
+2. Produce the patch set: `git log --format='%h %s' -- third_party/norma third_party/vt10x`
+   lists the import commit and one commit per patch; `git diff <import-commit> HEAD --
+   third_party/norma` is the whole delta (this file included).
+3. Replace the directory with the new module bytes, commit that alone ("import vX.Y.Z
+   unmodified"), then re-apply each patch commit (`git cherry-pick`, or `git apply` of its diff)
+   and drop the ones upstream has fixed. Update the table above.
+4. Keep `module github.com/Autumn-27/norma` and the `replace` directives as they are. ARTEX's
+   `require github.com/Autumn-27/norma v0.4.11` names a version that exists only on the fork;
+   the directory replacement makes that number irrelevant, but never drop the `replace`.
+5. Run `go mod tidy` in ARTEX, then `go test -race ./...` here and in `../vt10x`, and ARTEX's
+   build and tests.
