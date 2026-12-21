@@ -30,17 +30,17 @@ function readPref<T extends string>(key: string, allowed: readonly T[], fallback
 
 export default function Layout({ children }: Readonly<{ children: ReactNode }>) {
   // Client-side auth gate — replaces the Next proxy/middleware that static export
-  // disables. No token → bounce to /login; render nothing until confirmed so no
+  // disables. No login marker → bounce to /login (the session itself is an
+  // HttpOnly cookie; an expired one shows up as a 401 that signs out); render nothing until confirmed so no
   // protected UI (or its API calls) flashes for a logged-out visitor.
   const [authed, setAuthed] = React.useState(false);
   React.useEffect(() => {
-    if (auth.getToken()) {
+    if (auth.isSignedIn()) {
       setAuthed(true);
     } else {
-      // When the client-side guard sees a logged-out state, the cookie must be cleared too: otherwise proxy.ts, going
-      // by "cookie exists" alone, would bounce us from /login back to the main UI and ping-pong with this guard
-      // in an infinite redirect → blank screen (triggered when cookie and localStorage disagree).
-      auth.clearToken();
+      // Clear the marker too, so proxy.ts (which goes by the marker alone) cannot bounce /login back here
+      // and ping-pong with this guard in an infinite redirect → blank screen.
+      auth.clearMarker();
       window.location.href = "/login";
     }
   }, []);

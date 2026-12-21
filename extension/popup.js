@@ -12,8 +12,15 @@ async function refreshState() {
   $("error").textContent = st.capturing ? "" : (st.lastError || "");
 }
 
+// tokenProblem returns why token must not be saved, or "" when it may. Only a
+// scoped API token (traffic:ingest) belongs here, never a console session.
+function tokenProblem(token) {
+  if (token === "" || token.startsWith("artex_pat_")) return "";
+  return "Use an API token with the traffic:ingest scope (System settings → API tokens in ARTEX); it starts with artex_pat_.";
+}
+
 // serverUrlProblem returns why url must not be saved, or "" when it may. The
-// session token and every captured request and response go to this URL, so
+// ingest token and every captured request and response go to this URL, so
 // plain http is only accepted for this machine (loopback), where nothing on
 // the network can read or alter it.
 function serverUrlProblem(url) {
@@ -34,20 +41,19 @@ function serverUrlProblem(url) {
     host === "[::1]";
   return loopback
     ? ""
-    : "Refusing plain http:// to a remote host: the token and captured traffic would cross the network unencrypted. Use https:// (for example through a TLS reverse proxy) or an SSH tunnel to localhost.";
+    : "Refusing plain http:// to a remote host: the ingest token and captured traffic would cross the network unencrypted. Use https:// (for example through a TLS reverse proxy) or an SSH tunnel to localhost.";
 }
 
 $("save").addEventListener("click", async () => {
   const serverUrl = $("serverUrl").value.trim();
-  const problem = serverUrlProblem(serverUrl);
+  const token = $("token").value.trim();
+  const problem = serverUrlProblem(serverUrl) || tokenProblem(token);
   if (problem) {
     $("error").textContent = problem;
     return;
   }
-  await chrome.storage.local.set({
-    serverUrl,
-    token: $("token").value.trim(),
-  });
+  $("error").textContent = "";
+  await chrome.storage.local.set({ serverUrl, token });
   $("save").textContent = "Saved ✓";
   setTimeout(() => ($("save").textContent = "Save settings"), 1200);
 });

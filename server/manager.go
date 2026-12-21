@@ -618,6 +618,16 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	m.interceptor.SetWorkerCommandExemptions(m.workerCommandGateEndpoints)
 	if proxyAddr != "" {
 		tr, err := traffic.Open(filepath.Join(dir, "traffic"), proxyAddr)
+		if err == nil {
+			// Captured headers are sealed at rest under the traffic store key,
+			// itself a secret setting sealed under the panel key. A key that
+			// cannot open the stored headers leaves the recorder off rather
+			// than recording beside history it cannot read.
+			if err = enableTrafficHeadEncryption(pg, tr); err != nil {
+				_ = tr.Close()
+				tr = nil
+			}
+		}
 		if err != nil {
 			log.Printf("[traffic] disabled: %v", err)
 		} else {
@@ -2794,4 +2804,17 @@ func (m *Manager) ClearTaskTimeout(id string) (bool, error) {
 	}
 	m.mu.Unlock()
 	return changed, nil
+}
+
+// enableTrafficHeadEncryption loads the traffic store key and seals the
+// captured header blocks of tr with it (traffic/headseal.go).
+func enableTrafficHeadEncryption(pg *pgdb.DB, tr *traffic.Traffic) error {
+	key, err := pg.TrafficStoreKey()
+	if err != nil {
+		return fmt.Errorf("captured-header encryption: %w", err)
+	}
+	if err := tr.EnableHeadEncryption(key); err != nil {
+		return fmt.Errorf("captured-header encryption: %w", err)
+	}
+	return nil
 }

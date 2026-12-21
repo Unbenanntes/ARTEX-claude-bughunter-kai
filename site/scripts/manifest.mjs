@@ -138,6 +138,7 @@ export const sections = [
           { src: "SECURITY.md", slug: "policy", label: l("Security policy", "安全策略"), origin: "upstream" },
           { src: "docs/security/security-review-2026-12.md", label: l("Security review (Dec 2026)", "安全审查（2026 年 12 月）"), origin: "fork" },
           { src: "docs/security/norma-review-2026-12.md", label: l("Norma review (Dec 2026)", "Norma 审查（2026 年 12 月）"), origin: "fork" },
+          { src: "docs/security/supplementary-review-2026-12.md", label: l("Supplementary review (Dec 2026)", "补充审查（2026 年 12 月）"), origin: "fork" },
           { src: "docs/security/hardening-changes.md", label: l("Hardening changes", "安全加固改动"), origin: "fork" },
         ],
       },

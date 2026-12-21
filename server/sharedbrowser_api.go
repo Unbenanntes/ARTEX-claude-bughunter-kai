@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Autumn-27/artex/agent"
 
 	"github.com/Autumn-27/artex/server/perm"
 )
@@ -47,6 +50,7 @@ func (s *Server) browserStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope := "operator"
+	var taskID int64
 	if r.Body != nil {
 		var req struct {
 			TaskID    int64  `json:"task_id"`
@@ -56,10 +60,27 @@ func (s *Server) browserStart(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case req.TaskID > 0:
 				scope = fmt.Sprintf("task-%d", req.TaskID)
+				taskID = req.TaskID
 			case strings.TrimSpace(req.SessionID) != "":
 				scope = "session-" + sanitizeProfileScope(req.SessionID)
 			}
 		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	if s.browser.remote() {
+		// The browser runs in a task's container, behind that task's proxy:
+		// it starts for a task, with the task's approved scope.
+		if taskID <= 0 || s.m == nil {
+			writeErr(w, 409, "with ARTEX_SANDBOX=required the shared browser runs in a task's sandbox: it starts when an agent run of the task uses a browser tool, or here with {\"task_id\": <id>}")
+			return
+		}
+		id := strconv.FormatInt(taskID, 10)
+		if t, ok := s.m.Task(id); !ok || t == nil {
+			writeErr(w, 404, "task not found")
+			return
+		}
+		ctx = agent.WithSandboxRunInfo(ctx, taskSandboxRunInfo(s.m.pg, s.m.dir, id))
 	}
 	proxy, caCertPath := "", ""
 	if s.m != nil && s.m.pg != nil {
@@ -72,8 +93,6 @@ func (s *Server) browserStart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
-	defer cancel()
 	if err := s.browser.Ensure(ctx, scope, proxy, caCertPath, ""); err != nil {
 		writeErr(w, 500, "start the shared browser: "+err.Error())
 		return
@@ -154,7 +173,7 @@ func (s *Server) browserStream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, "Unauthorized")
 		return
 	}
-	tok := extractToken(r) // checked again on every keep-alive
+	tok := s.extractToken(r) // checked again on every keep-alive
 	if s.browser == nil {
 		writeErr(w, 409, "the shared browser is turned off (opt-in via -shared-browser or ARTEX_SHARED_BROWSER=true)")
 		return

@@ -81,11 +81,23 @@ known to be HTTPS: directly over TLS, or via `X-Forwarded-Proto: https` from a t
 same list above enables it, so with nginx in front, the 443 server answers with HSTS after you set
 `ARTEX_TRUSTED_PROXIES`.
 
+## Session cookie
+
+The console's session is an `HttpOnly`, `SameSite=Strict` cookie set at login. Over HTTPS (the
+same rule as HSTS) it is `Secure` and named `__Host-artex_session`; over plain HTTP it is
+`artex_session`. Behind a TLS proxy, set `ARTEX_TRUSTED_PROXIES` so the server knows the
+request is HTTPS; otherwise the cookie is set without `Secure`. The proxy must pass `Cookie` and
+`Set-Cookie` through unchanged and must not strip the `X-ARTEX-CSRF` request header, which the
+console sends on every API call. Changing the scheme (moving from HTTP to HTTPS) signs every
+browser out once, because the cookie name changes.
+
 ## A separate origin for SSE
 
 Only when SSE needs a different origin from the page (e.g. a dedicated subdomain) should you set
 `NEXT_PUBLIC_SSE_BASE` **at build time** (it is baked into the static bundle during `next build`;
-setting it at container runtime has no effect).
+setting it at container runtime has no effect). The streams authenticate with the session cookie,
+which the browser sends to the console's own origin only, so a stream on another origin is
+refused with 401 unless that origin is the same as the console's.
 
 > [!WARNING]
 > The one-time setup token only guards the first account claim. Do not expose the console to the

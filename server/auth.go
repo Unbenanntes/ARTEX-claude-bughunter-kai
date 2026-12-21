@@ -275,8 +275,9 @@ func verifiedClaims(tokenStr string, key []byte, version int64) (*sessionClaims,
 	return claims, true
 }
 
-// sessionOK reports whether token is a live session (principalForToken). A
-// failed password version read or a failed session lookup rejects the token.
+// sessionOK reports whether token is a live session or API token
+// (principalForToken). A failed password version read or a failed session
+// lookup rejects the token.
 // Streams call it on every event and keep-alive, so a revoked session ends
 // them.
 func (s *Server) sessionOK(token string) bool {
@@ -284,7 +285,9 @@ func (s *Server) sessionOK(token string) bool {
 	return err == nil
 }
 
-// principalForToken returns the principal of token when it is a live session:
+// principalForToken returns the principal of token when it is a live session
+// or, for a token with the API token prefix, a live API token
+// (principalForAPIToken). A session is
 // a valid token for the password version this process has loaded, whose
 // session row is active and belongs to the user the token names (sub), or a
 // token from before session rows (legacyTokenOK) while ARTEX was enabled at
@@ -296,6 +299,9 @@ func (s *Server) sessionOK(token string) bool {
 // not a store error: only a login reads that state again, so a 503 would
 // leave the console waiting with no way back.
 func (s *Server) principalForToken(token string) (Principal, error) {
+	if isAPIToken(token) {
+		return s.principalForAPIToken(token)
+	}
 	if token == "" || s.pwdState.Load() == pwdUnreadable {
 		return Principal{}, errInvalidSession
 	}
@@ -615,24 +621,24 @@ func newSessionID() (string, error) {
 }
 
 // issueSession creates a session row for user u and returns a token that
-// carries its id and u's name. The row expires with the token. Expired rows
-// are deleted here too: login is rare and rate limited, so this keeps the
-// table small without a background job; a failed delete is logged and login
-// goes on.
-func (s *Server) issueSession(r *http.Request, u *db.User, version int64) (string, error) {
+// carries its id and u's name, with its expiry. The row expires with the
+// token. Expired rows are deleted here too: login is rare and rate limited,
+// so this keeps the table small without a background job; a failed delete is
+// logged and login goes on.
+func (s *Server) issueSession(r *http.Request, u *db.User, version int64) (string, time.Time, error) {
 	store := s.sessionStore()
 	if store == nil {
-		return "", errNoSessionStore
+		return "", time.Time{}, errNoSessionStore
 	}
 	if u.DisabledAt != nil {
-		return "", errAccountDisabled
+		return "", time.Time{}, errAccountDisabled
 	}
 	if _, err := store.DeleteExpiredSessions(); err != nil {
 		logSessionStoreError("deleting expired sessions", err)
 	}
 	jti, err := newSessionID()
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	// NumericDate keeps whole seconds; the row gets the same instant.
 	exp := time.Now().Add(jwtTTL).Truncate(time.Second)
@@ -640,12 +646,23 @@ func (s *Server) issueSession(r *http.Request, u *db.User, version int64) (strin
 		// db.ErrUserDisabled covers a missing user too; the caller read the
 		// user, so here it means disabled (or deleted) since then.
 		if errors.Is(err, db.ErrUserDisabled) {
-			return "", errAccountDisabled
+			return "", time.Time{}, errAccountDisabled
 		}
-		return "", err
+		return "", time.Time{}, err
 	}
 	// The only call of signSessionJWT: the row exists before the token.
-	return signSessionJWT(s.jwtKey, version, jti, u.Username, exp)
+	tok, err := signSessionJWT(s.jwtKey, version, jti, u.Username, exp)
+	return tok, exp, err
+}
+
+// sessionStarted answers a login or first-time setup that issued tok: the
+// token goes into the HttpOnly session cookie (setSessionCookies) and never
+// into the body, so no script in the console sees it. The body carries the
+// expiry only. Scripts that need a bearer credential create an API token.
+func (s *Server) sessionStarted(w http.ResponseWriter, r *http.Request, tok string, exp time.Time) {
+	s.setSessionCookies(w, r, tok, exp)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "expires_at": exp.UTC()})
 }
 
 var errAccountDisabled = errors.New("account is disabled")
@@ -722,19 +739,6 @@ func (s *Server) approver(r *http.Request) string {
 	return p.Username
 }
 
-// extractToken reads the JWT from Authorization: Bearer only. URLs must never
-// carry reusable session credentials, including for SSE. A cookie is never a
-// session either: the browser attaches cookies to requests a foreign page makes,
-// while a bearer token is put there by the caller. The console sends the bearer
-// header on every API call; its artex_token cookie only tells the Next.js
-// route guard (web/src/proxy.ts) that a login happened.
-func extractToken(r *http.Request) string {
-	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		return strings.TrimPrefix(h, "Bearer ")
-	}
-	return ""
-}
-
 // originMatchesRequest checks strictly whether the Origin header matches the
 // request's scheme and host:port, without trusting Sec-Fetch-Site. Used by
 // cors() before echoing Access-Control-Allow-Origin so a non-browser caller or
@@ -789,12 +793,14 @@ func isLoopbackHost(host string) bool {
 }
 
 // requireAuth resolves the request's principal (authenticate) and puts it in
-// the request context for h; without a valid session it answers 401, and 503
-// when the session store cannot be read. /api/auth/*, /api/health and
-// /api/ready are exempt: they get no principal here (requirePerm resolves one
-// for an authenticated route under those paths). The session is only ever
-// the bearer token (extractToken), so a foreign page cannot act with the
-// operator's session through a cookie the browser attaches on its own.
+// the request context for h; without a valid session it answers 401, 403 for
+// a cookie request that fails the CSRF check, and 503 when the session store
+// cannot be read. /api/auth/*, /api/health and /api/ready are exempt: they
+// get no principal here (requirePerm resolves one for an authenticated route
+// under those paths). The credential is the bearer header or the HttpOnly
+// session cookie (session_cookie.go); a cookie request is admitted only from
+// the console's own origin with the CSRF header, so a foreign page cannot act
+// with the cookie the browser attaches on its own.
 func (s *Server) requireAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -1030,12 +1036,12 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		issueSessionFailed(w, err)
 		return
 	}
-	tok, err := s.issueSession(r, u, version)
+	tok, exp, err := s.issueSession(r, u, version)
 	if err != nil {
 		issueSessionFailed(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"token": tok})
+	s.sessionStarted(w, r, tok, exp)
 }
 
 // POST /api/auth/change-password — changes the password of the request's
@@ -1050,6 +1056,10 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	p, err := s.authenticate(r)
 	if err != nil {
 		writeAuthError(w, err)
+		return
+	}
+	if p.Method == AuthAPIToken {
+		writeErr(w, 403, "An API token cannot change a password")
 		return
 	}
 	if wait := s.passwordChangeWait(r); wait > 0 {
@@ -1107,7 +1117,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	// revoked in the same transaction. The version is shared by all users, so
 	// this signs out every user, as before users existed. A failed write
 	// returns 500 and leaves the previous session valid. This response has no
-	// replacement token.
+	// replacement token, and clears the session cookie of a browser.
 	version, err := pg.RotatePassword(u.ID, string(newHash), s.passwordVersionKey())
 	if err != nil {
 		log.Printf("[auth] saving the password failed: %v", err)
@@ -1117,18 +1127,32 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	s.passwordChangeReset(r)
 	s.applyPasswordVersion(version)
 	s.sessCache.revokedAll()
+	// This session was revoked with the others; a browser drops its cookie
+	// now instead of on its next request.
+	if _, fromCookie := s.requestCredential(r); fromCookie {
+		s.clearSessionCookies(w, r)
+	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-// POST /api/auth/logout — revokes the session of the request's token and
-// answers 204. requireAuth exempts /api/auth/*, so the token is checked here:
-// an invalid one gets 401. A token issued before session rows has no jti and
-// nothing to revoke; it gets 204 too and stays valid until it expires
-// (legacyTokenOK).
+// POST /api/auth/logout — revokes the session of the request's token,
+// clears the session cookie and the login marker, and answers 204.
+// requireAuth exempts /api/auth/*, so the token is checked here: an invalid
+// one gets 401 (and the cookies are cleared all the same), a cookie request
+// without the CSRF header 403, an API token 403 (revoke it in the console
+// instead). A token issued before session rows has no jti and nothing to
+// revoke; it gets 204 too and stays valid until it expires (legacyTokenOK).
 func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
 	p, err := s.authenticate(r)
+	if errors.Is(err, errNoToken) || errors.Is(err, errInvalidSession) {
+		s.clearSessionCookies(w, r)
+	}
 	if err != nil {
 		writeAuthError(w, err)
+		return
+	}
+	if p.Method == AuthAPIToken {
+		writeErr(w, 403, "An API token cannot sign out; revoke it under System settings → API tokens")
 		return
 	}
 	if p.SessionID != "" {
@@ -1140,6 +1164,7 @@ func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
 		}
 		s.sessCache.revoked(p.SessionID)
 	}
+	s.clearSessionCookies(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -1151,7 +1176,7 @@ func (s *Server) passwordChangeWait(r *http.Request) time.Duration {
 		return 0
 	}
 	ip := clientIP(r, s.trustedProxies)
-	tok := pwdLimitTokenPrefix + extractToken(r)
+	tok := pwdLimitTokenPrefix + s.extractToken(r)
 	return max(s.pwdLimit.allow(ip), s.pwdLimit.allow(tok))
 }
 
@@ -1160,10 +1185,11 @@ func (s *Server) passwordChangeReset(r *http.Request) {
 		return
 	}
 	s.pwdLimit.reset(clientIP(r, s.trustedProxies))
-	s.pwdLimit.reset(pwdLimitTokenPrefix + extractToken(r))
+	s.pwdLimit.reset(pwdLimitTokenPrefix + s.extractToken(r))
 }
 
-// POST /api/auth/login — validates username/password and returns a JWT.
+// POST /api/auth/login — validates username/password and starts a session
+// in the HttpOnly session cookie (sessionStarted).
 func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	if s.pg(w) == nil {
 		return
@@ -1240,7 +1266,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, "Incorrect username or password")
 		return
 	}
-	tok, err := s.issueSession(r, u, version)
+	tok, exp, err := s.issueSession(r, u, version)
 	if err != nil {
 		issueSessionFailed(w, err)
 		return
@@ -1248,7 +1274,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// Only a login that gets a token clears the IP's count: a disabled
 	// account with its right password does not.
 	s.loginLimit.reset(ip)
-	writeJSON(w, 200, map[string]any{"token": tok})
+	s.sessionStarted(w, r, tok, exp)
 }
 
 // possibleUsername reports whether name could be stored in users (the

@@ -3028,5 +3028,19 @@
   "Work stopped at a clean point and resumes on its own at {time}; no other LLM profile is used. Saving resumes it now: if the subscription is still at its limit, the task waits again.": "El trabajo se detuvo en un punto seguro y se reanudará solo a las {time}; no se usa ningún otro perfil de LLM. Al guardar se reanuda ahora: si la suscripción sigue en su límite, la tarea vuelve a esperar.",
   "No token saved: this profile cannot be called until a CLAUDE_CODE_OAUTH_TOKEN is saved.": "No hay token guardado: este perfil no se puede llamar hasta que se guarde un CLAUDE_CODE_OAUTH_TOKEN.",
   "No token configured": "No hay token configurado",
-  "Run <b>claude setup-token</b> on a machine with a browser and paste the token here; it is stored encrypted like an API key. No API key or base URL is used.": "Ejecuta <b>claude setup-token</b> en una máquina con navegador y pega el token aquí; se guarda cifrado como una clave de API. No se usa ninguna clave de API ni URL base."
+  "Run <b>claude setup-token</b> on a machine with a browser and paste the token here; it is stored encrypted like an API key. No API key or base URL is used.": "Ejecuta <b>claude setup-token</b> en una máquina con navegador y pega el token aquí; se guarda cifrado como una clave de API. No se usa ninguna clave de API ni URL base.",
+  "read: GET requests only (artex-mcp-server, read tools)": "read: solo solicitudes GET (artex-mcp-server, herramientas de lectura)",
+  "mcp: read, plus create tasks and start finding retests": "mcp: lectura, y además crear tareas e iniciar repruebas de hallazgos",
+  "traffic:ingest: upload captured traffic only (browser extension)": "traffic:ingest: solo subir tráfico capturado (extensión del navegador)",
+  "API tokens": "Tokens de API",
+  "For clients that should not hold your console session, such as the browser extension and artex-mcp-server. Each token is limited to its scope and sent as Authorization: Bearer. It is shown once; ARTEX keeps only a hash of it.": "Para clientes que no deben tener tu sesión de la consola, como la extensión del navegador y artex-mcp-server. Cada token se limita a su alcance y se envía como Authorization: Bearer. Se muestra una sola vez; ARTEX solo guarda un hash.",
+  "e.g. traffic extension on my laptop": "p. ej. extensión de tráfico de mi portátil",
+  "Scope": "Alcance",
+  "Copy the token for {name} now; it is not shown again.": "Copia ahora el token de {name}; no se volverá a mostrar.",
+  "Last used": "Último uso",
+  "Never": "Nunca",
+  "Revoke": "Revocar",
+  "Revoke {name}?": "¿Revocar {name}?",
+  "Clients using this token are refused from now on. This cannot be undone.": "Los clientes que usen este token serán rechazados a partir de ahora. No se puede deshacer.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "El navegador compartido se ejecuta en un contenedor desechable de una tarea, detrás del proxy de salida de la tarea, por lo que cada solicitud que hace se comprueba contra el alcance de la tarea. Se inicia cuando una ejecución de agente de la tarea usa una herramienta de navegador."
 }

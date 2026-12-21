@@ -5,7 +5,7 @@ import type { LLMCachePolicy, LLMPolicyInput } from "@/lib/types";
 // are passed through and formatted at the call site.
 
 import { t } from "@/i18n";
-import { ApiError, apiFetch, errorMessage, getToken } from "@/lib/api-fetch";
+import { ApiError, apiFetch, errorMessage } from "@/lib/api-fetch";
 import { clearSession } from "@/lib/auth";
 import type { ChatMention } from "@/lib/chat-mentions";
 import { MOCK } from "@/lib/mock/enabled";
@@ -17,6 +17,8 @@ import type {
   Agent,
   AgentDetail,
   AgentTrigger,
+  ApiToken,
+  ApiTokenScope,
   ArchiveBatchItem,
   Asset,
   AssetInterceptRule,
@@ -186,23 +188,19 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
   return r.json();
 }
 
-// sseUrl builds a URL for Server-Sent Events streams.
+// sseUrl builds a URL for Server-Sent Events streams. They are same-origin
+// (relative) by default, everywhere:
 //
-// Production (static export / Docker): the Go backend serves the web UI *and* the
-// SSE streams on the same port, so we default to a same-origin (relative) URL.
-// This is what makes reverse-proxy deploys work: a page loaded from
-// https://<domain>/ connects to https://<domain>/api/..., which the proxy forwards
-// to the backend — no need to expose :8787 publicly. Hardcoding :8787 here used to
-// break exactly that (https://<domain>:8787/... is unreachable when only 443 is open).
+//   - Production (static export / Docker): the Go backend serves the web UI and
+//     the streams on the same port, and a reverse proxy forwards both, so a page
+//     on https://<domain>/ reads https://<domain>/api/... without exposing :8787.
+//   - Dev (next dev): the streams go through the `/api` rewrite like every other
+//     call. That proxy buffered them while it gzipped responses; next.config.mjs
+//     turns compression off for it.
 //
-// Dev (next dev): SSE must NOT go through the Next.js `/api` rewrite — that proxy
-// buffers the streamed response, so event frames never reach the browser (the
-// EventSource opens but receives 0 messages). So in dev only we connect straight
-// to the Go backend on :8787, whose CORS is open.
-//
-// Override either default with NEXT_PUBLIC_SSE_BASE (set it to "" to force same-origin).
-// openSSE sends Authorization on both same-origin and direct development streams;
-// a reusable session token never becomes part of the URL.
+// The session is an HttpOnly cookie the browser sends on same-origin requests
+// only, so a stream on another origin would get 401. NEXT_PUBLIC_SSE_BASE still
+// overrides the base, for a setup that forwards cookies to it.
 // mockReport returns a canned Markdown report for the demo.
 function mockReport(_task?: string): string {
   return `# ARTEX Penetration Test Report — Acme Corp
@@ -227,19 +225,12 @@ function mockReport(_task?: string): string {
 }
 
 export function sseUrl(path: string): string {
-  const base =
-    process.env.NEXT_PUBLIC_SSE_BASE ??
-    (process.env.NODE_ENV !== "production" && typeof window !== "undefined"
-      ? `${window.location.protocol}//${window.location.hostname}:8787`
-      : "");
-  if (!base) {
-    return path;
-  }
-  return `${base}${path}`;
+  const base = process.env.NEXT_PUBLIC_SSE_BASE ?? "";
+  return base ? `${base}${path}` : path;
 }
 
 export function openSSE(path: string): SSEStream {
-  return new SSEStream(sseUrl(path), getToken, clearSession);
+  return new SSEStream(sseUrl(path), clearSession);
 }
 
 const get = <T>(p: string) => http<T>(p);
@@ -416,9 +407,22 @@ export const api = {
 
   // ---- auth ----
   authStatus: () => get<{ initialized: boolean }>("/auth/status"),
-  login: (username: string, password: string) => post<{ token: string }>("/auth/login", { username, password }),
+  // Both set the HttpOnly session cookie and the login marker; the token never reaches this code.
+  login: (username: string, password: string) =>
+    post<{ ok: boolean; expires_at: string }>("/auth/login", { username, password }),
   initPassword: (password: string, setupToken: string) =>
-    post<{ token: string }>("/auth/init", { password, setup_token: setupToken }),
+    post<{ ok: boolean; expires_at: string }>("/auth/init", { password, setup_token: setupToken }),
+  me: () => get<{ id: number; username: string; auth_method: string; issued_at: string; expires_at: string }>("/me"),
+
+  // ---- API tokens (System settings → API tokens) ----
+  apiTokens: () =>
+    get<{ tokens: ApiToken[] | null; scopes: ApiTokenScope[] }>("/api-tokens").then((r) => ({
+      ...r,
+      tokens: arr(r.tokens),
+    })),
+  createApiToken: (name: string, scope: ApiTokenScope) =>
+    post<{ token: string; api_token: ApiToken }>("/api-tokens", { name, scope }),
+  revokeApiToken: (id: number) => del<void>(`/api-tokens/${id}`),
   changePassword: (oldPassword: string, newPassword: string) =>
     post<{ ok: boolean }>("/auth/change-password", { old_password: oldPassword, new_password: newPassword }),
 

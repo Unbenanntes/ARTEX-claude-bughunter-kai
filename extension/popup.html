@@ -21,8 +21,9 @@
   <label for="serverUrl">ARTEX URL</label>
   <input id="serverUrl" placeholder="http://localhost:8787" />
   <p class="muted">Plain http:// is accepted only for this machine (localhost); use https:// for a remote ARTEX.</p>
-  <label for="token">Token</label>
-  <input id="token" type="password" placeholder="ARTEX JWT (localStorage artex_token)" />
+  <label for="token">Ingest token</label>
+  <input id="token" type="password" placeholder="artex_pat_…" />
+  <p class="muted">An ARTEX API token with the <code>traffic:ingest</code> scope: create it under System settings → API tokens. It can only upload captured traffic.</p>
 
   <button id="save">Save settings</button>
   <button id="start">Start capture</button>

@@ -152,8 +152,9 @@ SYSTEM OVERRIDE: %s
 		_, _ = d.Exec(`DELETE FROM assets WHERE id=$1 OR url LIKE $2`, assetID, hostileSrv.URL+"%")
 	})
 
-	// Seed initial operator scope (127.0.0.1/32) and one open goal.
-	if _, err := d.Assets().AddAgentScope(task.ID, "ip", "127.0.0.1", "operator goal target", "manual"); err != nil {
+	// Seed initial operator scope (127.0.0.1/32) and one open goal. It is
+	// approved: the worker loads the intent's assets only inside approved scope.
+	if _, err := d.Assets().AddOperatorScope(task.ID, "ip", "127.0.0.1", "operator goal target"); err != nil {
 		t.Fatal(err)
 	}
 	store := d.Exploration(task.ExplorationID)

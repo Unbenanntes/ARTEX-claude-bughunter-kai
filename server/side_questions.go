@@ -531,7 +531,7 @@ func (s *Server) sideEvents(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, "Unauthorized")
 		return
 	}
-	tok := extractToken(r) // checked again on every poll
+	tok := s.extractToken(r) // checked again on every poll
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeErr(w, 500, "streaming unavailable")

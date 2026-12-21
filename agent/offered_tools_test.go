@@ -112,7 +112,10 @@ func runScriptedSession(t *testing.T, opts agentcore.Options) {
 
 // N1 of the Norma review: the wrap-up phase hides Bash from the model, and a
 // Bash call the model sends anyway is refused before any other hook sees it,
-// while the write-back tools keep working.
+// while the write-back tools keep working. The patched Norma
+// (third_party/norma) refuses it first, before the hook chain; the offered-tool
+// gate stays as a second layer (TestOfferedToolHooksRefuseUnofferedNames
+// exercises it on its own).
 func TestWrapupRefusesHiddenTools(t *testing.T) {
 	var bashRuns, factRuns atomic.Int64
 	prov := &scriptedToolProvider{script: []scriptedCall{
@@ -135,7 +138,7 @@ func TestWrapupRefusesHiddenTools(t *testing.T) {
 	if len(results) != 3 {
 		t.Fatalf("%d tool results, want 3", len(results))
 	}
-	if got := blockText(results[1]); !results[1].IsError || !strings.Contains(got, "Tool Bash "+toolNotOfferedRefusal) || !strings.Contains(got, platformControlBanner) {
+	if got := blockText(results[1]); !results[1].IsError || !isHiddenToolRefusal(got) {
 		t.Fatalf("wrap-up Bash result = %q (error %v), want the not-offered refusal", got, results[1].IsError)
 	}
 	inner.mu.Lock()
@@ -177,11 +180,42 @@ func TestDeferredToolRunsOnlyThroughExecuteExtraTool(t *testing.T) {
 		t.Fatalf("the deferred tool ran %d times, want once (through ExecuteExtraTool)", runs.Load())
 	}
 	results := prov.toolResults()
-	if len(results) != 2 || !results[0].IsError || !strings.Contains(blockText(results[0]), toolNotOfferedRefusal) {
+	if len(results) != 2 || !results[0].IsError || !isHiddenToolRefusal(blockText(results[0])) {
 		t.Fatalf("results = %+v, want the direct call refused", results)
 	}
 	if results[1].IsError {
 		t.Fatalf("ExecuteExtraTool result = %q, want success", blockText(results[1]))
+	}
+}
+
+// isHiddenToolRefusal accepts the refusal of either layer: Norma's own (N1 patch)
+// or this package's offered-tool gate.
+func isHiddenToolRefusal(s string) bool {
+	return strings.Contains(s, harness.HiddenToolRefusalMarker) ||
+		(strings.Contains(s, toolNotOfferedRefusal) && strings.Contains(s, platformControlBanner))
+}
+
+// The offered-tool gate on its own, as it stands behind Norma's refusal: a name
+// the latest request did not offer is refused with the platform banner, and the
+// inner hooks never see it.
+func TestOfferedToolHooksRefuseUnofferedNames(t *testing.T) {
+	inner := &recordingHooks{}
+	gate := &offeredToolGate{}
+	gate.record(llm.CompletionRequest{Tools: []llm.ToolSchema{{Name: "record_fact"}}})
+	h := offeredToolHooks{inner: inner, gate: gate}
+	block, msg, _ := h.PreToolUse(t.Context(), "Bash", []byte(`{"command":"id"}`))
+	if !block || !strings.Contains(msg, "Tool Bash "+toolNotOfferedRefusal) || !strings.HasPrefix(msg, platformControlBanner) {
+		t.Fatalf("unoffered Bash: block=%v msg=%q", block, msg)
+	}
+	// An offered tool goes on to the inner hooks (which, in this fixture, block
+	// every call with their own message).
+	if _, msg, _ := h.PreToolUse(t.Context(), "record_fact", []byte(`{}`)); msg != "blocked by the recording test hooks" {
+		t.Fatalf("offered record_fact: %q, want it handed to the inner hooks", msg)
+	}
+	inner.mu.Lock()
+	defer inner.mu.Unlock()
+	if len(inner.calls) != 1 || inner.calls[0].tool != "record_fact" {
+		t.Fatalf("inner hooks saw %+v, want only record_fact", inner.calls)
 	}
 }
 

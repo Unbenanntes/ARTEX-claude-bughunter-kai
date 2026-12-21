@@ -101,6 +101,11 @@ See the [Landlock guide](landlock.md) for the worker filesystem policy and its s
    because they have no safe raw-socket equivalent. Logs one JSON line per connection to
    `/app/data/egress-audit/<id>/egress.jsonl` and stdout.
 
+5. **`artex-browser-<id>` (`artex-browser:local`)**, only with the opt-in shared
+   browser (`ARTEX_SHARED_BROWSER`): one throwaway container per task browser
+   session, on the task network only. See
+   [Shared browser container](#shared-browser-container).
+
 ## Running with the sandbox
 
 The runner, worker and proxy are part of `docker-compose.yml` and
@@ -294,11 +299,99 @@ ARTEX_SANDBOX_DOCKER_TEST=1 go test ./sandbox -run TestDockerTimeoutRemovesDetac
 - **Tamper-proof egress audit log**: `artex-egress-<id>` writes JSONL connection logs to a proxy-only bind mount (`/app/data/egress-audit/<id>/egress.jsonl`, mounted at `/audit:rw` inside the proxy) and stdout. The worker container only mounts `/app/data/tasks/<id>:/workspace:rw` and cannot read, truncate, or forge the egress audit log.
 - **Worker filesystem policy (Linux Landlock)**. In releases with [#1394](https://github.com/BaaRai/ARTEX/pull/1394), the [worker policy](landlock.md#what-is-enforced) can restrict filesystem access for commands and their descendants. Mount options and file permissions can further limit access. Keep sensitive data out of worker mounts. [Runner health](landlock.md#runner-health) cannot confirm isolation for an individual worker. See [policy modes](landlock.md#modes) for behavior when enforcement is unavailable.
 - **Kernel-backed kill-switch (no agent-writable state)**: `artex-worker-<id>` runs `/usr/local/bin/artex-exec-wrap --init` as PID 1 (reaping all orphaned children). On `POST /v1/tasks/{id}/kill`, `artex-runner` executes `/usr/local/bin/artex-exec-wrap --kill-uid 10001` as uid `10001` (preserving `--cap-drop ALL`) scanning `/proc` directly (defeating `setsid`, `nohup`, nested double-forked daemons, `trap '' TERM`, and `/tmp` tampering), verifies zero non-PID-1 uid-10001 processes remain, and falls back to force-removing the worker container if any check fails.
-- **Browser & `WebFetch` containment**: In `ARTEX_SANDBOX=required` mode, local stdio MCP servers (including the default private browser MCP) are skipped on the panel; `WebFetch` enforces the task's `sandbox.EgressPolicy` on every URL, redirect hop, and pinned dial (with direct retry disabled); and the opt-in panel-hosted shared browser MCP is only attached when `target_gate` is enabled or an explicit egress proxy is configured, with every browser navigation URL gated against the task's `sandbox.EgressPolicy` (execution containment + scope-gated panel fetch/browser; full subresource browser network isolation requires running the shared browser behind `egress-guard` in `EGRESS_MODE=enforce`).
+- **Browser & `WebFetch` containment**: In `ARTEX_SANDBOX=required` mode, local stdio MCP servers (including the default private browser MCP) are skipped on the panel; `WebFetch` enforces the task's `sandbox.EgressPolicy` on every URL, redirect hop, and pinned dial (with direct retry disabled); and the opt-in shared browser runs Chromium in the task's own browser container behind the task's egress proxy, so every request of a page (subresources, `fetch`/XHR and WebSockets included) is checked there, with every agent navigation URL also gated against the task's `sandbox.EgressPolicy` on the panel ([Shared browser container](#shared-browser-container)). Only in `ARTEX_SANDBOX=off` mode does the shared browser still run in the panel, with only navigations checked.
 
 - **Traffic capture and the panel tools**: with traffic capture on, `WebFetch` and http tools with `use_recording_proxy` go through the recording proxy (`traffic.ProxyAddr()`, `127.0.0.1:8788` by default). The sandbox dialer opens exactly that `host:port` as a proxy hop, registered by the panel at startup (`agent.SetSandboxRecordingProxy`), and only for a call whose proxy it is; the target URL and every redirect hop are checked against the task's `sandbox.EgressPolicy` before the proxy is asked for them, as behind any proxy. The recording proxy has no destination check and would resolve the name again, so the dialer also pins each connection it opens to the proxy (`traffic.PinUpstream`): the proxy sends every upstream connection of that client connection to a loopback leg of the panel, where the same policy (the task's current one at each connection) resolves, checks and dials the target. The address it approves is opened the way the recording proxy leaves the panel: through the global egress proxy when one is set, directly otherwise. A name that rebinds to loopback or a metadata address between the URL check and the dial is refused there. Without a registered pin there is no hop. Loopback is not added to the task scope, and any other loopback address, port or proxy is still checked as a target.
 
 - **No scope drift (`approved_by_operator`)**: Only operator-approved `task_scope` rows (`approved_by_operator = true`, set exclusively via the operator API/UI or `TaskCreateOptions.CompanyIDs`) and operator `task_intercept_rules` grant sandbox egress to Bash, `WebFetch`, and the shared browser. Agent-added (`add_task_scope`), auto-added (`insert_assets`), and expanded rows are coverage-only (`approved_by_operator = false`). Tasks with no approved scope deny all egress by default.
+
+### Shared browser container
+
+With `ARTEX_SHARED_BROWSER` on and `ARTEX_SANDBOX=required`, Chromium does not
+run in the panel. When an agent run of a task first uses a browser tool, the
+panel opens a browser session with the runner (`GET /v1/tasks/{id}/browser`, a
+WebSocket on `runner-net` with the runner token) and the runner:
+
+1. sets up the task's network and egress proxy exactly as for an exec, from the
+   task's approved scope, block rules and capture state that the session's
+   first message carries (the request is decoded strictly; it has no field for
+   an image, command, argument, mount, capability or Docker option);
+2. creates `artex-browser-<id>` from `ARTEX_BROWSER_IMAGE` (runner
+   configuration only, default `artex-browser:local`, built from
+   [`docker/Dockerfile.browser`](../../docker/Dockerfile.browser) with
+   `docker compose --profile browser build artex-browser`) with uid/gid
+   10001, a read-only rootfs, `--cap-drop ALL`, `no-new-privileges`, a PID
+   limit of 512, 2 GiB of memory without swap, 2 CPUs, `noexec` tmpfs on
+   `/tmp` and `/home/exec` (the profile), **no bind mount at all** (not the
+   workspace, not the capture CA, no socket), and `NetworkMode` the task's
+   internal network only;
+3. builds Chromium's command line itself: `--headless=new`,
+   `--remote-debugging-pipe`, `--proxy-server=http://artex-egress-<id>:3128`,
+   `--proxy-bypass-list=<-loopback>` (no implicit loopback bypass, so a page
+   cannot reach anything in the container itself), and
+   `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`; with capture
+   on, `--ignore-certificate-errors-spki-list` with the recording CA's key pin
+   computed by the runner (never `--ignore-certificate-errors`);
+4. attaches to the container's stdin/stdout and relays DevTools: one message
+   per WebSocket message to the panel, NUL-terminated on Chromium's pipe. A
+   message with a NUL byte or over 64 MiB ends the session.
+
+Every request of every page therefore leaves through the task's egress proxy,
+which applies the scope, the never-list (loopback, metadata, `egress-net`,
+`capture-net`, the task network and every bridge gateway) and the block rules, writes
+the egress audit log and, with capture on, sends it to the recording proxy, as
+for the worker. Chromium listens on no port; the only channel between the panel
+and the container is the runner's relay, which carries DevTools messages and
+nothing else, so the panel gains no route into the task network. The panel
+keeps its own token-authenticated loopback CDP proxy (`127.0.0.1`, a per-run
+token) for Playwright MCP, the live view (screencast frames), take-over and the
+lease, unchanged.
+
+Lifecycle: a task has at most one browser container. Closing the session (the
+panel stops the browser, or switches it to another task), pausing the task
+(`kill`) and deleting it remove the container; a runner restart removes any
+left over, since its session ended. The profile (cookies, storage) lives in the
+container's tmpfs and goes with it. When the operator approves or revokes scope
+or changes a block rule while the browser runs, the panel updates the task's
+proxy (a no-op exec) before the next browser tool call.
+
+**Chromium's sandbox.** Docker's default seccomp profile lets a container
+without `CAP_SYS_ADMIN` call `clone` only without namespace flags, and neither
+`unshare` nor `chroot`, so Chromium's namespace sandbox cannot start under it
+and Chromium would need `--no-sandbox`. The runner instead applies a profile
+derived from Docker's default
+([`sandbox/seccomp/docker-default.json`](../../sandbox/seccomp/docker-default.json),
+`moby/profiles` `seccomp/v0.3.0`, hash-pinned by a test) that differs in three
+rules only: `clone` and `unshare` may create user, PID and network namespaces
+(still not mount, cgroup, UTS or IPC namespaces), and `chroot` is allowed. With
+it Chromium runs its full sandbox (namespace layer plus seccomp-bpf for every
+renderer) as uid 10001 under `--cap-drop ALL` and `no-new-privileges`;
+`chrome://sandbox` reports "adequately sandboxed". Everything else is Docker's
+default. The trade-off is that processes in this container can create
+unprivileged user namespaces, which exposes more kernel surface than the worker
+has; the container holds nothing but the page.
+
+The host must allow unprivileged user namespaces (`user.max_user_namespaces` >
+0; on Debian `kernel.unprivileged_userns_clone=1`; on Ubuntu 23.10+ AppArmor's
+`kernel.apparmor_restrict_unprivileged_userns` blocks them for confined
+containers). Where it does not, Chromium exits with "No usable sandbox": set
+`ARTEX_BROWSER_CHROMIUM_SANDBOX=off` on the runner, which keeps Docker's default
+seccomp profile and starts Chromium with `--no-sandbox` in the same throwaway
+container (the runner and the panel log it). A renderer exploit then runs as uid
+10001 in that container, which still has no mount, no capability and no network
+but the task's proxy.
+
+Limits: Docker backend only (the Kubernetes runner refuses the session, and the
+panel starts no local browser in its place); headed mode is not available (the
+container has no display); a standalone chat has no task sandbox and gets no
+shared browser; the operator's **Start browser** needs a task (`POST
+/api/browser/start` with `task_id`). The browser container also reaches the
+other containers on the task network (the worker and MCP containers) directly,
+as they reach each other; nothing in it listens. Playwright MCP itself still
+runs on the panel (as the executor) and parses page content it reads over CDP.
+`ARTEX_SANDBOX=off` keeps the old behaviour, Chromium in the panel with
+`--no-sandbox` and only navigations checked, and the panel prints a warning
+banner at start.
 
 ### Worker memory limits
 
@@ -390,11 +483,32 @@ In `ARTEX_SANDBOX=required` mode, **target-gate approval only clears the tool-ca
 This behavior is surfaced explicitly rather than failing silently:
 - Approving a pending target-gate request via `POST /api/intercept/pending/{id}/decide` or `POST /api/intercept/pending/batch-decide` includes `sandbox_egress_note` in the JSON response when `ARTEX_SANDBOX=required`.
 - Every sandbox egress denial from the per-task proxy (`HTTP 403`), `WebFetch`, and the shared browser states verbatim that target-gate approval only clears the tool gate and directs the operator to approve the target in Task Scope.
-- A task in Turbo mode changes none of this: Turbo accepts the target-gate request automatically, which clears the tool-call gate exactly as a click does, and worker egress still needs the operator-approved Task Scope entry or task allow rule. Turbo records a Task Scope entry as approved only when it already falls inside the scope the operator approved (a subdomain of an approved domain, an address or range inside an approved range, a company the operator granted); an entry outside it stays pending for the operator.
+- A task in Turbo mode changes none of this: Turbo accepts the target-gate request automatically, which clears the tool-call gate exactly as a click does, and worker egress still needs the operator-approved Task Scope entry or task allow rule. Turbo records a Task Scope entry as approved only when it already falls inside the scope the operator approved (a subdomain of an approved domain, an address or range inside an approved range); an entry outside it stays pending for the operator. Turbo never approves a company entry an agent adds: linking a company opens all of its assets, so only the operator (or a `spawn_task` inheriting the caller's operator-approved link, see the table above) approves one.
 
 ### Reading the Enforced Egress View
 
 `GET /api/tasks/{id}/egress` (operator auth) returns what the per-task proxy was started with and what it decided lately, so an operator can tell a blocked host from a host nothing approved: the sandbox mode, the allowlist as it was handed to `artex-egress-<id>` (`domains` and `cidrs`, derived exactly as the proxy derives them — operator-approved task scope, frozen company grants and operator task allow rules), the count of task allow rules that also grant egress, whether `/app/data/egress-audit/<id>/egress.jsonl` exists (`audit_written`, with `audit_size` and `audit_mtime`), and the most recent decision lines from it (`entries`: task, time, host, port, resolved address, protocol, decision, bytes), with `entries_truncated` when older lines were cut. Degraded reads stay `200`: an audit file that does not exist yet returns `audit_written=false` with no entries, and an unavailable PostgreSQL scope read returns a non-empty `scope_error` instead of failing the request. The task Overview tab renders this in its `Task egress` card.
+
+### Cross-Task Data Boundaries
+
+Workers can send anything they read to their in-scope target, so what an agent inside a task can read is bounded to that task's program:
+
+- **Assets by id.** `add_intent` refuses `asset_ids` outside the task's operator-approved scope (the task plus its declared source tasks, `GetByIDsInScope`), and the worker and the task brief load an intent's assets through the same filter, so another program's asset (with its `auth` and `params`) never reaches a worker prompt.
+- **Orchestration tools.** `get_task_graph`, `list_task_findings`, `get_task_node_detail`, `get_task_worker_trace`, `list_task_worker_traces`, `search_task_worker_traces`, `add_task_hint`, `pause_task` and the `task_id` forms of `set_goals` / `set_constraints` take a `task_id` from the model. A run bound to a task (planner, workers, the main agent, and chat runs fired by a task event such as the reporter) may name only its own task and that task's declared source tasks. A run with no task context, the operator-facing Auto agent or a chat the operator starts, keeps cross-task access: it exists to operate every task, and its output reaches a target only through a task it creates or steers (`spawn_task`, `add_task_hint`). Treat what Auto reads from a task as target-controlled.
+- **`spawn_task` inheritance.** From a run bound to a task, `source_task_ids` must be that task, one of its sources or a task linked to the same approved company. With `company_ids` (any caller, Auto included) every source must be linked to one of those companies.
+- **`list_companies`** inside a task lists only the companies its approved scope links to.
+- **Asset credentials.** The asset library is global: `auth` (and `params`) stored on an asset is visible to every task whose approved scope covers that host, including another task of a different program that targets the same host. Store per-engagement secrets with `save_task_credential` (task-scoped), not on assets.
+
+Not covered: the finding dedup pool compares findings across tasks (it returns ids only), and opt-in RSI lessons share short summaries across tasks.
+
+### Kubernetes Backend Notes
+
+- **Cluster ranges on the panel.** The chart gives the panel the same `ARTEX_KUBE_CLUSTER_CIDRS` as the runner (`sandbox.clusterCIDRs` plus `networkPolicy.apiServerCIDRs`). Panel-side tools (`WebFetch`, HTTP custom tools, wire tools, the shared browser) add those ranges and their NAT64 forms to their never-list, and `POST /api/tasks/{id}/scope` and the company scope endpoints refuse an `ip` or `cidr` entry that overlaps them. The value is not on the agent environment allowlist, so it never reaches agent shells. With `networkPolicy.enabled=false` this check is what keeps a panel-side tool off cluster services.
+- **Quotas and disk.** `resourceQuota.enabled` adds a ResourceQuota for the release namespace (off by default; see `values.yaml`). It caps the number of task pods, Services and NetworkPolicies, not what a task writes: every task shares the sandbox claim, so one task can fill it for the others and for the egress audit logs. Size the claim, alert on its usage, or back it with a filesystem that enforces per-directory (project) quotas on `tasks/<id>`. A worker's own writable layer and memory volumes are capped at 1Gi of ephemeral storage.
+- **Operator-listed ranges.** Isolation from the cluster rests on `sandbox.clusterCIDRs` and `networkPolicy.apiServerCIDRs` being complete; the chart only checks that they are set. Compare them with `kubectl get nodes -o wide`, `kubectl get servicecidrs` and the `kubernetes` EndpointSlice before installing and after cluster changes.
+- **No traffic capture.** The Kubernetes egress proxy has no recording leg: there is no captured traffic, MITM evidence or in-tunnel host check for task commands. Scope enforcement (CONNECT host, SNI and Host checks, never-list) is the same as in Docker.
+- **In-cluster transport.** The panel calls the runner over plain HTTP with a bearer token, and the bundled PostgreSQL uses `sslmode=disable` with SCRAM passwords; both rely on the release NetworkPolicies. Use an external database with `postgres.external.sslMode: verify-full` where that is not enough.
+- **Images.** Images can be referenced by tag; set `images.*.digest` to pin them. A mutating admission webhook that changes task pods makes them fail the chart's admission policies, closed.
 
 ### Upgrade Notes (Migration `0023`)
 

@@ -325,6 +325,12 @@ func run() int {
 		slog.Error("[sandbox] invalid configuration", "err", err)
 		return 1
 	}
+	// Kubernetes: the cluster's own ranges join the panel-side never-list and
+	// the operator scope guard, as they join the runner's.
+	if _, err := sandbox.SetPanelClusterCIDRs(sandboxCfg.ClusterCIDRs); err != nil {
+		slog.Error("[sandbox] invalid configuration", "err", err)
+		return 1
+	}
 	var sandboxClient server.SandboxClient
 	if sandboxCfg.Mode == sandbox.ModeRequired {
 		sandboxClient = sandbox.NewClient(sandboxCfg.RunnerURL, sandboxCfg.RunnerToken)

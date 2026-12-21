@@ -220,7 +220,7 @@ func (t *ToolSet) extractIntentTargetHosts(it intentItem) []string {
 	}
 	if t.as != nil {
 		if ids := pidList(it.AssetIDs); len(ids) > 0 {
-			if assets, err := t.as.GetByIDs(ids); err == nil {
+			if assets, err := loadIntentAssets(t.as, t.taskID, ids); err == nil {
 				for _, a := range assets {
 					if a == nil {
 						continue

@@ -272,7 +272,7 @@ func writeSeedMessage(sb *strings.Builder, marker string, m llm.Message) {
 			sb.WriteString("\n")
 		case llm.BlockToolUse:
 			textOpen = false
-			fmt.Fprintf(sb, "%s tool_call id=%s name=%s\n%s\n", marker, b.ID, b.Name, bridgeToolInput(b.Input))
+			fmt.Fprintf(sb, "%s tool_call id=%s name=%s\n%s\n", marker, b.ID, bridgeModelToolName(b.Name), bridgeToolInput(b.Input))
 		case llm.BlockToolResult:
 			textOpen = false
 			flag := ""
@@ -282,6 +282,36 @@ func writeSeedMessage(sb *strings.Builder, marker string, m llm.Message) {
 			fmt.Fprintf(sb, "%s tool_result id=%s%s\n%s\n", marker, b.ToolUseID, flag, toolResultText(b))
 		}
 	}
+}
+
+// bridgeUnavailableToolPrefix marks a call the sidecar reported for a name the
+// session does not serve (names.ts UNAVAILABLE_PREFIX): the CLI answered it
+// with its own error, and no host tool carries the prefix, so norma refuses it
+// as an unknown tool instead of running it.
+const bridgeUnavailableToolPrefix = "unavailable__"
+
+// bridgeModelToolName is the name the model in a bridge session used for a
+// recorded call: a host tool as the CLI shows it (mcp__artex__ plus the name
+// with every character outside [A-Za-z0-9_-] replaced by "_"), or, for a call
+// to a name the session did not serve, the name the model wrote. A transcript
+// that showed bare host names would invite the model to call them bare.
+func bridgeModelToolName(name string) string {
+	if raw, ok := strings.CutPrefix(name, bridgeUnavailableToolPrefix); ok && raw != "" {
+		return raw
+	}
+	var sb strings.Builder
+	sb.WriteString(bridgeToolPrefix)
+	for _, c := range name {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '_', c == '-':
+			sb.WriteRune(c)
+		case c > 0xFFFF:
+			sb.WriteString("__") // JavaScript replaces each UTF-16 unit
+		default:
+			sb.WriteByte('_')
+		}
+	}
+	return sb.String()
 }
 
 func seedNonce() string {

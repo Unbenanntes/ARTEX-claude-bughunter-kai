@@ -344,8 +344,12 @@ VALUES(?,?,?,?,?,?,?,?,?,?,'',?)`, id, now.Unix(), host, method, tmpl, display, 
 	if err != nil {
 		return "", &recordError{"fetching rowid", err}
 	}
+	sealedReqHead, sealedRespHead, err := t.sealHeads(id, reqHead, respHead)
+	if err != nil {
+		return "", &recordError{"sealing headers", err}
+	}
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO exchange_bodies(id,req_head,req_body,req_blob,resp_head,resp_body,resp_blob)
-VALUES(?,?,?,?,?,NULL,NULL)`, id, reqHead, reqB.inline, nullIfEmpty(reqB.hash), respHead); err != nil {
+VALUES(?,?,?,?,?,NULL,NULL)`, id, sealedReqHead, reqB.inline, nullIfEmpty(reqB.hash), sealedRespHead); err != nil {
 		return "", &recordError{"writing body", err}
 	}
 	if reqB.hash != "" {
@@ -357,7 +361,7 @@ VALUES(?,?,?,?,?,NULL,NULL)`, id, reqHead, reqB.inline, nullIfEmpty(reqB.hash), 
 		return "", err
 	}
 	if t.fts {
-		idx := strings.Join([]string{display, reqHead, reqB.index, respHead}, "\n")
+		idx := strings.Join([]string{display, ftsHead(reqHead), reqB.index, ftsHead(respHead)}, "\n")
 		if _, err := tx.Exec(`INSERT INTO ex_fts(rowid,content) VALUES(?,?)`, rowid, idx); err != nil {
 			return "", &recordError{"writing full-text index", err}
 		}

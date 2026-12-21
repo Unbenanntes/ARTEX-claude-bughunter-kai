@@ -26,6 +26,31 @@ export const CLI_BUILTIN_TOOLS: readonly string[] = [
   "Task", "KillShell", "KillBash", "ListPeers", "Brief", "ListMcpResources", "ReadMcpResource", "ReadMcpResourceDir", "ProposeGoal",
 ];
 
+/**
+ * Host-visible name of a tool call the CLI answered itself: the model named a
+ * tool this session does not serve (a bare host name such as `node_detail`, a
+ * host tool that is not offered in this session), the CLI replied with its own
+ * "No such tool available" error, and the call reaches the host under this
+ * prefix plus the name the model used. No host tool carries the prefix, so the
+ * host cannot run the call either: it answers with its own unknown-tool error
+ * and that answer is discarded (the CLI's is already in the session).
+ */
+export const UNAVAILABLE_PREFIX = "unavailable__";
+
+/** Tool names the Messages API accepts in history: [A-Za-z0-9_-]{1,128}. */
+const MAX_TOOL_NAME = 128;
+
+/** The host-visible name of a call to a name the session does not serve (see UNAVAILABLE_PREFIX). */
+export function unavailableName(modelName: string): string {
+  return (UNAVAILABLE_PREFIX + mcpSafeName(modelName)).slice(0, MAX_TOOL_NAME);
+}
+
+/** Whether name is a CLI built-in or a legacy alias of one; case is ignored, to stay on the safe side. */
+export function isBuiltinToolName(name: string): boolean {
+  const n = name.toLowerCase();
+  return CLI_BUILTIN_TOOLS.some((b) => b.toLowerCase() === n);
+}
+
 /** The CLI's MCP name normalization. */
 export function mcpSafeName(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]/g, "_");

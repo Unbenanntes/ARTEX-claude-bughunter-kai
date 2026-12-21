@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/sandbox"
 )
 
 func TestCheckTaskScopeInputRefusesNeverAndBroadPrefixes(t *testing.T) {
@@ -109,5 +110,29 @@ func TestTaskScopeAddRefusesNeverAndBroadPrefixes(t *testing.T) {
 	}
 	if w := post(`{"kind":"cidr","value":"198.51.100.0/24"}`); w.Code != http.StatusOK {
 		t.Fatalf("POST safe CIDR: %d %s", w.Code, w.Body)
+	}
+}
+
+// K1: in Kubernetes an operator scope may not overlap the cluster's own ranges.
+func TestCheckTaskScopeInputRefusesClusterCIDRs(t *testing.T) {
+	restore, err := sandbox.SetPanelClusterCIDRs([]string{"10.42.0.0/16", "10.43.0.0/16", "34.118.224.1/32"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restore)
+	for _, c := range []struct{ kind, value string }{
+		{"cidr", "10.0.0.0/8"}, {"cidr", "10.43.0.0/24"}, {"ip", "10.42.1.9"}, {"ip", "34.118.224.1"},
+	} {
+		if err := checkTaskScopeInput(c.kind, c.value); err == nil || !strings.Contains(err.Error(), "cluster") {
+			t.Errorf("checkTaskScopeInput(%s, %s) = %v, want a cluster refusal", c.kind, c.value, err)
+		}
+	}
+	for _, c := range []struct{ kind, value string }{{"cidr", "10.44.0.0/16"}, {"ip", "34.118.224.2"}} {
+		if err := checkTaskScopeInput(c.kind, c.value); err != nil {
+			t.Errorf("checkTaskScopeInput(%s, %s) refused: %v", c.kind, c.value, err)
+		}
+	}
+	if err := checkCompanyScopeInputs([]db.ScopeInput{{Kind: "cidr", Value: "10.42.0.0/20"}}); err == nil {
+		t.Error("company scope overlapping the cluster accepted")
 	}
 }

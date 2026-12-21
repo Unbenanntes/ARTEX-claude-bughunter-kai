@@ -168,7 +168,7 @@ ARTEX exposes its tools to the SDK through an in-process MCP server (`mcp__artex
 
 ![One tool-use turn and its continuation](diagrams/claude-bridge-sequence.svg)
 
-If the CLI ever initiates an unrequested turn or attempts to invoke a non-`mcp__artex__*` tool, the sidecar immediately declares a **desync** and terminates the session so ARTEX rebuilds cleanly from authoritative history on the next call. Local bridge faults (such as an unexpected sidecar exit or desync before any events stream) automatically retry once on a fresh session. When a session closes, ARTEX logs turn count, tool calls, rebuild count, and token usage (including cache reads and writes).
+A call to a tool name the session does not serve (for example a bare `node_detail`) is answered with an error by the CLI and reported to ARTEX as `unavailable__<name>`, which ARTEX cannot run either; the session carries on. If the CLI ever initiates an unrequested turn or the model calls a Claude Code built-in, a server-side tool or another MCP server's tool, the sidecar immediately declares a **desync** and terminates the session so ARTEX rebuilds cleanly from authoritative history on the next call. Local bridge faults (such as an unexpected sidecar exit or desync before any events stream) automatically retry once on a fresh session. When a session closes, ARTEX logs turn count, tool calls, rebuild count, and token usage (including cache reads and writes).
 
 For deeper architectural references:
 

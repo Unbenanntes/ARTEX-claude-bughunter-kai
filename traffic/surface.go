@@ -154,6 +154,9 @@ WHERE lower(e.host) = ?`
 		if err := rows.Scan(&id, &method, &tmpl, &rawURL, &status, &ctype, &reqHead, &reqBody); err != nil {
 			return SurfaceSummary{}, err
 		}
+		if reqHead, err = t.openHead(headReq, id, reqHead); err != nil {
+			return SurfaceSummary{}, err
+		}
 		scanned++
 		method = strings.ToUpper(strings.TrimSpace(method))
 		if method == "" {

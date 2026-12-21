@@ -255,7 +255,12 @@ func TestDoRawHTTPHeadLimitErrorIsLocal(t *testing.T) {
 			return
 		}
 		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nX-Pad: "+strings.Repeat("a", maxRawHeadBytes)+"\r\n")
+		// Hold the connection until the client hangs up. Closing it while
+		// the request is still unread makes the kernel send RST, which can
+		// discard the unsent head and race the client's local limit check.
+		_, _ = io.Copy(io.Discard, conn)
 	}()
 	req := RawHTTPRequest{URL: "http://" + ln.Addr().String() + "/", TimeoutMS: 3000}
 	res, err := DoRawHTTP(context.Background(), req, (&net.Dialer{}).DialContext)

@@ -3028,5 +3028,19 @@
   "Traffic IDs": "ID lưu lượng",
   "Fact IDs": "ID dữ kiện",
   "View the full value in Raw.": "Xem giá trị đầy đủ ở chế độ thô.",
-  "PoE L{level}": "PoE cấp {level}"
+  "PoE L{level}": "PoE cấp {level}",
+  "read: GET requests only (artex-mcp-server, read tools)": "read: chỉ yêu cầu GET (artex-mcp-server, công cụ đọc)",
+  "mcp: read, plus create tasks and start finding retests": "mcp: đọc, cộng thêm tạo tác vụ và bắt đầu kiểm tra lại lỗ hổng",
+  "traffic:ingest: upload captured traffic only (browser extension)": "traffic:ingest: chỉ tải lên lưu lượng đã thu (tiện ích trình duyệt)",
+  "API tokens": "Token API",
+  "For clients that should not hold your console session, such as the browser extension and artex-mcp-server. Each token is limited to its scope and sent as Authorization: Bearer. It is shown once; ARTEX keeps only a hash of it.": "Dành cho các client không nên giữ phiên console của bạn, như tiện ích trình duyệt và artex-mcp-server. Mỗi token bị giới hạn trong phạm vi của nó và được gửi dưới dạng Authorization: Bearer. Token chỉ hiển thị một lần; ARTEX chỉ lưu mã băm của nó.",
+  "e.g. traffic extension on my laptop": "ví dụ: tiện ích lưu lượng trên laptop của tôi",
+  "Scope": "Phạm vi",
+  "Copy the token for {name} now; it is not shown again.": "Hãy sao chép token của {name} ngay; nó sẽ không hiển thị lại.",
+  "Last used": "Lần dùng cuối",
+  "Never": "Chưa bao giờ",
+  "Revoke": "Thu hồi",
+  "Revoke {name}?": "Thu hồi {name}?",
+  "Clients using this token are refused from now on. This cannot be undone.": "Các client dùng token này sẽ bị từ chối từ bây giờ. Không thể hoàn tác.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "Trình duyệt dùng chung chạy trong một vùng chứa dùng một lần của tác vụ, phía sau proxy đầu ra của tác vụ, nên mọi yêu cầu nó gửi đều được kiểm tra theo phạm vi tác vụ. Nó khởi động khi một lượt chạy tác tử của tác vụ dùng công cụ trình duyệt."
 }

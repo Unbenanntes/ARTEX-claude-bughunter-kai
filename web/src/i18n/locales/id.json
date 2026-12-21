@@ -3028,5 +3028,19 @@
   "Work stopped at a clean point and resumes on its own at {time}; no other LLM profile is used. Saving resumes it now: if the subscription is still at its limit, the task waits again.": "Pekerjaan berhenti di titik yang aman dan akan dilanjutkan sendiri pada {time}; tidak ada profil LLM lain yang dipakai. Menyimpan akan melanjutkannya sekarang: jika langganan masih di batasnya, tugas menunggu lagi.",
   "No token saved: this profile cannot be called until a CLAUDE_CODE_OAUTH_TOKEN is saved.": "Belum ada token tersimpan: profil ini tidak dapat dipanggil sampai CLAUDE_CODE_OAUTH_TOKEN disimpan.",
   "No token configured": "Token belum dikonfigurasi",
-  "Run <b>claude setup-token</b> on a machine with a browser and paste the token here; it is stored encrypted like an API key. No API key or base URL is used.": "Jalankan <b>claude setup-token</b> di mesin yang memiliki browser lalu tempel token di sini; token disimpan terenkripsi seperti API key. Tidak ada API key atau base URL yang dipakai."
+  "Run <b>claude setup-token</b> on a machine with a browser and paste the token here; it is stored encrypted like an API key. No API key or base URL is used.": "Jalankan <b>claude setup-token</b> di mesin yang memiliki browser lalu tempel token di sini; token disimpan terenkripsi seperti API key. Tidak ada API key atau base URL yang dipakai.",
+  "read: GET requests only (artex-mcp-server, read tools)": "read: hanya permintaan GET (artex-mcp-server, alat baca)",
+  "mcp: read, plus create tasks and start finding retests": "mcp: baca, ditambah membuat tugas dan memulai uji ulang temuan",
+  "traffic:ingest: upload captured traffic only (browser extension)": "traffic:ingest: hanya mengunggah lalu lintas yang ditangkap (ekstensi browser)",
+  "API tokens": "Token API",
+  "For clients that should not hold your console session, such as the browser extension and artex-mcp-server. Each token is limited to its scope and sent as Authorization: Bearer. It is shown once; ARTEX keeps only a hash of it.": "Untuk klien yang tidak boleh memegang sesi konsol Anda, seperti ekstensi browser dan artex-mcp-server. Setiap token dibatasi pada cakupannya dan dikirim sebagai Authorization: Bearer. Token hanya ditampilkan sekali; ARTEX hanya menyimpan hash-nya.",
+  "e.g. traffic extension on my laptop": "mis. ekstensi lalu lintas di laptop saya",
+  "Scope": "Cakupan",
+  "Copy the token for {name} now; it is not shown again.": "Salin token untuk {name} sekarang; token tidak akan ditampilkan lagi.",
+  "Last used": "Terakhir dipakai",
+  "Never": "Belum pernah",
+  "Revoke": "Cabut",
+  "Revoke {name}?": "Cabut {name}?",
+  "Clients using this token are refused from now on. This cannot be undone.": "Klien yang memakai token ini akan ditolak mulai sekarang. Tindakan ini tidak dapat dibatalkan.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "Browser bersama berjalan di kontainer sekali pakai milik tugas, di belakang proxy keluar tugas, sehingga setiap permintaan yang dibuatnya diperiksa terhadap cakupan tugas. Browser dimulai saat eksekusi agen dari tugas menggunakan alat browser."
 }

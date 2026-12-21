@@ -37,7 +37,9 @@ func (s *Server) handle(mux *apiMux, pattern string, p perm.Perm, h http.Handler
 //     after the first passed. requireAuth exempts paths by prefix
 //     (/api/auth/...), and a wildcard pattern such as "GET /api/{kind}/items"
 //     also matches /api/auth/items; such a request has no principal yet, so
-//     it is resolved here, with the same 401 and 503 answers.
+//     it is resolved here, with the same 401 and 503 answers. The
+//     principal's scope must then allow the route (perm.Scope.Allows): an
+//     API token outside its scope gets 403. A session has no scope.
 //
 // Requests that match no pattern (404, 405) go to the mux unchanged.
 func (s *Server) requirePerm(mux *apiMux) http.Handler {
@@ -46,13 +48,18 @@ func (s *Server) requirePerm(mux *apiMux) http.Handler {
 			switch p := mux.perms[pattern]; p {
 			case perm.Public:
 			case perm.Authenticated:
-				if _, ok := requestPrincipal(r); !ok {
-					pr, err := s.authenticate(r)
-					if err != nil {
+				pr, ok := requestPrincipal(r)
+				if !ok {
+					var err error
+					if pr, err = s.authenticate(r); err != nil {
 						writeAuthError(w, err)
 						return
 					}
 					r = withPrincipal(r, pr)
+				}
+				if !pr.Scope.Allows(r.Method, pattern) {
+					writeErr(w, 403, "This API token's scope ("+string(pr.Scope)+") does not allow "+pattern)
+					return
 				}
 			default:
 				writeErr(w, 403, "Forbidden")

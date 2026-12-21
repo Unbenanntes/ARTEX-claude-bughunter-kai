@@ -176,6 +176,9 @@ WHERE ` + whereSQL + ` ORDER BY e.ts DESC, e.rowid DESC LIMIT ?`
 		if err := rows.Scan(&id, &method, &tmpl, &rawURL, &status, &ctype, &reqHead, &reqBody, &respHead, &respBody); err != nil {
 			return AISurfaceReport{}, err
 		}
+		if err := t.openHeads(id, &reqHead, &respHead); err != nil {
+			return AISurfaceReport{}, err
+		}
 		scanned++
 		method = strings.ToUpper(strings.TrimSpace(method))
 		if method == "" {

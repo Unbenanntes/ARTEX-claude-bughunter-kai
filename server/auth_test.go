@@ -350,7 +350,7 @@ func TestAuthInitRequiresSetupToken(t *testing.T) {
 	}
 
 	ok := `{"password":"correct horse battery","setup_token":"` + setupToken + `"}`
-	if w := post(ok); w.Code != 200 || !strings.Contains(w.Body.String(), `"token"`) {
+	if w := post(ok); w.Code != 200 || tokenOf(t, w) == "" {
 		t.Fatalf("right setup token: status=%d want 200 with a token; body=%s", w.Code, w.Body.String())
 	}
 	if artexHash() == "" {

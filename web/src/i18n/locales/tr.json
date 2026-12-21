@@ -3028,5 +3028,19 @@
   "Traffic IDs": "Trafik kimlikleri",
   "Fact IDs": "Olgu kimlikleri",
   "View the full value in Raw.": "Değerin tamamını ham görünümde inceleyin.",
-  "PoE L{level}": "PoE düzeyi {level}"
+  "PoE L{level}": "PoE düzeyi {level}",
+  "read: GET requests only (artex-mcp-server, read tools)": "read: yalnızca GET istekleri (artex-mcp-server, okuma araçları)",
+  "mcp: read, plus create tasks and start finding retests": "mcp: okuma, ayrıca görev oluşturma ve bulgu yeniden testi başlatma",
+  "traffic:ingest: upload captured traffic only (browser extension)": "traffic:ingest: yalnızca yakalanan trafiği yükleme (tarayıcı eklentisi)",
+  "API tokens": "API belirteçleri",
+  "For clients that should not hold your console session, such as the browser extension and artex-mcp-server. Each token is limited to its scope and sent as Authorization: Bearer. It is shown once; ARTEX keeps only a hash of it.": "Konsol oturumunuzu taşımaması gereken istemciler içindir; örneğin tarayıcı eklentisi ve artex-mcp-server. Her belirteç kapsamıyla sınırlıdır ve Authorization: Bearer olarak gönderilir. Yalnızca bir kez gösterilir; ARTEX yalnızca özetini saklar.",
+  "e.g. traffic extension on my laptop": "ör. dizüstü bilgisayarımdaki trafik eklentisi",
+  "Scope": "Kapsam",
+  "Copy the token for {name} now; it is not shown again.": "{name} belirtecini şimdi kopyalayın; tekrar gösterilmeyecek.",
+  "Last used": "Son kullanım",
+  "Never": "Hiç",
+  "Revoke": "İptal et",
+  "Revoke {name}?": "{name} iptal edilsin mi?",
+  "Clients using this token are refused from now on. This cannot be undone.": "Bu belirteci kullanan istemciler bundan sonra reddedilir. Bu işlem geri alınamaz.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "Paylaşılan tarayıcı, bir görevin tek kullanımlık kapsayıcısında, görevin çıkış proxy'sinin arkasında çalışır; bu nedenle yaptığı her istek görev kapsamına göre denetlenir. Görevin bir ajan çalıştırması bir tarayıcı aracı kullandığında başlar."
 }

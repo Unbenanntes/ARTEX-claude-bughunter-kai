@@ -237,6 +237,9 @@ WHERE ` + whereSQL + ` ORDER BY e.ts DESC, e.rowid DESC LIMIT ?`
 			}
 			return SignalReport{}, err
 		}
+		if err := t.openHeads(id, &reqHead, &respHead); err != nil {
+			return SignalReport{}, err
+		}
 		scanned++
 		sigHost := rowHost
 		if sigHost == "" {

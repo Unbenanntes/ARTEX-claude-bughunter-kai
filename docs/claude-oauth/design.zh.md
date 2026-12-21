@@ -82,8 +82,10 @@ handler 靠 `_meta["claudecode/toolUseId"]` 找到对应的调用；没有的话
 - CLI 中止了一个挂起的 handler，而宿主并没有 interrupt
 - 来了一个不属于已上报 assistant 消息的工具调用，或者对不上号
 - 回复在 `message_stop` 前重启了（`stream_restarted`），或者没有流事件直接到达（`unstreamed`）
-- 模型开了一个 `tool_use` 块，名字不是本会话自己的 `mcp__artex__*` 工具；或者任何别的工具块（`server_tool_use`、`mcp_tool_use` 等）。在 `content_block_start` 就判，CLI 还来不及执行，这个块也不转发给宿主
+- 模型开了一个 `tool_use` 块，调用的是 CLI 内置工具（不分大小写）、别的 MCP server 的工具或 CLI 在宿主工具之外提供的工具；不提供工具的会话里出现任何 `tool_use`；或者任何别的工具块（`server_tool_use`、`mcp_tool_use` 等）。在 `content_block_start` 就判，CLI 还来不及执行，这个块也不转发给宿主
 - CLI 报了 `model_refusal_fallback`：它自己换了模型重试被拒的回复，并换掉了会话模型（这套机制已经关掉，第 7.1 节）
+
+其它会话不提供的名字（比如裸的宿主工具名 `node_detail`，常是从提示词或重放的转录里照抄的；或者本会话没提供的宿主工具）不算失步。CLI 跑不了它，自己回一个 "No such tool available" 错误；sidecar 把这次调用以 `unavailable__<名字>` 转给宿主，没有宿主工具叫这个名字，norma 回自己的未知工具错误，sidecar 丢掉这个回答。两边历史只差这条错误的措辞。一轮回复里的调用全是这种时，CLI 不等宿主就再问一次模型；sidecar 把这次回复扣住，宿主下一个回合开始时按序重放进去（扣住超过四次回复算失步）。重放的转录按模型看到的名字（`mcp__artex__<name>`）写宿主工具，不再诱导模型用裸名。以前这种调用会关掉会话，每次重建多花一次模型调用，还丢掉 prompt cache。
 
 CLI 自己的自动压缩（`DISABLE_AUTO_COMPACT=1`）和工具搜索（`ENABLE_TOOL_SEARCH=false`）也都关掉，原因相同：历史归宿主管。
 

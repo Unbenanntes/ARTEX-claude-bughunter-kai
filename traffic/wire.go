@@ -128,9 +128,13 @@ VALUES(?,?,?,?,?,?,?,?,?,?,'',?,?,?,?)`,
 	if err != nil {
 		return "", fmt.Errorf("fetching rowid: %w", err)
 	}
+	sealedReqHead, sealedRespHead, err := t.sealHeads(id, reqHead, respHead)
+	if err != nil {
+		return "", err
+	}
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO exchange_bodies(id,req_head,req_body,req_blob,resp_head,resp_body,resp_blob)
 VALUES(?,?,?,?,?,?,?)`,
-		id, reqHead, reqB.inline, nullIfEmpty(reqB.hash), respHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
+		id, sealedReqHead, reqB.inline, nullIfEmpty(reqB.hash), sealedRespHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
 		return "", fmt.Errorf("writing body: %w", err)
 	}
 	for _, h := range []string{reqB.hash, respB.hash} {
@@ -142,7 +146,7 @@ VALUES(?,?,?,?,?,?,?)`,
 		}
 	}
 	if t.fts {
-		idx := strings.Join([]string{u.String(), reqHead, reqB.index, respHead, respB.index}, "\n")
+		idx := strings.Join([]string{u.String(), ftsHead(reqHead), reqB.index, ftsHead(respHead), respB.index}, "\n")
 		if t.ftsq != nil {
 			if _, err := tx.Exec(`INSERT OR REPLACE INTO ex_fts_pending(rowid,id,content) VALUES(?,?,?)`, rowid, id, idx); err != nil {
 				return "", fmt.Errorf("queueing full-text index: %w", err)

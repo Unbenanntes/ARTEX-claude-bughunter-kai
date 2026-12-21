@@ -103,7 +103,42 @@ var (
 
 // secretSettingKeys are the settings stored encrypted, AAD "settings.<key>".
 // Every other setting stays in clear.
-var secretSettingKeys = []string{"dnslog_config", "brave_search_api_key", "tavily_search_api_key", "keenable_search_api_key", "web_search_proxy", "global_proxy", "proxy_check_url"}
+var secretSettingKeys = []string{"dnslog_config", "brave_search_api_key", "tavily_search_api_key", "keenable_search_api_key", "web_search_proxy", "global_proxy", "proxy_check_url", SettingTrafficStoreKey}
+
+// SettingTrafficStoreKey holds the key that seals the captured header blocks
+// of the traffic store (traffic/headseal.go): 32 random bytes, base64, sealed
+// under the secret key like every secret setting, so RotateSecretKey re-seals
+// it and the traffic store needs no re-encryption.
+const SettingTrafficStoreKey = "traffic_store_key"
+
+// TrafficStoreKey returns the traffic store key, creating it on first use.
+// InitSecrets must have run. Concurrent first calls agree on one key: only the
+// first insert lands, and every caller reads back what is stored.
+func (d *DB) TrafficStoreKey() ([]byte, error) {
+	v, ok, err := d.GetSetting(SettingTrafficStoreKey)
+	if err != nil {
+		return nil, fmt.Errorf("read traffic store key: %w", err)
+	}
+	if !ok {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			return nil, err
+		}
+		if _, err := d.InsertSettingIfAbsent(SettingTrafficStoreKey, base64.StdEncoding.EncodeToString(key)); err != nil {
+			return nil, fmt.Errorf("store traffic store key: %w", err)
+		}
+		if v, ok, err = d.GetSetting(SettingTrafficStoreKey); err != nil {
+			return nil, fmt.Errorf("read traffic store key: %w", err)
+		} else if !ok {
+			return nil, errors.New("traffic store key vanished after it was stored")
+		}
+	}
+	k, err := parseSecretKey(v)
+	if err != nil {
+		return nil, fmt.Errorf("traffic store key %w", err)
+	}
+	return k, nil
+}
 
 func secretSettingColumns() []secretColumn {
 	out := make([]secretColumn, 0, len(secretSettingKeys))

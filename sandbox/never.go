@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -137,6 +138,9 @@ func PanelNeverPrefixes() []netip.Prefix {
 	for _, a := range panelGateways() {
 		add(netip.PrefixFrom(a, a.BitLen()))
 	}
+	for _, p := range PanelClusterPrefixes() {
+		add(p)
+	}
 	never, _ = withNAT64Never(never, nil)
 	if exempt := panelNeverExempt.Load(); exempt != nil {
 		never = slices.DeleteFunc(never, func(p netip.Prefix) bool {
@@ -144,6 +148,58 @@ func PanelNeverPrefixes() []netip.Prefix {
 		})
 	}
 	return never
+}
+
+// panelClusterNever holds the cluster ranges SetPanelClusterCIDRs configured.
+var panelClusterNever atomic.Pointer[[]netip.Prefix]
+
+// SetPanelClusterCIDRs sets the Kubernetes cluster ranges (pod, service and
+// node CIDRs and the API server addresses, ARTEX_KUBE_CLUSTER_CIDRS) that the
+// panel adds to PanelNeverPrefixes and that no operator scope may overlap
+// (PanelClusterPrefixes). The runner's proxies already deny them; a panel-side
+// tool dials from the panel pod, inside the cluster, so it needs the same list.
+// Each entry is a CIDR or a single address; it returns the previous set's
+// restore function. An invalid entry fails and changes nothing.
+func SetPanelClusterCIDRs(cidrs []string) (restore func(), err error) {
+	var ps []netip.Prefix
+	for _, c := range cidrs {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if a, aerr := netip.ParseAddr(c); aerr == nil {
+			a = a.Unmap()
+			ps = append(ps, netip.PrefixFrom(a, a.BitLen()))
+			continue
+		}
+		p, perr := configPrefix(c)
+		if perr != nil {
+			return func() {}, fmt.Errorf("%s: %q: %v", EnvKubeClusterCIDRs, c, perr)
+		}
+		ps = append(ps, p)
+	}
+	var next *[]netip.Prefix
+	if len(ps) > 0 {
+		next = &ps
+	}
+	prev := panelClusterNever.Swap(next)
+	return func() { panelClusterNever.Store(prev) }, nil
+}
+
+// PanelClusterPrefixes returns the cluster ranges SetPanelClusterCIDRs set (nil
+// outside Kubernetes).
+func PanelClusterPrefixes() []netip.Prefix {
+	if p := panelClusterNever.Load(); p != nil {
+		return slices.Clone(*p)
+	}
+	return nil
+}
+
+// OverlapsPanelClusterCIDRs reports whether pfx overlaps a configured cluster
+// range (an IPv4-mapped prefix is read as the IPv4 range it maps).
+func OverlapsPanelClusterCIDRs(pfx netip.Prefix) bool {
+	pfx = unmapDenyPrefix(pfx).Masked()
+	return slices.ContainsFunc(PanelClusterPrefixes(), pfx.Overlaps)
 }
 
 // panelNeverExempt holds the prefixes SetPanelNeverExemptForTest opens.

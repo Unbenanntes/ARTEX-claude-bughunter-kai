@@ -253,6 +253,17 @@ export default function SharedBrowserPage() {
     placeholder = <span>{t("The live browser view needs the ARTEX backend.")}</span>;
   } else if (status.running) {
     placeholder = <span>{t("Waiting for the first frame…")}</span>;
+  } else if (status.sandboxed) {
+    placeholder = (
+      <>
+        <span>
+          {t(
+            "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.",
+          )}
+        </span>
+        {status.error && <span className="text-red-600 dark:text-red-400">{status.error}</span>}
+      </>
+    );
   } else {
     placeholder = (
       <>
@@ -307,7 +318,7 @@ export default function SharedBrowserPage() {
         </div>
       )}
 
-      {status.enabled && !status.headed && (
+      {status.enabled && !status.headed && !status.sandboxed && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
           <ShieldAlertIcon className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <span>

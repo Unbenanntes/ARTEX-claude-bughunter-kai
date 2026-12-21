@@ -113,7 +113,7 @@ Tool result `content` is text blocks only. The host flattens each result to one 
 
 A `continue` payload must match one of two shapes depending on how the previous turn ended:
 
-1. **After a turn with tool calls**: `tool_results` must supply results for the exact set of `tool_use_ids` reported in the preceding `turn_done` (order does not matter). If extra `prompt` text blocks are also supplied (for example, host reminders or injected skill instructions), they are appended, in order, to the result of the turn's last tool call (block order of `tool_use_ids`, not array order; only `text` blocks are kept) because the CLI provides no separate user-message slot mid-tool-round.
+1. **After a turn with tool calls**: `tool_results` must supply results for the exact set of `tool_use_ids` reported in the preceding `turn_done` (order does not matter). If extra `prompt` text blocks are also supplied (for example, host reminders or injected skill instructions), they are appended, in order, to the result of the turn's last tool call the host answers (block order of `tool_use_ids`, not array order; only `text` blocks are kept) because the CLI provides no separate user-message slot mid-tool-round. Results for `unavailable__*` calls are required but discarded; when every call of the turn was one, extra `prompt` blocks have no slot and the turn fails with `desync`.
 2. **After a turn without tool calls**: `prompt` only (a new user message), with `tool_results` omitted.
 
 Any other payload shape fails the turn with `turn_error` (`bad_request`) and closes the session.
@@ -205,7 +205,7 @@ Forwards Anthropic Messages API streaming events for the active turn in native o
 3. `message_delta` (stop reason and cumulative output usage)
 4. `message_stop`
 
-`ping` frames are forwarded while a host turn is active (the host ignores them except as a sign of life). The refused turn's `message_delta`/`message_stop`, unknown events, and subagent events (any `parent_tool_use_id`) are not forwarded. The rest are forwarded unchanged except `tool_use` `content_block_start` frames, where the sidecar strips the `mcp__artex__` prefix and restores any characters the CLI normalized to `_` (`[^A-Za-z0-9_-]`) back to the exact host tool name.
+`ping` frames are forwarded while a host turn is active (the host ignores them except as a sign of life). The refused turn's `message_delta`/`message_stop`, unknown events, and subagent events (any `parent_tool_use_id`) are not forwarded. The rest are forwarded unchanged except `tool_use` `content_block_start` frames, where the sidecar strips the `mcp__artex__` prefix and restores any characters the CLI normalized to `_` (`[^A-Za-z0-9_-]`) back to the exact host tool name. A `tool_use` for a name the session does not serve is forwarded as `unavailable__<name the model used>` (see [Calls to Tools the Session Does Not Serve](#calls-to-tools-the-session-does-not-serve)).
 
 ### `turn_done`
 
@@ -350,16 +350,24 @@ Reports an unparseable or undispatchable command (`{"type":"error","session":"s1
 
 The host bounds how long a turn may go without any event for it (`stream`, including `ping`; `session_init`; `rate_limit`; `api_retry`): until the reply's first `stream` frame, the longer of `ARTEX_LLM_RESPONSE_HEADER_TIMEOUT` (default 5 minutes) and `ARTEX_LLM_STREAM_IDLE_TIMEOUT` (default 3 minutes); after it, `ARTEX_LLM_STREAM_IDLE_TIMEOUT`. An `api_retry` adds its `retry_delay_ms` (capped at 15 minutes) and the retried request waits for its first frame again. When the timer fires, the host sends `interrupt`, drops the session, and fails the call with the same timeout error its HTTP providers use for a stalled response (`llm response header timeout` / `llm stream idle timeout`; retryable, pinned to the profile). Time between turns (the host running tools) is not counted, and quota holds never pause a running turn.
 
+## Calls to Tools the Session Does Not Serve
+
+The model can name a tool that is not one of the session's `mcp__artex__*` tools: a bare host name (`node_detail` instead of `mcp__artex__node_detail`), or a host tool that is not offered in this session (the tool set changed and earlier calls are in the history). Such a call never reaches the MCP server: the CLI answers it itself with an error `tool_result` (`<tool_use_error>Error: No such tool available: …</tool_use_error>`) and asks the model again. Unless the name is a CLI built-in (any case), another MCP server's tool, a tool the CLI's `system/init` listed, or the session serves no tools at all, all of which stay a desync, the sidecar keeps the session:
+
+- The block is forwarded as `unavailable__<name>` (the model's name with `[^A-Za-z0-9_-]` replaced by `_`, cut to 128 characters) and its id is listed in `turn_done.tool_use_ids`. No host tool carries the prefix, so the host cannot run the call; it answers with its own unknown-tool error, which the sidecar discards (the CLI's error is the one in the session). The host renders such a call by the model's name when it replays history as a transcript.
+- The CLI's own result for the call must be an error; a non-error result is a desync.
+- When every call of the turn was such a call, the CLI does not wait for the host: its next response is held (not forwarded, not checked for desync) until the host's `continue` opens the next turn, then replayed into that turn in order. Tool handlers invoked for a held response wait for the replay. More than four held responses close the session as a desync.
+
 ## Desync Detection and Local Faults
 
 Because the host resends its whole history on every call and reuses an SDK session only when its history digests and options match (and the sidecar has not restarted), the sidecar guarantees that a live session never accumulates turns or tool executions that the host did not initiate. The sidecar immediately aborts and closes a session with `kind: "desync"` if any of the following occurs:
 
-- A `message_start` event arrives when no host turn is open (for instance, if the CLI timed out a parked MCP handler and resumed generating on its own).
+- A `message_start` event arrives when no host turn is open (for instance, if the CLI timed out a parked MCP handler and resumed generating on its own), except a response held as described in [Calls to Tools the Session Does Not Serve](#calls-to-tools-the-session-does-not-serve).
 - An API error frame or an unstreamed response arrives outside a host turn.
-- The CLI emits a `tool_result` that was not supplied by the host.
+- The CLI emits a `tool_result` that was not supplied by the host (other than its error for an `unavailable__*` call).
 - The CLI aborts a parked tool handler without a corresponding host `interrupt`.
 - An MCP tool invocation arrives that does not belong to the active assistant message or cannot be correlated to a streamed `tool_use` block. (Handlers correlate calls via `_meta["claudecode/toolUseId"]`, falling back to `(tool name, canonical JSON arguments)` against streamed blocks if metadata is absent.)
-- A `content_block_start` begins a `tool_use` outside the session's registered `mcp__artex__*` tools, or begins any non-host tool block (`server_tool_use`, `mcp_tool_use`, etc.). This check fires on `content_block_start` before the CLI can invoke a tool, and the offending block is never forwarded to the host.
+- A `content_block_start` begins a `tool_use` for a CLI built-in, another MCP server's tool or a tool the CLI offers outside the host tools, any `tool_use` in a session that serves no tools, or any non-host tool block (`server_tool_use`, `mcp_tool_use`, etc.). This check fires on `content_block_start` before the CLI can invoke a tool, and the offending block is never forwarded to the host. Other names the session does not serve are answered by the CLI and kept (see above).
 - The CLI emits `model_refusal_fallback`, indicating it silently retried a refused turn on another model despite refusal fallback being disabled.
 
 Refusal signals are deduplicated per turn across whichever source fires first: `message_delta` (`stop_reason: "refusal"`), the CLI's `model_refusal_no_fallback` notice, or a refusal error frame. The first signal emits `turn_error` (`refusal`) and closes the session so trailing frames are ignored; a refusal signal arriving while no host turn is open is treated as a `desync`.

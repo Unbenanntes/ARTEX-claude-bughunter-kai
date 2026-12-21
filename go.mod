@@ -97,4 +97,6 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace github.com/Autumn-27/norma => github.com/BaaRai/Norma v0.4.14
+replace github.com/Autumn-27/norma => ./third_party/norma
+
+replace github.com/hinshun/vt10x => ./third_party/vt10x

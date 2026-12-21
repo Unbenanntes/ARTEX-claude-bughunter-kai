@@ -245,7 +245,8 @@ attempt("chmod", lambda: os.chmod(d, 0o777))
 }
 
 // An MCP stdio command is started as `<server> __artex-exec-drop uid gid -- cmd`;
-// mcp.NewStdioClient runs it with exec.Command and the server environment.
+// mcp.NewStdioClientWithOptions runs it with the allowlisted server environment
+// (mcpInheritEnv); the full environment here is the stricter case for the shim.
 func TestExecutorMCPStdioAsRoot(t *testing.T) {
 	f := newExecRootFixture(t)
 	command, args, err := execDropCommand(f.priv, "sh", []string{"-c", f.probe()})
@@ -818,7 +819,8 @@ for k, v in os.environ.items():
 	}
 	checkExecutorEnv(t, "custom tool", out, f.home, "HTTP_PROXY", "TOOL_X")
 
-	// MCP stdio: mcp.NewStdioClient sets the server env plus the configured one.
+	// MCP stdio: the drop shim must seal even the full server environment (Norma
+	// now passes only the mcpInheritEnv allowlist plus the configured variables).
 	command, args, err := execDropCommand(f.priv, "env", nil)
 	if err != nil {
 		t.Fatal(err)

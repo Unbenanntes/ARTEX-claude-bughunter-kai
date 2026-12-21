@@ -207,6 +207,12 @@ services:
       ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
       ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-artex-worker:local}
       ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-artex-egress-proxy:local}
+      # Task browser container of the shared browser (ARTEX_SHARED_BROWSER with
+      # ARTEX_SANDBOX=required): its image, built with the "browser" profile, and
+      # Chromium's own sandbox in it ("off" only where the host has no
+      # unprivileged user namespaces). See docs/security/sandbox.md.
+      ARTEX_BROWSER_IMAGE: ${ARTEX_BROWSER_IMAGE:-artex-browser:local}
+      ARTEX_BROWSER_CHROMIUM_SANDBOX: ${ARTEX_BROWSER_CHROMIUM_SANDBOX:-on}
       # Extra operator bind mounts added to every worker (HOST:/mnt/extra/<subpath>[:ro], read-only, strictly under /mnt/extra outside /workspace); see .env.example.
       ARTEX_WORKER_EXTRA_BINDS: ${ARTEX_WORKER_EXTRA_BINDS:-}
       # Allowlist of host roots (comma-separated absolute paths) extra-bind sources
@@ -263,6 +269,15 @@ services:
       dockerfile: docker/Dockerfile.egress-proxy
     image: artex-egress-proxy:local
     profiles: ["build-only"]
+
+  # Image of the shared browser's per-task container. Only needed with
+  # ARTEX_SHARED_BROWSER on: `docker compose --profile browser build artex-browser`.
+  artex-browser:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.browser
+    image: artex-browser:local
+    profiles: ["browser"]
 
 networks:
   runner-net:

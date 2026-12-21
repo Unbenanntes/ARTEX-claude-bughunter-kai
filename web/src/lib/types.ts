@@ -2051,6 +2051,12 @@ export interface SharedBrowserStatus {
   captcha?: { kind: string; url: string; since: string };
   width: number;
   height: number;
+  // ARTEX_SANDBOX=required: Chromium runs in a disposable container of the
+  // task (sandbox_task) behind its egress proxy, with or without Chromium's own
+  // sandbox; it starts with an agent run of the task, not from this page.
+  sandboxed?: boolean;
+  chromium_sandbox?: boolean;
+  sandbox_task?: string;
 }
 
 export type SharedBrowserAction =
@@ -2126,3 +2132,16 @@ export interface ClaudeUsage {
   stop: number;
   credentials: ClaudeUsageCredential[];
 }
+
+// A scoped API token (GET /api/api-tokens). The token itself is returned
+// once, by POST /api/api-tokens, and never listed.
+export type ApiTokenScope = "read" | "mcp" | "traffic:ingest";
+export type ApiToken = {
+  id: number;
+  user_id: number;
+  username: string;
+  name: string;
+  scope: ApiTokenScope;
+  created_at: string;
+  last_used_at: string | null;
+};

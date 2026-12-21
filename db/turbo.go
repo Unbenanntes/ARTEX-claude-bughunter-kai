@@ -213,8 +213,9 @@ func loadTaskBlockRules(q scopeQuerier, taskID int64) ([]AssetInterceptRule, err
 
 // taskScopeAllowedForTurbo reports whether Turbo mode may auto-approve a
 // task_scope entry. It always refuses runner hard-deny prefixes (loopback,
-// link-local, IMDS, management overlays, NAT64 forms) and anything matching an
-// enabled global or task-level asset block rule.
+// link-local, IMDS, management overlays, NAT64 forms), anything matching an
+// enabled global or task-level asset block rule, and company entries (those
+// need the operator).
 func taskScopeAllowedForTurbo(blockRules []AssetInterceptRule, kind, domain, netStr, value string, resolvedIPs []string) bool {
 	if len(resolvedIPs) > 0 {
 		for _, raw := range resolvedIPs {
@@ -288,8 +289,14 @@ func taskScopeAllowedForTurbo(blockRules []AssetInterceptRule, kind, domain, net
 			}
 		}
 		return true
-	case "company", "icp", "keyword", "app":
+	case "icp", "keyword", "app":
 		return true
+	case "company":
+		// A company link opens every asset of the company, and the asset
+		// library is shared across programs: only the operator approves one
+		// (or spawn inherits the caller's operator-approved link). Turbo never
+		// does, even when an operator grant would cover it.
+		return false
 	default:
 		return false
 	}

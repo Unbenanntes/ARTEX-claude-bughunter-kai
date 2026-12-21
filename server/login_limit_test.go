@@ -235,7 +235,7 @@ func TestEightCharPasswordLogsInButIsRejectedAsNew(t *testing.T) {
 	}
 	_, post := loginServer(t, newFakeClock())
 	w := post("192.0.2.14:40000", oldPassword, nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `"token"`) {
+	if w.Code != 200 || tokenOf(t, w) == "" {
 		t.Fatalf("login with an existing 8-character password: status=%d body=%s", w.Code, w.Body.String())
 	}
 	// authInit and authChangePassword both refuse a new password through validatePassword.

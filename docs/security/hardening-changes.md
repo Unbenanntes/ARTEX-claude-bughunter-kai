@@ -190,16 +190,56 @@ The startup isolation self-test, the setup and login flow, the Host and Content-
 CSP, the recording proxy refusing outside clients, the scope prefix guard and
 `scripts/reset-password.sh` were checked on the same deployment.
 
+## Round 3
+
+A third pass fixed the remaining review items, vendored and patched Norma, and acted on the
+[supplementary review](supplementary-review-2026-12.md).
+
+### Check these when you upgrade (round 3)
+
+| Change | What you may notice | What to do |
+|---|---|---|
+| Console session in an HttpOnly cookie | Every browser is signed out once; `/api/auth/login` no longer returns a token | Log in again. Scripts that used the login token need an API token |
+| Scoped API tokens | The browser extension and `artex-mcp-server` should not use a session token any more | Create a `traffic:ingest` token for the extension and an `mcp` token for `artex-mcp-server` in System settings → API tokens |
+| Behind an HTTPS reverse proxy | The session cookie is only `Secure` when the proxy is trusted | Set `ARTEX_TRUSTED_PROXIES` |
+| Shared browser in its own container | `ARTEX_SHARED_BROWSER` needs the `artex-browser` image and a task | `docker compose --profile browser build`; on hosts without unprivileged user namespaces set `ARTEX_BROWSER_CHROMIUM_SANDBOX=off` |
+| Captured headers encrypted | Searching traffic for a token value no longer finds it in credential headers; old rows are re-encrypted in the background | Back up `data/traffic/` together with the database dump and the secret key |
+| Local MCP servers | They no longer inherit the server's environment | Put tokens they need in their MCP configuration |
+| Cross-task tools | A run inside a task, or a trigger-fired run, can only read its own task and its sources | Use the Auto agent outside a task for cross-task work |
+
+### Changes
+
+- **Console session** (`0b6cdd8b`, `e18ebcad`): HttpOnly, SameSite=Strict cookie (`__Host-` and
+  `Secure` over HTTPS); cookie-authenticated writes need the `X-ARTEX-CSRF` header and a same-origin
+  fetch; old `localStorage` tokens are removed and revoked on load. Bearer headers keep working for
+  API clients.
+- **Scoped API tokens** (`0b6cdd8b`, `a74b6784`): `traffic:ingest`, `read` and `mcp`; stored as
+  SHA-256, shown once, revocable in the UI; enforced in the permission middleware.
+- **Shared browser container** (`2c38ccfb`, `8c7e48b8`, `9f7c1076`): Chromium runs in a per-task
+  container from the runner, only on the task network, with its own sandbox on; the panel reaches
+  it only through the runner's DevTools relay. See [Sandbox](sandbox.md).
+- **Captured headers encrypted at rest** (`9e22bc97`): AES-256-GCM per column and row; credential
+  header values are kept out of the search index.
+- **Worker environment allowlist** (`c8803d48`).
+- **Cross-task boundaries** (`2e656c24`, `ee7bfacf`, `532ae875`, `06b9066b`): intent assets,
+  orchestration tools, `list_companies` and `spawn_task` sources are limited to the task's scope
+  and sources; Turbo never approves company scope.
+- **Kubernetes** (`7838bcd5`, `57d1e47d`): the panel knows the cluster CIDRs; optional
+  ResourceQuota.
+- **Norma vendored and patched** (`third_party/norma`, `third_party/vt10x`): see
+  [Patched in this fork](norma-review-2026-12.md#patched-in-this-fork).
+- **Claude bridge** (`066bae3d`): a call to a tool the session does not serve is answered with an
+  error instead of ending and rebuilding the session.
+- **Flaky tests** (`d395f4ea`, `e4e30996`, `1ba05cb8`).
+
 ## Not changed
 
 Some findings of the review are design decisions or need larger work:
 
 - `artex-runner` still holds the Docker socket; its API cannot request privileged
   containers, host mounts or images, and it sits on an internal network.
-- The shared browser (`ARTEX_SHARED_BROWSER`, off by default) still runs Chromium
-  with `--no-sandbox` inside the panel container. Keep it off for hostile targets.
 - Approval and intercept rules remain regex tripwires; network scope is enforced
   by the egress proxy, not by them.
-- Captured request headers stay unencrypted in the traffic SQLite database; the
-  data directory is `0700`.
+- Captured bodies and URLs stay unencrypted in the traffic SQLite database (headers
+  are encrypted since round 3); the data directory is `0700`.
 - The agent loop library ([BaaRai/Norma](https://github.com/BaaRai/Norma)) was reviewed separately afterwards; see the [Norma review](norma-review-2026-12.md).

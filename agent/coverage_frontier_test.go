@@ -436,6 +436,12 @@ func TestWorkerIntentAutoScopeSeedsOnlyDeclaredScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The global asset rows outlive the task; a leftover outside.example.org
+	// endpoint fails TestIngestAndroidSurfacePG on the next run.
+	defer func() {
+		_, _ = as.DeleteByIDs([]int64{inID, outID})
+		_, _ = as.DeleteByHost("outside.example.org")
+	}()
 	assets, err := as.GetByIDs([]int64{inID, outID})
 	if err != nil {
 		t.Fatal(err)

@@ -183,10 +183,10 @@ export function assistantError(error: string, text: string, extra: Record<string
   } as unknown as SDKMessage;
 }
 
-export function toolResultFrame(toolUseId: string, text: string): SDKMessage {
+export function toolResultFrame(toolUseId: string, text: string, isError = false): SDKMessage {
   return {
     type: "user",
-    message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content: [{ type: "text", text }] }] },
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content: [{ type: "text", text }], ...(isError ? { is_error: true } : {}) }] },
     parent_tool_use_id: null,
     ...base(),
   } as unknown as SDKMessage;

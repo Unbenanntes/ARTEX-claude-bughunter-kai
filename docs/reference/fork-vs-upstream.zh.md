@@ -71,6 +71,15 @@
 
 Go 包保留在根目录，与上游位置一致，合并上游代码时不需要改 import 路径。
 
+### 内置的 Norma（`third_party/`）
+
+上游通过 Go 模块代理获取 Norma agent 库（`go.mod` 里用 `replace` 指向 `github.com/BaaRai/Norma v0.4.14`）。本分支改为在仓库里维护一份打过补丁的副本：
+
+- [`third_party/norma`](../../third_party/norma/PATCHES.md) 是逐字节导入的 Norma v0.4.14，之后每个修复单独一个提交，覆盖 [2026 年 12 月 Norma 审查](../security/norma-review-2026-12.zh.md)中的发现（N1–N5、N9–N12、N14），并移植了上游 Autumn-27/Norma 的进程组终止和内存看门狗。`go.mod` 保留 `require github.com/Autumn-27/norma v0.4.11`，并用 `./third_party/norma` 替换。
+- [`third_party/vt10x`](../../third_party/vt10x/PATCHES.md) 是 Norma 交互式 shell 使用的终端模拟器，打了补丁，恶意转义序列不再能让它崩溃或卡死。两个 `go.mod` 都把 `github.com/hinshun/vt10x` 替换成它。
+- `third_party/norma/PATCHES.md` 列出每个补丁（对应发现、改动、文件、能否提交给上游），以及如何同步更新的 Norma 版本。需要 Norma 的 Docker 构建阶段会在 `go mod download` 之前复制 `third_party/`（有测试检查），CI 在这两个模块里分别运行 `go vet` 和 `go test -race`，仓库的 `gofmt` 检查跳过 `third_party/`，让内置文件保持上游原样。
+- 运维可见的变化：本地 stdio MCP 服务器现在只继承白名单内的环境变量（`server/execenv_unix.go` 里的执行者白名单）加上为它配置的变量，它需要的 token 必须写在 MCP 配置里，而不是服务器的环境变量里。
+
 ### 文档
 
 - `README.md` 和 `README.zh.md` 改成本分支的简短入口。上游很长的 README 被拆成了本站的若干页面（[工作原理](../getting-started/how-it-works.md)、[功能一览](../getting-started/features.md)、[配置](../operations/configuration.md) 等）。
@@ -112,8 +121,9 @@ git merge artex/main
 1. **按路径解决冲突。** 上游仍然写旧路径（`INSTALL.md`、`docs/<name>.md`、长版 `README.md`、根目录的 `Dockerfile*`、`docker-compose.*.yml` 叠加文件和脚本，见[仓库布局](#仓库布局)）。上游在旧位置新增的文件应放到对应的新目录；上游新增的测试如果读取了已移动的文件，要更新其中的路径。Git 的重命名检测通常能把修改带到移动后的文件上；带不过来时，手动把改动应用到新位置，并保留本分支的简短 README。然后运行 `cd site && npm run check`：`docs/` 下有新的 Markdown 没登记到 `site/scripts/manifest.mjs` 时会报错。
 2. **格式 CHECK 里要保留 `claude-oauth`。** 如果上游改了 `db/schema.sql` 里的 `llm_profiles_format_check`（比如加了新格式），合并后的约束仍必须包含 `claude-oauth`，并且要新增一个 fork 迁移重新声明它。
 3. **不要把 fork 迁移放进 `db/migrations/`。** 新的 fork DDL 放在 `db/migrations_fork/`，用下一个 fork 编号。
-4. **重新构建并测试。** `go build ./... && go test ./agent ./llmpool ./db ./server`（数据库测试需要 `ARTEX_PG_DSN`），`cd sidecar/claude-bridge && npm ci && npm test && npm run build`，然后按[快速开始](../getting-started/quick-start.zh.md#3-构建并启动)重新构建镜像。
-5. **先审再跑。** ARTEX 握有你的 LLM 凭据，还会启动攻击工具。合并进来的东西要读一遍，尤其是 `Dockerfile*`、`docker-compose*.yml`、runner、技能，以及任何在宿主机上执行的东西。
+4. **保留 Norma 的 replace。** 如果上游在 `go.mod` 里升级了 Norma，保留 `replace github.com/Autumn-27/norma => ./third_party/norma`，按 `third_party/norma/PATCHES.md` 的说明同步内置副本，不要改回代理上的模块。
+5. **重新构建并测试。** `go build ./... && go test ./agent ./llmpool ./db ./server`（数据库测试需要 `ARTEX_PG_DSN`），`cd sidecar/claude-bridge && npm ci && npm test && npm run build`，然后按[快速开始](../getting-started/quick-start.zh.md#3-构建并启动)重新构建镜像。
+6. **先审再跑。** ARTEX 握有你的 LLM 凭据，还会启动攻击工具。合并进来的东西要读一遍，尤其是 `Dockerfile*`、`docker-compose*.yml`、runner、技能，以及任何在宿主机上执行的东西。
 
 ## 注意事项
 

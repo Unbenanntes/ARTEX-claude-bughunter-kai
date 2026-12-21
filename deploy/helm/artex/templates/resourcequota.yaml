@@ -1,0 +1,16 @@
+{{- if .Values.resourceQuota.enabled }}
+# Caps what the release namespace can hold: the task pods, Services and
+# NetworkPolicies the runner creates (two pods, one Service and two policies
+# per task) and the claims. A compromised runner or a runaway engine cannot
+# fill the cluster past it. It does not limit the bytes written inside the
+# shared sandbox volume (see persistence.sandbox in values.yaml).
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "artex.fullname" . }}
+  labels:
+    {{- include "artex.labels" (list . "quota") | nindent 4 }}
+spec:
+  hard:
+    {{- toYaml .Values.resourceQuota.hard | nindent 4 }}
+{{- end }}

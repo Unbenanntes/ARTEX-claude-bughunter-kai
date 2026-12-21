@@ -3028,5 +3028,19 @@
   "Traffic IDs": "Identifiants de trafic",
   "Fact IDs": "Identifiants des faits",
   "View the full value in Raw.": "Passez en vue brute pour lire la valeur complète.",
-  "PoE L{level}": "PoE niv. {level}"
+  "PoE L{level}": "PoE niv. {level}",
+  "read: GET requests only (artex-mcp-server, read tools)": "read : requêtes GET uniquement (artex-mcp-server, outils de lecture)",
+  "mcp: read, plus create tasks and start finding retests": "mcp : lecture, plus créer des tâches et lancer des retests de vulnérabilités",
+  "traffic:ingest: upload captured traffic only (browser extension)": "traffic:ingest : envoi du trafic capturé uniquement (extension de navigateur)",
+  "API tokens": "Jetons d'API",
+  "For clients that should not hold your console session, such as the browser extension and artex-mcp-server. Each token is limited to its scope and sent as Authorization: Bearer. It is shown once; ARTEX keeps only a hash of it.": "Pour les clients qui ne doivent pas détenir votre session de console, comme l'extension de navigateur et artex-mcp-server. Chaque jeton est limité à sa portée et envoyé en Authorization: Bearer. Il n'est affiché qu'une fois ; ARTEX n'en garde qu'une empreinte.",
+  "e.g. traffic extension on my laptop": "p. ex. extension de trafic de mon portable",
+  "Scope": "Portée",
+  "Copy the token for {name} now; it is not shown again.": "Copiez maintenant le jeton de {name} ; il ne sera plus affiché.",
+  "Last used": "Dernière utilisation",
+  "Never": "Jamais",
+  "Revoke": "Révoquer",
+  "Revoke {name}?": "Révoquer {name} ?",
+  "Clients using this token are refused from now on. This cannot be undone.": "Les clients qui utilisent ce jeton sont refusés dès maintenant. Action irréversible.",
+  "The shared browser runs in a disposable container of a task, behind the task's egress proxy, so every request it makes is checked against the task scope. It starts when an agent run of the task uses a browser tool.": "Le navigateur partagé s'exécute dans un conteneur jetable d'une tâche, derrière le proxy de sortie de la tâche : chaque requête qu'il émet est vérifiée par rapport au périmètre de la tâche. Il démarre lorsqu'une exécution d'agent de la tâche utilise un outil de navigateur."
 }

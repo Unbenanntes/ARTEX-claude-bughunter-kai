@@ -185,6 +185,12 @@ func TestWorkerExecuteCachePrefixEndToEnd(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = d.Exec(`DELETE FROM assets WHERE id IN ($1,$2)`, asset1ID, asset2ID)
 	})
+	// The worker loads an intent's assets only inside the approved scope.
+	for _, dom := range []string{dom1, dom2} {
+		if _, err := d.Exec(`INSERT INTO task_scope(task_id, kind, domain, source, approved_by_operator) VALUES ($1,'root_domain',$2,'manual',true)`, task.ID, dom); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	if _, err := ts.AddConstraint("deny", "stay within test scope", "human"); err != nil {
 		t.Fatal(err)
