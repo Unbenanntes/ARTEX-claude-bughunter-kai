@@ -101,7 +101,7 @@
   - 恶意目标页面只要有一个 Chromium n-day 渲染器漏洞，就能直接以 uid 10001 在**面板容器**里执行代码；那里能通过 TCP 访问 runner-net、Postgres 和本地 API。
   - 页面里的子资源、fetch、XHR 不经过范围检查（文档也承认这一点），可以用来对面板网络做 SSRF。
 - **处理**：保持关闭。确实需要时，放到独立的一次性容器里，并让流量走任务的 egress proxy。
-- **状态**：**未修改**。需要较大的改造；功能默认关闭，对恶意目标请保持关闭。
+- **状态**：**已修复**（第三轮，`2c38ccfb`、`8c7e48b8`）。`ARTEX_SANDBOX=required` 时，共享浏览器运行在 runner 为每个任务创建的独立容器里（uid 10001、只读根文件系统、无挂载、只接入任务网络），页面的所有流量都经过任务的出网代理；通过派生的 seccomp 配置启用了 Chromium 自身的沙箱（`ARTEX_BROWSER_CHROMIUM_SANDBOX=off` 时在一次性容器里退回 `--no-sandbox`）。面板只通过 runner 转发的 DevTools 与它通信。遗留：只支持 Docker 后端；playwright-mcp 仍在面板里运行。详见[沙箱](sandbox.md)。
 
 #### M4. CSP 不限制脚本，登录 token 存在 localStorage，有效期 7 天（上游，纵深防御，已复核）
 - **代码位置**：`server/security_headers.go:25` 只设置了 `frame-ancestors 'self'; img-src 'self' data: blob:`；`web/src/lib/auth.ts:38` 把 token 写进 localStorage；`server/auth.go:38` 设定 7 天有效期。
@@ -111,7 +111,7 @@
   - 目标提供的 URL 都经过 `httpHref` 只允许 http/https。
 - **风险**：将来任何一个 XSS（新功能或依赖漏洞）都能直接偷走 token，拿到平台完全控制权，相当于能执行命令并导出所有凭据。
 - **处理**：加上 `default-src 'self'; script-src 'self' 'sha256-…'; connect-src 'self'; object-src 'none'; base-uri 'none'`。
-- **状态**：**部分修复**（`ea094a2b`）。每个响应都带 `default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`，控制台页面只按 SHA-256 放行自己的内联脚本，没有 `'unsafe-inline'`。token 仍存在 localStorage，有效期不变；CSP 阻止注入的脚本加载外部代码或用 `fetch` 把 token 发到别的源。
+- **状态**：**已修复**（CSP：`ea094a2b`；第三轮：`0b6cdd8b`、`e18ebcad`）。控制台会话改存在 HttpOnly、SameSite=Strict 的 cookie 里（HTTPS 下为 `__Host-` 前缀并带 Secure），脚本读不到；用 cookie 认证的写请求必须带 CSRF 头且来自同源请求；API 客户端仍可用 `Authorization: Bearer`。升级后已有的浏览器登录会被注销一次。
 
 #### M5. runner 挂载 docker.sock，能访问它就等于拿到宿主机 root（上游，有意设计，已复核）
 - **代码位置**：`docker-compose.yml:181`。
@@ -158,11 +158,11 @@
 | L4 | MITM CA 有效期 3 年、所有任务共用，EKU 还包含代码签名、S/MIME、时间戳（已复核） | `traffic/ca.go:113-149` | **绝对不要**把 `mitmproxy-ca-cert.pem` 导入系统或浏览器信任库 | **部分修复**（`8eeecda9`）：新生成的 CA 只用于服务器认证；已有 CA 保持不变（删除 `data/traffic/_ca` 重新生成），有效期和共用方式不变 |
 | L5 | 导出的 Markdown 报告直接插入攻击者可影响的文本（标题、摘要），在 Typora、Obsidian 这类渲染 HTML 或远程图片的查看器里会被注入或泄露阅读行为 | `report/report.go:150,204` | 对单行字段转义或用行内代码包裹 | **部分修复**（`ec7e9801`）：标题、发现名称、目标、备注等单行字段已转义；按 Markdown 写的正文仍原样输出 |
 | L6 | CSV 公式转义不完整（漏了开头的 `\n` 和全角 `＝＋`） | `report/findings.go:217-226` | 先做 NFKC 规范化再判断 | **已修复**（`ec7e9801`）：处理开头的换行、前导空白后的公式和全角 `＝＋－＠` |
-| L7 | 浏览器扩展持有一个完整的管理员 token，权限包括 `debugger` 和 `<all_urls>`；`serverUrl` 允许明文 http | `extension/manifest.json`，`popup.js:17` | 用的时候只指向本地；最好改成只能上传流量的专用 token | **部分修复**（`8a492252`）：拒绝把 token 发给非 loopback 的明文 `http://` 地址；仍然使用完整的管理员 token，没有专用 token |
+| L7 | 浏览器扩展持有一个完整的管理员 token，权限包括 `debugger` 和 `<all_urls>`；`serverUrl` 允许明文 http | `extension/manifest.json`，`popup.js:17` | 用的时候只指向本地；最好改成只能上传流量的专用 token | **已修复**（`8a492252`；第三轮 `0b6cdd8b`、`a74b6784`）：新增可吊销的受限 API token（扩展用 `traffic:ingest`，另有 `read`，artex-mcp-server 用 `mcp`），只保存哈希 |
 | L8 | runner 创建的容器没有日志大小限制，工作区也没有磁盘配额；Docker Desktop 的磁盘被写满会导致整个栈不可用 | `sandbox/docker.go:1513,1612` | 设置 `LogConfig` 的 max-size，给 `data/tasks` 设配额 | **部分修复**（`a16432d1`）：daemon 使用 `json-file` 或 `local` 驱动时日志轮转（10 MB × 3）；工作区仍没有磁盘配额 |
 | L9 | 审批和拦截规则只是正则匹配的报警线，写成脚本、`python -c`、base64 都能绕过（文档承认） | `guard/guard.go:204-316` | 不要靠它防止破坏性操作；真正的范围控制靠出网代理 | **未修改**：设计如此，网络范围由出网代理强制执行 |
-| L10 | 敏感环境变量的过滤是黑名单，`DATABASE_URL`、`*_APIKEY` 这类名字会漏过去（目前没有实际泄露） | `sandbox/validate.go:108` | 改成白名单 | **部分修复**（`082c25db`）：补上 `DATABASE_URL`、`*_DSN`、`*APIKEY*`、`*SECRET*`、`*PASSWORD*`、`*_PASS`、`*CREDENTIAL*`、`ANTHROPIC_*`、`OPENAI_*`；仍是黑名单，没有改成白名单 |
-| L11 | 捕获流量里的 headers（Cookie、Authorization）在 SQLite 里是明文；数据目录权限是 0700 | `traffic/traffic.go:72-80` | 把 WSL 的数据目录放在加密卷上 | **未修改**：数据目录仍为 `0700`，请放在加密磁盘上 |
+| L10 | 敏感环境变量的过滤是黑名单，`DATABASE_URL`、`*_APIKEY` 这类名字会漏过去（目前没有实际泄露） | `sandbox/validate.go:108` | 改成白名单 | **已修复**（`082c25db`；第三轮 `c8803d48`）：面板传给 worker 的环境变量改为白名单，黑名单保留为第二层 |
+| L11 | 捕获流量里的 headers（Cookie、Authorization）在 SQLite 里是明文；数据目录权限是 0700 | `traffic/traffic.go:72-80` | 把 WSL 的数据目录放在加密卷上 | **部分修复**（第三轮 `9e22bc97`）：请求头和响应头加密存储（AES-256-GCM，密钥由面板密钥加密保存），凭据类请求头的值不再进入搜索索引；请求体、URL 和导出文件仍为明文 |
 | L12 | `.env.example` 里默认 `POSTGRES_PASSWORD=change-me-please`（已复核） | `.env.example:18` | 改成随机值 | **已修复**（`dacd1d72`）：`.env.example` 留空，不设置就无法启动 Compose |
 | L13 | `scripts/install.sh:151` 会执行 `curl get.docker.com \| sh`（需要交互确认）；`scripts/update.sh` 直接 `git pull` 不做签名校验（已复核） | | 自己装 Docker；更新前先看 diff | **未修改**：脚本没有改，[Bug bounty 安全配置](../getting-started/bug-bounty-setup.zh.md)要求不使用自动安装 Docker，更新前先审 diff |
 | L14 | 不是图片形式的工具结果（例如截图的 base64）会被序列化成 JSON 文本发给模型，大量浪费额度，模型也看不到图片（fork） | `agent/claude_bridge_history.go:124-138` | 丢弃图片或改成以图片内容传递 | **已修复**（`ad3f8be7`）：非文本内容块换成简短的占位文本 |

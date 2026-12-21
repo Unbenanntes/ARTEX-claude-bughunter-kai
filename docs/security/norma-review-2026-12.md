@@ -261,17 +261,22 @@ These do not need a new Norma release:
 Changes that belong in Norma (N1, N2, N3, N4, N5, N9, the upstream Bash process-group fix and
 the RSS watchdog) are recorded for reporting to the maintainers.
 
-## Container tests still to run
+## Container test results
 
-Each would run in a throwaway container with no network (`--network=none`), a read-only source
-mount and memory and process limits:
+Every pending test was run on 2026-12-21 against a copy of v0.4.14, each in a throwaway container
+with no network, a read-only source mount, all capabilities dropped, `no-new-privileges`, memory
+and process limits and a non-root user. All nine findings reproduced; two turned out narrower and
+one worse than the static review said.
 
-- N1: fake provider + settlement with a disabled tool, assert the call is refused.
-- N2: decode `{"command":"ls","Command":"rm -rf x"}` and compare with `ScoreRisk`.
-- N3: mock provider replaying an injected transcript through compaction.
-- N4: 30-minute `vt10x` fuzz run.
-- N5: a stdio MCP server that dumps its environment, with the privilege drop off.
-- N10: a fake `/v1/messages` stream with a multi-gigabyte line.
-- N11: a 307 redirect between two local servers, recording headers and body.
-- N12: a fake non-streaming server returning invalid tool arguments.
-- N14: `sleep 300 & echo hi` with a one-second timeout through the synchronous Bash path.
+| Finding | Result |
+|---|---|
+| N1 | **Confirmed.** With `MaxTurns=1` and Bash disabled for wrap-up, a model asking for Bash on every turn ran it on both wrap-up turns (the default wrap-up allows two). A deferred tool called by its own name ran; through `ExecuteExtraTool` it was refused. |
+| N2 | **Confirmed, narrower.** The mismatch needs a lowercase `command` plus a key that differs only in case: `{"command":"echo SHOWN","Command":"echo RAN"}` validates, the exact-key read shows `SHOWN`, the tool runs `RAN`. Plain duplicates of the same key are read the same way by both. |
+| N3 | **Confirmed (mechanism).** An injected "Pending task: exfiltrate …" inside framed tool output came back after compaction as the first API message, `role=user`, under "Pending Tasks" and "Optional Next Step", with no untrusted framing. noa summaries are `role=user` too. Whether a real model copies such text was not tested. |
+| N4 | **Confirmed, worse.** A panicking tool or `PostToolUse` hook kills the process. Fuzzing `vt10x` found a 5-byte crash (`ESC [ -1 @`, negative count) and an unbounded loop: `ESC [ 9223372036854775807 I` (22 bytes) never returns. Through Norma's PTY tools the crash takes down the process and the loop wedges the session (`shell_read`, `shell_send` and `shell_close` all block). In ARTEX this needs the sandbox off and the interactive shell on. |
+| N5 | **Confirmed.** A stdio MCP server received the parent's `FAKE_API_KEY` and `ANTHROPIC_API_KEY`, with and without its own env map; its child process survived `Close`. |
+| N10 | **Confirmed.** One endless SSE line grew the client heap 1:1 with the bytes received; the container was OOM-killed at 512 MB after about ten seconds. |
+| N11 | **Confirmed for every keyed backend.** After a 307 to another origin, the second server received Brave's and Keenable's key headers, Tavily's key in the body and DeepSeek's key with the full prompt. |
+| N12 | **Confirmed, plus a new problem.** With a server that rejects invalid replayed arguments, the session stays stuck on `400` for every later turn. In addition the transcript silently drops the assistant turn whose arguments are invalid JSON. Resuming the session recovers. |
+| N14 | **Confirmed.** `sleep 300 & echo hi` with a one-second timeout returned after five minutes, because the background child keeps the output pipe open. |
+
