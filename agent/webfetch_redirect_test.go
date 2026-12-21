@@ -192,7 +192,9 @@ func TestWebFetchGatedScopeHasNoDirectRetry(t *testing.T) {
 
 // With the gate off, or without a scope, WebFetch follows redirects as it did
 // with agentcore's own tool: to the end of the chain, and the same error after
-// 10 hops. No database.
+// 10 hops. It never retries without its proxy (N13 of the Norma review): a
+// proxy that refuses the connection fails the fetch, and the target is not
+// reached. No database.
 func TestWebFetchRedirectGateOffUnchanged(t *testing.T) {
 	pinNoiseOff(t) // a gate-off regression test: independent of ARTEX_NOISE_PROFILE
 	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -205,13 +207,14 @@ func TestWebFetchRedirectGateOffUnchanged(t *testing.T) {
 			WaitBound: time.Minute, Interceptor: intercept.New(nil)}),
 	} {
 		pair := newRedirectPair(t)
-		for _, proxy := range []string{"", "http://127.0.0.1:1"} {
-			if out, isErr := callWebFetch(t, ctx, proxy, pair.start); isErr || !strings.Contains(out, "redirect-target-reached") {
-				t.Fatalf("%s, proxy %q: error=%v out=%q", name, proxy, isErr, out)
-			}
+		if out, isErr := callWebFetch(t, ctx, "", pair.start); isErr || !strings.Contains(out, "redirect-target-reached") {
+			t.Fatalf("%s, no proxy: error=%v out=%q", name, isErr, out)
 		}
-		if pair.finalHits.Load() != 2 {
-			t.Fatalf("%s: %d hits on the redirect target, want 2", name, pair.finalHits.Load())
+		if out, isErr := callWebFetch(t, ctx, "http://127.0.0.1:1", pair.start); !isErr || !strings.Contains(out, "proxyconnect") {
+			t.Fatalf("%s, refusing proxy: error=%v out=%q, want the proxy's error", name, isErr, out)
+		}
+		if pair.startHits.Load() != 1 || pair.finalHits.Load() != 1 {
+			t.Fatalf("%s: hits origin=%d target=%d, want 1 and 1 (no direct retry)", name, pair.startHits.Load(), pair.finalHits.Load())
 		}
 		got, _ := callWebFetch(t, ctx, "", loop.URL+"/l")
 		want := actool.NewWebFetch(actool.WebFetchConfig{}).Call

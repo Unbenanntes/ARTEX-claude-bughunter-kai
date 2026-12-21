@@ -15,12 +15,12 @@ import (
 // agent kind builds WebFetch here, one tool per run, so that its configuration
 // can depend on the run: every redirect hop goes through the target gate
 // (intercept.RedirectCheck), and every connection through the pinned dialer
-// (intercept.PinnedDialer), on the client that uses proxy and on the direct
-// retry client alike. ctx is the context of the run: when it carries a target
-// scope the dialer never connects without one, and when that scope's gate is
-// on the direct retry is turned off for the run, since it would leave without
-// the proxy. The tool is added after the session's own tools, where agentcore
-// adds it, so the tool list keeps its order. caCert is the recording proxy's
+// (intercept.PinnedDialer). ctx is the context of the run: when it carries a
+// target scope the dialer never connects without one. Norma's direct retry,
+// which repeats a fetch without the proxy after a proxy failure, is always
+// off: it would leave without the recording proxy, unrecorded (N13 of the
+// Norma review). The tool is added after the session's own tools, where
+// agentcore adds it, so the tool list keeps its order. caCert is the recording proxy's
 // CA, trusted to verify the HTTPS it re-signs. Each call goes through the shared
 // egress governor (see governedFetch). tools is not modified.
 // In ARTEX_SANDBOX=required mode each redirect hop is first checked against the
@@ -28,10 +28,8 @@ import (
 // dialer only sees the proxy. When that proxy is the recording proxy
 // (SandboxProxyHop) the dialer opens it without the egress check.
 func withWebFetch(ctx context.Context, tools []actool.CoreTool, proxy, caCert string) []actool.CoreTool {
-	scope, scoped := intercept.TargetScopeFromContext(ctx)
-	gated := scoped && scope.Enabled != nil && scope.Enabled()
+	_, scoped := intercept.TargetScopeFromContext(ctx)
 	dialer := intercept.PinnedDialer("WebFetch", scoped)
-	disableDirect := gated
 	checkRedirect := intercept.RedirectCheck("WebFetch")
 	var policyFn func(context.Context) *sandbox.EgressPolicy
 	if SandboxRequired() {
@@ -43,7 +41,6 @@ func withWebFetch(ctx context.Context, tools []actool.CoreTool, proxy, caCert st
 		}
 		dialer = sandboxScopeDialContextDynamic("WebFetch", policyFn, SandboxProxyHop(proxy), dialer)
 		checkRedirect = sandboxRedirectCheckDynamic(policyFn, checkRedirect)
-		disableDirect = true
 	} else if caCert != "" {
 		if taskID := recordingProxyTaskID(ctx, nil); taskID != "" {
 			proxy = RecordingProxyTaskURLFor(proxy, taskID, false)
@@ -52,7 +49,7 @@ func withWebFetch(ctx context.Context, tools []actool.CoreTool, proxy, caCert st
 	dialer = trackWebFetchDialRefusal(dialer)
 	checkRedirect = trackWebFetchRedirectRefusal(checkRedirect)
 	webFetch := actool.NewWebFetch(actool.WebFetchConfig{Proxy: proxy, CACert: caCert, CheckRedirect: checkRedirect,
-		DialContext: dialer, DisableDirectRetry: disableDirect})
+		DialContext: dialer, DisableDirectRetry: true})
 	var wrapped actool.CoreTool = governedFetch{webFetch}
 	if SandboxRequired() {
 		wrapped = &sandboxScopeWebFetchTool{CoreTool: wrapped, policyFn: policyFn}
