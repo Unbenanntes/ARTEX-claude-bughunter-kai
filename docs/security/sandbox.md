@@ -408,6 +408,15 @@ Workers can send anything they read to their in-scope target, so what an agent i
 
 Not covered: the finding dedup pool compares findings across tasks (it returns ids only), and opt-in RSI lessons share short summaries across tasks.
 
+### Kubernetes Backend Notes
+
+- **Cluster ranges on the panel.** The chart gives the panel the same `ARTEX_KUBE_CLUSTER_CIDRS` as the runner (`sandbox.clusterCIDRs` plus `networkPolicy.apiServerCIDRs`). Panel-side tools (`WebFetch`, HTTP custom tools, wire tools, the shared browser) add those ranges and their NAT64 forms to their never-list, and `POST /api/tasks/{id}/scope` and the company scope endpoints refuse an `ip` or `cidr` entry that overlaps them. The value is not on the agent environment allowlist, so it never reaches agent shells. With `networkPolicy.enabled=false` this check is what keeps a panel-side tool off cluster services.
+- **Quotas and disk.** `resourceQuota.enabled` adds a ResourceQuota for the release namespace (off by default; see `values.yaml`). It caps the number of task pods, Services and NetworkPolicies, not what a task writes: every task shares the sandbox claim, so one task can fill it for the others and for the egress audit logs. Size the claim, alert on its usage, or back it with a filesystem that enforces per-directory (project) quotas on `tasks/<id>`. A worker's own writable layer and memory volumes are capped at 1Gi of ephemeral storage.
+- **Operator-listed ranges.** Isolation from the cluster rests on `sandbox.clusterCIDRs` and `networkPolicy.apiServerCIDRs` being complete; the chart only checks that they are set. Compare them with `kubectl get nodes -o wide`, `kubectl get servicecidrs` and the `kubernetes` EndpointSlice before installing and after cluster changes.
+- **No traffic capture.** The Kubernetes egress proxy has no recording leg: there is no captured traffic, MITM evidence or in-tunnel host check for task commands. Scope enforcement (CONNECT host, SNI and Host checks, never-list) is the same as in Docker.
+- **In-cluster transport.** The panel calls the runner over plain HTTP with a bearer token, and the bundled PostgreSQL uses `sslmode=disable` with SCRAM passwords; both rely on the release NetworkPolicies. Use an external database with `postgres.external.sslMode: verify-full` where that is not enough.
+- **Images.** Images can be referenced by tag; set `images.*.digest` to pin them. A mutating admission webhook that changes task pods makes them fail the chart's admission policies, closed.
+
 ### Upgrade Notes (Migration `0023`)
 
 - Migration `0023_task_scope_operator_approval.sql` adds `task_scope.approved_by_operator BOOLEAN NOT NULL DEFAULT FALSE` and backfills `approved_by_operator = TRUE` for all existing `source = 'manual'` rows so upgraded operator-scoped tasks retain sandbox egress immediately.
