@@ -64,11 +64,12 @@ func TestCheckCompanyScopeInputsRefusesNeverAndBroadPrefixes(t *testing.T) {
 	err := checkCompanyScopeInputs([]db.ScopeInput{
 		{Value: "example.com"},
 		{Value: "198.51.100.0/24"},
-		{Kind: "cidr", Value: "0.0.0.0/0"},
+		{Kind: "cidr", Value: "0.0.0.0/0"}, // the store's own /16 floor refuses it as invalid
 		{Value: "169.254.169.254"},
+		{Kind: "cidr", Value: "127.0.0.0/16"},
 		{Value: "acme keyword"},
 	})
-	if err == nil || !strings.Contains(err.Error(), "0.0.0.0/0") || !strings.Contains(err.Error(), "169.254.169.254/32") {
+	if err == nil || !strings.Contains(err.Error(), "127.0.0.0/16") || !strings.Contains(err.Error(), "169.254.169.254/32") {
 		t.Fatalf("checkCompanyScopeInputs: %v", err)
 	}
 	if err := checkCompanyScopeInputs([]db.ScopeInput{{Value: "example.com"}, {Value: "10.0.0.0/8"}, {Kind: "ip", Value: "2001:db8::1"}}); err != nil {
