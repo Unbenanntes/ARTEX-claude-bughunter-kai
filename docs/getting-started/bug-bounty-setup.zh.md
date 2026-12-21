@@ -7,7 +7,7 @@
 
 ## 1. 从本仓库安装
 
-- 按[快速开始](quick-start.zh.md)在本地构建。不要用 `docker-compose.ghcr.yml`、release 二进制或 `install.sh` 的自动安装 Docker：它们会拉取上游构建或执行远程脚本。
+- 按[快速开始](quick-start.zh.md)在本地构建。不要用 `docker-compose.ghcr.yml`、release 二进制或 `install.sh` 的自动安装 Docker：它们会拉取上游 [ARTEX](https://github.com/BaaRai/ARTEX) 的构建或执行远程脚本。
 - 正式工作不要用 `dev.sh`，也不要用 `bench` / `egress` 这两个 Compose overlay。
 - 在 `.env` 里生成密钥：
   - `POSTGRES_PASSWORD`：`openssl rand -hex 24`

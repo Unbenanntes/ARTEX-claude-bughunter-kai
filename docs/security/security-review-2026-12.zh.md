@@ -1,7 +1,7 @@
 # 2026 年 12 月安全审查
 
-- 审查对象：fork 的 HEAD `901452dc`（与 cos7/ARTEX-claude-bughunter 的 main 一致）
-- 上游基线：BaaRai/ARTEX `521e0121`；fork 改动 = `git diff 521e0121 901452dc`（102 个文件，+14962/−1741）
+- 审查对象：fork 的 HEAD `901452dc`（与 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter) 的 main 一致）
+- 上游基线：[BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) `521e0121`；fork 改动 = `git diff 521e0121 901452dc`（102 个文件，+14962/−1741）
 - 日期：2026-12-21
 - 方法：7 个并行审查代理做只读静态审查，覆盖以下 7 个方向：
   1. fork 代码

@@ -59,6 +59,13 @@ docker compose up -d
 
 桥接相关代码集中在 `agent/claude_bridge*.go`、`sidecar/claude-bridge/`（协议见 [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)）、`server/task_llm_wait.go`、`server/claude_usage.go`，分支专属迁移放在独立的 `db/migrations_fork/` 下、使用单独的记录表，以避免合并上游时撞号。文档站由 `site/`（Astro Starlight）从 `docs/` 生成。ARTEX 本身见[架构](docs/development/architecture.md)、[沙箱](docs/security/sandbox.md)、[运维](docs/operations/index.md)；本分支改了什么见[本分支与上游的差异](docs/reference/fork-vs-upstream.zh.md)。
 
+## 致谢
+
+- [**ARTEX**](https://github.com/BaaRai/ARTEX)：平台本身，最初由 [Autumn-27](https://github.com/Autumn-27) 开发，现由 [BaaRai](https://github.com/BaaRai) 及[贡献者](https://github.com/BaaRai/ARTEX/graphs/contributors)维护，这里几乎所有功能都来自它。
+- [**cos7/ARTEX-claude-bughunter**](https://github.com/cos7/ARTEX-claude-bughunter)：由 [cos7](https://github.com/cos7) 开发的 Claude 订阅桥接（sidecar、provider、额度挂起、用量面板）。本仓库 fork 自它。
+
+详见[致谢](docs/reference/credits.zh.md)。
+
 ## 许可证
 
 AGPL-3.0（[LICENSE](LICENSE)）。仅限对自有或已获明确授权的目标做测试。

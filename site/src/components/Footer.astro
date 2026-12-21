@@ -1,0 +1,40 @@
+---
+// Starlight's footer, followed by a credit line for the projects this fork is
+// built on. Wired in astro.config.mjs (components.Footer).
+import Default from "@astrojs/starlight/components/Footer.astro";
+import { upstreams } from "../../scripts/manifest.mjs";
+
+const zh = (Astro.locals.starlightRoute?.lang ?? "en").toLowerCase().startsWith("zh");
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const credits = `${base}${zh ? "/zh-cn" : ""}/reference/credits/`;
+const { artex, bridge, original } = upstreams;
+---
+
+<Default><slot /></Default>
+<p class="upstream-credit">
+  {zh ? (
+    <>
+      基于 <a href={artex.url}>ARTEX</a>（最初由 <a href={original.authorUrl}>{original.author}</a> 开发，现由 BaaRai 及贡献者维护）和{" "}
+      <a href={bridge.authorUrl}>{bridge.author}</a> 的 <a href={bridge.url}>Claude 订阅桥接</a>，AGPL-3.0 许可证。
+      <a href={credits}>致谢</a>
+    </>
+  ) : (
+    <>
+      Built on <a href={artex.url}>ARTEX</a> (created by <a href={original.authorUrl}>{original.author}</a>, maintained by
+      BaaRai and contributors) and the <a href={bridge.url}>Claude subscription bridge</a> by{" "}
+      <a href={bridge.authorUrl}>{bridge.author}</a>. AGPL-3.0. <a href={credits}>Credits</a>
+    </>
+  )}
+</p>
+
+<style>
+  .upstream-credit {
+    margin-top: 1.5rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+    text-align: center;
+  }
+  .upstream-credit a {
+    color: var(--sl-color-gray-2);
+  }
+</style>

@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { sections, unpublished, assets, repo } from "./manifest.mjs";
+import { sections, unpublished, assets, repo, upstreams } from "./manifest.mjs";
 import { base } from "../site.config.mjs";
 import { generateSkills } from "./generate-skills.mjs";
 import { generateEnvironment } from "./generate-env.mjs";
@@ -207,6 +207,36 @@ function stripPreamble(body) {
   return body.replace(/^<div align="center">[\s\S]*?<\/div>\s*/i, "").replace(/^---\s*\n/, "");
 }
 
+// A closing credit for pages this fork did not write, by the page's manifest
+// `origin` (see manifest.mjs). Pages that come from a project upstream say so,
+// with a link, in the reader's language.
+function creditNote(origin, zh) {
+  const { artex, bridge, original } = upstreams;
+  const artexLink = `[${artex.name}](${artex.url})`;
+  const bridgeLink = `[${bridge.name}](${bridge.url})`;
+  const cos7 = `[${bridge.author}](${bridge.authorUrl})`;
+  const readme = `${artex.url}/blob/${artex.readmeAt}/README.md`;
+  const notes = {
+    upstream: zh
+      ? `本页来自上游 ${artexLink}（由 BaaRai 及贡献者维护，最初由 [${original.author}](${original.authorUrl}) 开发），按 AGPL-3.0 许可证收录；本分支做过的修改可在该文件的 Git 历史中查看。`
+      : `This page comes from upstream ${artexLink}, maintained by BaaRai and contributors and originally created by [${original.author}](${original.authorUrl}). It is included under the AGPL-3.0 license; any changes this fork made are in the file's Git history.`,
+    "upstream-readme": zh
+      ? `本页改编自上游 ${artexLink} 的 [README](${readme})（由 BaaRai 及贡献者维护），按 AGPL-3.0 许可证收录，并针对本分支做了调整。`
+      : `This page is adapted from the [README](${readme}) of upstream ${artexLink}, maintained by BaaRai and contributors, under the AGPL-3.0 license, with changes for this fork.`,
+    cos7: zh
+      ? `原文由 ${cos7} 为 ${bridgeLink} 撰写（英文），Claude 订阅桥接本身也由其设计实现；中文版由本分支翻译。`
+      : `Written by ${cos7} for ${bridgeLink}, the fork that designed and built the Claude subscription bridge.`,
+    "cos7-translated": zh
+      ? `本文由 ${cos7} 为 ${bridgeLink} 撰写，Claude 订阅桥接本身也由其设计实现。`
+      : `Translated by this fork from the Chinese original that ${cos7} wrote for ${bridgeLink}, the fork that designed and built the Claude subscription bridge.`,
+  };
+  // The Chinese text of a "cos7" page is this fork's translation; of a
+  // "cos7-translated" page it is cos7's original (handled by the zh flag above).
+  const text = notes[origin];
+  if (!text) return "";
+  return `\n\n:::note[${zh ? "来源与致谢" : "Source and credit"}]\n${text}\n:::\n`;
+}
+
 // --- Build. ---
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.rmSync(assetOut, { recursive: true, force: true });
@@ -222,7 +252,7 @@ for (const [src, page] of pages) {
       continue;
     }
     const { title, body } = gen(root);
-    writePage(route, frontmatter({ title, order, badge: item.badge }) + rewriteLinks(body, "README.md", false));
+    writePage(route, frontmatter({ title, order, badge: item.badge }) + rewriteLinks(body, "README.md", false) + creditNote(item.origin, false));
     continue;
   }
   if (!exists(src)) {
@@ -232,7 +262,9 @@ for (const [src, page] of pages) {
   for (const [file, zh, outRoute] of [[src, false, route], ...(page.zhSrc ? [[page.zhSrc, true, page.zhRoute]] : [])]) {
     const { title, body } = takeTitle(stripPreamble(read(file)), file);
     const editUrl = githubUrl(file, "edit");
-    writePage(outRoute, frontmatter({ title: item.title ?? title, order, badge: item.badge, editUrl }) + rewriteLinks(body, file, zh));
+    if (!item.origin) problem(`${src}: no origin in manifest.mjs`);
+    const credit = creditNote(item.origin, zh);
+    writePage(outRoute, frontmatter({ title: item.title ?? title, order, badge: item.badge, editUrl }) + rewriteLinks(body, file, zh) + credit);
   }
 }
 

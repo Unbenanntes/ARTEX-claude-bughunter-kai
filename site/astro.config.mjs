@@ -28,6 +28,8 @@ export default defineConfig({
         { icon: "github", label: "GitHub", href: `https://github.com/${repo.owner}/${repo.name}` },
       ],
       customCss: ["./src/styles/custom.css"],
+      // Adds the upstream credit line under every page.
+      components: { Footer: "./src/components/Footer.astro" },
       // One sidebar group per manifest section; pages inside are ordered by the
       // `sidebar.order` that scripts/sync-docs.mjs writes from the manifest.
       sidebar: sections.map((s) => ({

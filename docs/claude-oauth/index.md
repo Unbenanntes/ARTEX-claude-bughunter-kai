@@ -1,5 +1,10 @@
 # Running ARTEX on a Claude Subscription (`claude-oauth`)
 
+The Claude subscription bridge was designed and built by [cos7](https://github.com/cos7) in
+[cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter), on top of
+[ARTEX](https://github.com/BaaRai/ARTEX). This fork carries it unchanged except for the
+[hardening changes](../security/hardening-changes.md#claude-subscription-bridge).
+
 The `claude-oauth` LLM provider runs ARTEX's planner, workers, main agent, chat, and helper calls on a personal Claude subscription token (`claude setup-token`) rather than a pay-per-token API key. Under the hood, ARTEX communicates with a lightweight Node.js sidecar (`sidecar/claude-bridge`) that drives the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the unmodified Claude Code CLI binary. Everything above the model layer—tool execution, container sandboxing, scope enforcement, approval gates, goals, budgets, and context compaction—operates identically to any other LLM format.
 
 > **Review Anthropic's terms before using subscription authentication.** Anthropic's documentation says subscription (OAuth) login is designed to support ordinary use of Claude Code and other native Anthropic applications, tells developers building on the Agent SDK to use API keys, and does not allow third parties to offer Claude.ai login or to route requests through subscription credentials on behalf of their users. It does not say whether one operator running their own subscription through the Agent SDK in self-hosted software is allowed. Read Anthropic's [legal and compliance documentation](https://code.claude.com/docs/en/legal-and-compliance) and your plan's terms before deciding; Anthropic may enforce these restrictions without prior notice. If in doubt, configure a standard API-key profile instead.

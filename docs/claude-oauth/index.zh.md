@@ -1,5 +1,9 @@
 # 用 Claude 订阅运行 ARTEX（`claude-oauth`）
 
+Claude 订阅桥接由 [cos7](https://github.com/cos7) 在
+[cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter) 中设计并实现，基于
+[ARTEX](https://github.com/BaaRai/ARTEX)。本分支除[安全加固改动](../security/hardening-changes.zh.md#claude-订阅桥接)外原样沿用。
+
 `claude-oauth` 这种 LLM 格式让 ARTEX 的 planner、worker、主 agent、chat 和各种辅助调用都跑在个人 Claude 订阅令牌（`claude setup-token`）上，而不是按 token 计费的 API Key。底层是 ARTEX 与一个轻量的 Node.js sidecar（`sidecar/claude-bridge`）通信，sidecar 驱动 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) 和未经修改的 Claude Code CLI 二进制。模型层之上的一切——工具执行、容器沙箱、范围约束、审批关卡、目标、预算、上下文压缩——和其它 LLM 格式完全一样。
 
 > **使用订阅认证前，请先读 Anthropic 的条款。** Anthropic 的文档说明：订阅（OAuth）登录是为 Claude Code 及其它 Anthropic 原生应用的日常使用设计的；基于 Agent SDK 开发的开发者应使用 API Key；第三方不得提供 Claude.ai 登录，也不得代表其用户通过订阅凭据转发请求。文档没有说明"一个操作者在自托管软件里通过 Agent SDK 使用自己的订阅"是否允许。决定之前请阅读 Anthropic 的[法律与合规文档](https://code.claude.com/docs/en/legal-and-compliance)和你所属订阅的条款；Anthropic 可能不经事先通知就执行这些限制。拿不准就改用常规的 API Key profile。

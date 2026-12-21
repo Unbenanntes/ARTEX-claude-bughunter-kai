@@ -1,7 +1,7 @@
 # Security hardening changes
 
-This fork carries a set of hardening changes on top of upstream ARTEX and the
-claude-oauth bridge. They come from the [December 2026 security review](security-review-2026-12.md)
+This fork carries a set of hardening changes on top of upstream [ARTEX](https://github.com/BaaRai/ARTEX) and the
+claude-oauth bridge from [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter). They come from the [December 2026 security review](security-review-2026-12.md)
 and were made on the `security-hardening` branch. This page lists what changed,
 why, and what an operator has to do differently. Most changes need nothing from
 you; the ones that can change behaviour on an existing install are listed first.

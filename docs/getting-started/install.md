@@ -274,7 +274,7 @@ Once `/setup` has been completed, log in with your console password instead (res
 
 ## More installation options (from upstream ARTEX)
 
-These notes come from the upstream ARTEX README and cover cases the options above do not.
+These notes come from the [upstream ARTEX README](https://github.com/BaaRai/ARTEX/blob/521e0121694664128d6d6bde0832a51fe9b12a84/README.md) and cover cases the options above do not.
 
 > **Upstream builds have no bridge.** The prebuilt GHCR images (`ghcr.io/baarai/artex*`, `docker-compose.ghcr.yml`) and the release zips from [upstream Releases](https://github.com/BaaRai/ARTEX/releases) are built from upstream ARTEX: they do not contain the `claude-bridge` sidecar or this fork's migrations, so `claude-oauth` profiles do not work with them. Use them only if you want plain upstream ARTEX with API-key profiles.
 

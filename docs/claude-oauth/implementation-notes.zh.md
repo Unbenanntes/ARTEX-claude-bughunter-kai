@@ -1,6 +1,6 @@
 # claude-oauth：实现笔记与状态
 
-基于 upstream ARTEX，截至 2026-12-06。
+由 [cos7](https://github.com/cos7) 为 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter) 撰写。基于上游 [ARTEX](https://github.com/BaaRai/ARTEX)，截至 2026-12-06。
 
 设计在 `docs/claude-oauth-design.zh.md`（下文叫"设计文档"）。这里放的是会随进度变的东西：改了哪些文件、测了什么、和同类实现逐条对照的过程、还没做的。
 

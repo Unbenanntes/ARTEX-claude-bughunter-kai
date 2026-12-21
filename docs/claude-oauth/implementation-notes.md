@@ -3,7 +3,7 @@
 > [!NOTE]
 > This is a translation. The [Chinese version](implementation-notes.zh.md) is the original and wins if the two disagree. It is a dated status record (2026-12-06), not a description of current behaviour; for that, see the [usage guide](index.md) and the [design](design.md).
 
-Based on upstream ARTEX, as of 2026-12-06.
+Written by [cos7](https://github.com/cos7) for [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter). Based on upstream [ARTEX](https://github.com/BaaRai/ARTEX), as of 2026-12-06.
 
 The design is in [claude-oauth: Architecture and Design](design.md) (called "the design document" below). This page holds what changes as the work progresses: which files changed, what was tested, the point-by-point comparison with a similar implementation, and what is still to do.
 

@@ -1,8 +1,8 @@
 # Backups and updates
 
 This page covers backing up an ARTEX installation (database, `data/` and keys), restoring it,
-and updating to newer code. Read the fork caution below before updating: most of upstream's update
-paths install upstream builds.
+and updating to newer code. Read the fork caution below before updating: most of upstream
+[ARTEX](https://github.com/BaaRai/ARTEX)'s update paths install upstream builds.
 
 > [!WARNING]
 > **Updating this fork**

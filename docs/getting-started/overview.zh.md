@@ -8,7 +8,7 @@ ARTEX 是一个自托管、由 LLM 驱动的渗透测试平台。planner 把目�
 
 ## 本分支增加了什么
 
-本仓库 fork 自 [ARTEX](https://github.com/BaaRai/ARTEX)。上游的每次模型调用都走按 token 计费的 API Key；本分支增加了一种 LLM 格式 `claude-oauth`，让 ARTEX 可以跑在个人 Claude 订阅上：
+本仓库 fork 自 [cos7](https://github.com/cos7) 的 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter)，后者基于 [ARTEX](https://github.com/BaaRai/ARTEX)（最初由 [Autumn-27](https://github.com/Autumn-27) 开发，现由 BaaRai 及贡献者维护）。上游 ARTEX 的每次模型调用都走按 token 计费的 API Key；本分支增加了一种 LLM 格式 `claude-oauth`，让 ARTEX 可以跑在个人 Claude 订阅上：
 
 - **Claude 订阅桥接。** planner、worker、主 agent 和 chat 都可以用 `claude setup-token` 拿到的令牌运行。订阅令牌只能通过 Claude Code 二进制使用，所以 Go 服务通过 stdio（JSON Lines）与一个 Node.js sidecar 通信，sidecar 里跑 [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) 和原版 `claude` CLI。Claude Code 的内置工具全部关闭，模型只能看到 ARTEX 自己的工具，所有命令仍在 ARTEX 的沙箱里执行。
 - **额度用完就等，不切换。** 任一用量窗口达到 90%、耗尽或开始计入付费额外用量时，任务在当前回合结束后暂停、冻结超时计时，窗口重置后自动恢复。订阅 profile 上的工作永远不会切到付费的 API profile。

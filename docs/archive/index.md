@@ -1,6 +1,6 @@
 # Design archive
 
-This section keeps design proposals, research notes, decision records, validation records and superseded plans. They are kept for history: to explain why ARTEX looks the way it does, and so that links from old issues and pull requests keep working.
+This section keeps design proposals, research notes, decision records, validation records and superseded plans. They are kept for history: to explain why ARTEX looks the way it does, and so that links from old issues and pull requests keep working. All of them were written for upstream [ARTEX](https://github.com/BaaRai/ARTEX) by its maintainers and contributors.
 
 > [!WARNING]
 > Pages in the archive describe what was proposed, measured or decided at the time they were written, not how ARTEX behaves today. Where a page and the user guides disagree, the guides are right. Each page's status below says how it relates to the current code.

@@ -22,7 +22,7 @@ cd ARTEX-claude-bughunter-kai
 
 > [!NOTE]
 > **请从本仓库源码构建**
-> 不要用 `docker-compose.ghcr.yml`、预编译的 release 二进制或上游的一键安装路径。它们拉的是上游 ARTEX 的构建（`ghcr.io/baarai/artex`），没有 `claude-bridge` sidecar，也没有本分支的数据库迁移，所以不会有 Claude OAuth 格式。详见[本分支与上游的差异](../reference/fork-vs-upstream.md)。
+> 不要用 `docker-compose.ghcr.yml`、预编译的 release 二进制或上游的一键安装路径。它们拉的是上游 [ARTEX](https://github.com/BaaRai/ARTEX) 的构建（`ghcr.io/baarai/artex`），没有 `claude-bridge` sidecar，也没有本分支的数据库迁移，所以不会有 Claude OAuth 格式。详见[本分支与上游的差异](../reference/fork-vs-upstream.zh.md)。
 
 ## 2. 配置 `.env`
 

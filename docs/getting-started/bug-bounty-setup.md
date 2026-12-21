@@ -16,7 +16,8 @@ not point ARTEX at it.
 
 - Build locally as in the [Quick start](quick-start.md). Do not use
   `docker-compose.ghcr.yml`, the release binaries or `install.sh`'s automatic
-  Docker install: they pull upstream builds or run remote scripts.
+  Docker install: they pull upstream [ARTEX](https://github.com/BaaRai/ARTEX) builds
+  or run remote scripts.
 - Do not use `dev.sh` or the `bench` / `egress` Compose overlays for real work.
 - Generate the secrets in `.env`:
   - `POSTGRES_PASSWORD`: `openssl rand -hex 24`

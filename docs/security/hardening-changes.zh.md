@@ -1,6 +1,6 @@
 # 安全加固改动
 
-本分支在上游 ARTEX 和 claude-oauth bridge 之上带有一组安全加固改动。它们来自 [2026 年 12 月安全审查](security-review-2026-12.zh.md)，在 `security-hardening` 分支上完成。本页列出改了什么、为什么改，以及操作者需要做哪些调整。大多数改动不需要你做任何事；可能改变已有安装行为的改动列在最前面。
+本分支在上游 [ARTEX](https://github.com/BaaRai/ARTEX) 和 [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter) 的 claude-oauth bridge 之上带有一组安全加固改动。它们来自 [2026 年 12 月安全审查](security-review-2026-12.zh.md)，在 `security-hardening` 分支上完成。本页列出改了什么、为什么改，以及操作者需要做哪些调整。大多数改动不需要你做任何事；可能改变已有安装行为的改动列在最前面。
 
 ## 升级时检查这些
 

@@ -59,6 +59,13 @@ The docs site is at **https://hannesgao.github.io/ARTEX-claude-bughunter-kai/**.
 
 Bridge changes live in `agent/claude_bridge*.go`, `sidecar/claude-bridge/` (wire protocol in [PROTOCOL.md](sidecar/claude-bridge/PROTOCOL.md)), `server/task_llm_wait.go`, and `server/claude_usage.go`. Fork database migrations sit in `db/migrations_fork/` under their own tracking table so upstream merges do not collide on migration numbers. The documentation site is built from `docs/` by `site/` (Astro Starlight). For ARTEX itself, see [Architecture](docs/development/architecture.md), [Sandbox](docs/security/sandbox.md), and [Operations](docs/operations/index.md); for everything this fork changes, see [Fork vs. upstream](docs/reference/fork-vs-upstream.md).
 
+## Credits
+
+- [**ARTEX**](https://github.com/BaaRai/ARTEX): the platform itself, originally created by [Autumn-27](https://github.com/Autumn-27) and maintained by [BaaRai](https://github.com/BaaRai) and [contributors](https://github.com/BaaRai/ARTEX/graphs/contributors). Nearly everything here comes from it.
+- [**cos7/ARTEX-claude-bughunter**](https://github.com/cos7/ARTEX-claude-bughunter): the Claude subscription bridge (sidecar, provider, quota holds, usage panel) by [cos7](https://github.com/cos7). This repository is a fork of it.
+
+See [Credits](docs/reference/credits.md) for details.
+
 ## License
 
-AGPL-3.0 ([LICENSE](LICENSE)). Test only systems you own or have explicit authorization to test.
+AGPL-3.0 ([LICENSE](LICENSE)), as upstream ARTEX. Test only systems you own or have explicit authorization to test.

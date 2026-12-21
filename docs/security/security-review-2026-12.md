@@ -1,7 +1,7 @@
 # December 2026 security review
 
-- Subject: the fork at HEAD `901452dc` (identical to the main branch of cos7/ARTEX-claude-bughunter)
-- Upstream baseline: BaaRai/ARTEX `521e0121`; fork changes = `git diff 521e0121 901452dc` (102 files, +14962/−1741)
+- Subject: the fork at HEAD `901452dc` (identical to the main branch of [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter))
+- Upstream baseline: [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) `521e0121`; fork changes = `git diff 521e0121 901452dc` (102 files, +14962/−1741)
 - Date: 2026-12-21
 - Method: read-only static review by 7 parallel review agents, one per area:
   1. Fork code

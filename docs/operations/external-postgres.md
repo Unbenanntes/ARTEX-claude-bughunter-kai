@@ -70,7 +70,7 @@ already maps `host.docker.internal` to the host gateway.
 
 > [!NOTE]
 > **Upstream snippet**
-> Upstream's README showed a stand-alone `artex` service using the prebuilt
+> [Upstream's README](https://github.com/BaaRai/ARTEX/blob/521e0121694664128d6d6bde0832a51fe9b12a84/README.md#external-postgresql) showed a stand-alone `artex` service using the prebuilt
 > `ghcr.io/baarai/artex` image. That image does not contain this fork's Claude subscription bridge,
 > and a service without the runner networks cannot start sandboxed tasks, so this page edits the
 > checkout's own `docker-compose.yml` instead.

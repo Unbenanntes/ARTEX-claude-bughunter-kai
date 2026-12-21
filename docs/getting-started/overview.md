@@ -8,7 +8,7 @@ ARTEX is a self-hosted, LLM-driven penetration testing platform. A planner split
 
 ## What this fork adds
 
-This repository is a fork of [ARTEX](https://github.com/BaaRai/ARTEX). Upstream sends every model call through a pay-per-token API key. This fork adds one LLM format, `claude-oauth`, so ARTEX can run on a personal Claude subscription instead:
+This repository is a fork of [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter), by [cos7](https://github.com/cos7), which builds on [ARTEX](https://github.com/BaaRai/ARTEX) (created by [Autumn-27](https://github.com/Autumn-27), maintained by BaaRai and contributors). Upstream ARTEX sends every model call through a pay-per-token API key. This fork adds one LLM format, `claude-oauth`, so ARTEX can run on a personal Claude subscription instead:
 
 - **Claude subscription bridge.** The planner, workers, main agent and chat can run on a token from `claude setup-token`. Subscription tokens only work through the Claude Code binary, so the Go server talks over stdio (JSON Lines) to a Node.js sidecar that runs the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview) and the stock `claude` CLI. Claude Code's built-in tools are turned off; the model only sees ARTEX's own tools, and every command still runs in ARTEX's sandbox.
 - **Quota waits instead of failover.** When a usage window reaches 90%, runs out, or starts billing paid extra usage, tasks pause after the current turn, freeze their timeout clock, and resume by themselves when the window resets. Work on a subscription profile never fails over to a paid API profile.

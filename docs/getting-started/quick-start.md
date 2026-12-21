@@ -22,7 +22,7 @@ cd ARTEX-claude-bughunter-kai
 
 > [!NOTE]
 > **Build from this checkout**
-> Do not use `docker-compose.ghcr.yml`, the prebuilt release binaries, or upstream's one-click install paths. They pull upstream ARTEX builds (`ghcr.io/baarai/artex`), which have no `claude-bridge` sidecar and no fork database migrations, so the Claude OAuth format is missing. See [Fork vs. upstream](../reference/fork-vs-upstream.md).
+> Do not use `docker-compose.ghcr.yml`, the prebuilt release binaries, or upstream's one-click install paths. They pull upstream [ARTEX](https://github.com/BaaRai/ARTEX) builds (`ghcr.io/baarai/artex`), which have no `claude-bridge` sidecar and no fork database migrations, so the Claude OAuth format is missing. See [Fork vs. upstream](../reference/fork-vs-upstream.md).
 
 ## 2. Configure `.env`
 
