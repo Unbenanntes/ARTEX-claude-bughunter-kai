@@ -19,6 +19,15 @@
 // conversation to its refusal fallback model. The CLI's own refusal fallback
 // and refusal retry are off (env.ts), so the CLI never switches or retries by
 // itself; if it says it did, that is a desync.
+//
+// A call to a name this session does not serve (a bare host name, a host tool
+// not offered in this session) never reaches a handler: the CLI answers it with
+// its own "No such tool available" error and carries on. Unless the name is a
+// CLI built-in or another server's tool (a desync, as before), the call goes to
+// the host as unavailable__<name> and stays in the host turn; the host's own
+// answer for it is discarded. When every call of the reply was such a call, the
+// CLI asks the model again at once: what it streams is held until the host's
+// continue for those calls opens the next host turn, then replayed into it.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -28,7 +37,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { oauthToken, sdkEnv } from "./env.js";
 import { bridgeError, classifyAssistantError, classifyText, refusalError, scrub, type RateLimitState } from "./errors.js";
-import { CLI_BUILTIN_TOOLS, MODEL_PREFIX, SERVER_NAME, ToolNameMap } from "./names.js";
+import { CLI_BUILTIN_TOOLS, isBuiltinToolName, MODEL_PREFIX, SERVER_NAME, ToolNameMap, unavailableName } from "./names.js";
 import type { BridgeError, BridgeEvent, RateLimitInfo, SessionOptions, TextBlock, ToolResult } from "./protocol.js";
 import { AsyncQueue, canonicalJson, sleep } from "./util.js";
 
@@ -38,6 +47,12 @@ export const TOOL_USE_ID_META = "claudecode/toolUseId";
 export const SERVER_TIMEOUT_MS = 2_147_483_647;
 /** Fixed title: suppresses the CLI's separate title-generation request. */
 export const SESSION_TITLE = "artex-bridge";
+/**
+ * Model responses the CLI may run ahead while every call of the previous one
+ * was answered by the CLI itself and the host has not continued yet. Each needs
+ * the model to name only unserved tools again; past this the session goes.
+ */
+export const MAX_HELD_RESPONSES = 4;
 
 export interface QueryLike extends AsyncIterable<SDKMessage> {
   interrupt(): Promise<unknown>;
@@ -107,6 +122,14 @@ export class Session {
   /** User prompts pushed to the CLI and results received: each prompt starts one CLI turn that ends in one result. */
   private promptsPushed = 0;
   private resultsSeen = 0;
+  /** tool_use ids the CLI answered itself (names this session does not serve). */
+  private readonly cliAnswered = new Set<string>();
+  /** SDK messages that arrived while only CLI-answered calls were pending, in order. */
+  private held: SDKMessage[] = [];
+  private heldResponses = 0;
+  private holdWaiters: (() => void)[] = [];
+  /** The tools the CLI reported in system/init. */
+  private initTools: string[] = [];
 
   constructor(
     readonly id: string,
@@ -167,9 +190,19 @@ export class Session {
         this.failTurn(bridgeError("bad_request", `tool results do not match the pending calls (want ${want}, got ${got || "none"})`));
         return;
       }
-      const lastId = this.expected[this.expected.length - 1];
+      const hostAnswered = this.expected.filter((id) => !this.cliAnswered.has(id));
+      const lastId = hostAnswered[hostAnswered.length - 1];
+      if (lastId === undefined && extra.length > 0) {
+        // The CLI answered every call itself and may already be asking the
+        // model again: there is no result left to carry this content.
+        this.failTurn(bridgeError("desync", "user content came with the results of calls the CLI already answered itself"));
+        return;
+      }
       this.expected = [];
       for (const r of results) {
+        // The CLI already gave the model its own error for this call; the
+        // host's answer (its own unknown-tool error) has nowhere to go.
+        if (this.cliAnswered.has(r.tool_use_id)) continue;
         const content: TextBlock[] = [...(r.content ?? [])];
         // Extra user content that arrived with the results (todo reminders,
         // task notifications, skill text). The CLI has no slot for it besides
@@ -177,6 +210,7 @@ export class Session {
         if (r.tool_use_id === lastId) content.push(...extra);
         this.settle(r.tool_use_id, { content: content.map((b) => ({ type: "text" as const, text: b.text })), ...(r.is_error ? { isError: true } : {}) });
       }
+      this.drain();
       return;
     }
     if (results.length > 0) {
@@ -221,7 +255,9 @@ export class Session {
     for (const p of this.parked.values()) p.resolve({ content: [{ type: "text", text: "session closed" }], isError: true });
     this.parked.clear();
     this.ready.clear();
+    this.held = [];
     for (const w of this.blockWaiters.splice(0)) w();
+    for (const w of this.holdWaiters.splice(0)) w();
     this.input.end();
     try {
       this.q?.close();
@@ -307,12 +343,49 @@ export class Session {
       for await (const m of q) {
         if (this.state === "closed") break;
         if (this.closing) continue; // interrupt in progress: drain, report nothing
-        this.onMessage(m);
+        if (this.held.length > 0 || this.holding()) this.hold(m);
+        else this.onMessage(m);
       }
       if (this.state !== "closed" && !this.closing) this.ended("the Claude Code process ended");
     } catch (e) {
       if (this.state !== "closed" && !this.closing) this.ended(String((e as Error)?.message ?? e));
     }
+  }
+
+  /**
+   * Whether the CLI may be running ahead of the host: the session is idle and
+   * every call of the last reply was answered by the CLI itself, so it asks
+   * the model again without waiting for the host's continue.
+   */
+  private holding(): boolean {
+    return this.state === "idle" && this.expected.length > 0 && this.expected.every((id) => this.cliAnswered.has(id));
+  }
+
+  private hold(m: SDKMessage): void {
+    if (m.type === "user" && !m.parent_tool_use_id && Array.isArray(m.message?.content)) {
+      // Checked now, not at replay: a call the CLI ran is not left waiting for the host.
+      for (const b of m.message.content as { type?: string; tool_use_id?: string; is_error?: boolean }[]) {
+        if (b?.type === "tool_result" && b.tool_use_id && this.cliAnswered.has(b.tool_use_id) && b.is_error !== true) {
+          this.desync(`the CLI produced a non-error result for ${b.tool_use_id}, a call to a tool this session does not serve`);
+          return;
+        }
+      }
+    }
+    this.held.push(m);
+    if (m.type === "stream_event" && !(m as { parent_tool_use_id?: string | null }).parent_tool_use_id && (m.event as { type?: string } | undefined)?.type === "message_start") {
+      this.heldResponses++;
+      if (this.heldResponses > MAX_HELD_RESPONSES) this.desync(`the CLI ran ${this.heldResponses} model responses ahead of the host, each calling only tools this session does not serve`);
+    }
+  }
+
+  /** Replays held messages into the host turn the continue just opened, up to the next point the CLI runs ahead again. */
+  private drain(): void {
+    while (this.held.length > 0 && !this.holding() && this.state !== "closed") {
+      const m = this.held.shift()!;
+      this.onMessage(m);
+    }
+    if (this.held.length === 0) this.heldResponses = 0;
+    for (const w of this.holdWaiters.splice(0)) w();
   }
 
   private ended(why: string): void {
@@ -360,11 +433,20 @@ export class Session {
         if (m.parent_tool_use_id) return;
         const content = m.message?.content;
         if (!Array.isArray(content)) return;
-        for (const b of content as { type?: string; tool_use_id?: string }[]) {
-          if (b?.type === "tool_result" && b.tool_use_id && !this.delivered.has(b.tool_use_id)) {
-            this.desync(`the CLI produced a result for ${b.tool_use_id} that the host did not supply`);
-            return;
+        for (const b of content as { type?: string; tool_use_id?: string; is_error?: boolean; content?: unknown }[]) {
+          if (b?.type !== "tool_result" || !b.tool_use_id || this.delivered.has(b.tool_use_id)) continue;
+          if (this.cliAnswered.has(b.tool_use_id)) {
+            // A call the CLI could not run: its answer must be an error. Anything
+            // else means it ran something the host never offered.
+            if (b.is_error !== true) {
+              this.desync(`the CLI produced a non-error result for ${b.tool_use_id}, a call to a tool this session does not serve`);
+              return;
+            }
+            this.deps.log("the CLI answered a call to a tool this session does not serve", { session: this.id, tool_use_id: b.tool_use_id, result: scrub(textOf(b.content)).slice(0, 300) });
+            continue;
           }
+          this.desync(`the CLI produced a result for ${b.tool_use_id} that the host did not supply`);
+          return;
         }
         return;
       }
@@ -442,14 +524,25 @@ export class Session {
         const cb = ev.content_block;
         const blockType = String(cb?.type ?? "");
         if (blockType.endsWith("tool_use")) {
-          // Only the session's own mcp__artex__* tools may be called. Anything
-          // else (a CLI built-in, a server-side tool, another MCP server) would
-          // run outside ARTEX's sandbox and approvals, so the session goes now,
-          // before the CLI can act on it, instead of the call reaching the host
-          // under a name it never offered.
           const name = String(cb?.name ?? "");
           if (blockType !== "tool_use" || !this.names.has(name)) {
-            this.desync(`the model called ${blockType} ${scrub(name) || "(unnamed)"}, which is not one of this session's host tools`);
+            // Not one of the session's own mcp__artex__* tools. A CLI built-in,
+            // a server-side tool or another server's tool would run outside
+            // ARTEX's sandbox and approvals, so the session goes now, before
+            // the CLI can act on it, and the block never reaches the host. Any
+            // other name the CLI cannot run: it answers the call with an error
+            // itself, and the call goes to the host under a name it cannot run.
+            const why = blockType !== "tool_use" ? "it is not a client tool call" : this.mustNotCall(name, String(cb?.id ?? ""));
+            if (why) {
+              this.desync(`the model called ${blockType} ${scrub(name) || "(unnamed)"}, which is not one of this session's host tools (${why})`);
+              return;
+            }
+            const id = String(cb.id);
+            const host = unavailableName(name);
+            this.cliAnswered.add(id);
+            this.cur.toolUseIds.push(id);
+            this.deps.log("the model called a tool this session does not serve; the CLI answers it with an error", { session: this.id, tool: scrub(name), tool_use_id: id, offered: this.opts.tools.length });
+            this.forward({ ...ev, content_block: { ...cb, name: host } });
             return;
           }
           const host = this.names.hostName(name);
@@ -537,6 +630,24 @@ export class Session {
     this.deps.emit(ev);
   }
 
+  /**
+   * Why a tool_use for a name that is not one of the session's host tools
+   * must end the session, or "" when the CLI is bound to answer it with an
+   * error and the turn can go on.
+   */
+  private mustNotCall(name: string, id: string): string {
+    if (!name) return "no name";
+    if (!id) return "no tool_use id";
+    if (this.opts.tools.length === 0) return "the session serves no tools";
+    if (isBuiltinToolName(name)) return "a Claude Code built-in";
+    if (name.startsWith("mcp__") && !name.startsWith(MODEL_PREFIX)) return "another MCP server's tool";
+    if (this.initTools.includes(name)) return "the CLI offers it outside the host tools";
+    if (this.cliAnswered.has(id) || this.cur?.toolUseIds.includes(id)) return "a repeated tool_use id";
+    const host = unavailableName(name);
+    if (this.opts.tools.some((t) => t.name === host)) return "its host-visible name is a host tool";
+    return "";
+  }
+
   private forward(event: Record<string, unknown>): void {
     if (this.turn === undefined) return;
     this.deps.emit({ type: "stream", session: this.id, turn: this.turn, event });
@@ -545,6 +656,7 @@ export class Session {
   /** The CLI's system/init message: the tools and model the session actually got. */
   private onInit(m: { tools?: unknown; model?: unknown }): void {
     const tools = Array.isArray(m.tools) ? m.tools.filter((t): t is string => typeof t === "string") : [];
+    this.initTools = tools.filter((t) => !this.names.has(t));
     const foreign = tools.filter((t) => !t.startsWith(MODEL_PREFIX));
     if (foreign.length > 0) this.deps.log("the CLI offers tools that are not host tools", { session: this.id, tools: foreign });
     this.deps.emit({ type: "session_init", session: this.id, tools, ...(typeof m.model === "string" ? { model: m.model } : {}) });
@@ -557,6 +669,12 @@ export class Session {
     extra: { signal: AbortSignal; _meta?: Record<string, unknown> },
   ): Promise<CallToolResult> {
     if (this.state === "closed") return errorResult("session closed");
+    // A call of a response held while the CLI ran ahead belongs to the host
+    // turn that response is replayed into: wait for it.
+    while (!this.isClosed && (this.held.length > 0 || this.holding())) {
+      await new Promise<void>((r) => this.holdWaiters.push(r));
+    }
+    if (this.isClosed) return errorResult("session closed");
     const metaId = pickString(params._meta?.[TOOL_USE_ID_META]) ?? pickString(extra._meta?.[TOOL_USE_ID_META]);
     let id = metaId;
     if (id) {
