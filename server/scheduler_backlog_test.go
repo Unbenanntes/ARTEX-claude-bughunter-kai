@@ -22,6 +22,7 @@ type fakeSchedStore struct {
 	mu       sync.Mutex
 	state    map[string]string
 	findings []int64 // finding node ids, ascending
+	metGoals []int64 // met goal node ids, ascending
 	triggers [][]driver.Value
 	tasks    []fakeSchedTask
 	execs    []string
@@ -85,6 +86,17 @@ func (c *fakeSchedConn) QueryContext(_ context.Context, query string, args []dri
 			}
 		}
 		return rows, nil
+	case strings.Contains(query, "MAX(r.id)"):
+		since, _ := args[0].Value.(int64)
+		return &fakeSchedRows{cols: []string{"max"}, data: [][]driver.Value{{since}}}, nil
+	case strings.Contains(query, "n.kind='goal'"):
+		rows := &fakeSchedRows{cols: []string{"id", "task_id", "description", "goal", "payload", "created_at"}}
+		for _, id := range c.store.metGoals {
+			rows.data = append(rows.data, []driver.Value{
+				id, int64(7), "task", "goal", []byte(`{"text":"g"}`), time.Unix(id, 0).UTC(),
+			})
+		}
+		return rows, nil
 	case strings.Contains(query, "FROM tasks") && strings.Contains(query, "id > $1"):
 		var since int64
 		if len(args) > 0 {
@@ -98,7 +110,7 @@ func (c *fakeSchedConn) QueryContext(_ context.Context, query string, args []dri
 		}
 		return rows, nil
 	default:
-		// Met goals, timed-out tasks, tool calls, task creates: none.
+		// Timed-out tasks, tool calls, task creates: none.
 		return &fakeSchedRows{cols: []string{"id", "description", "goal"}}, nil
 	}
 }
@@ -230,5 +242,57 @@ func TestActivatedTriggersBound(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A corrupt fired-goal set must not read as "nothing fired yet": that would
+// re-fire every met goal. The set is re-seeded with the goals met now and no
+// trigger fires (the scheduler has no Server, so a fire would panic).
+func TestSchedulerCorruptFiredGoalsDoesNotRefire(t *testing.T) {
+	store := &fakeSchedStore{
+		state:    map[string]string{schedKeyFiredGoals: "{not json"},
+		metGoals: []int64{5, 6},
+		triggers: [][]driver.Value{{
+			int64(1), "agent", true, int64(0),
+			false, true, false, false, false,
+			"", "", "met", "", "", "",
+			"", nil,
+			nil, nil, nil, nil, nil,
+		}},
+	}
+	sqlDB := sql.OpenDB(store)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	sc := &Scheduler{pg: &db.DB{DB: sqlDB}}
+
+	sc.step()
+
+	fired, corrupt, ok := sc.firedSet(schedKeyFiredGoals)
+	if !ok || corrupt || !fired[5] || !fired[6] || len(fired) != 2 {
+		t.Fatalf("fired set = %v (corrupt=%v ok=%v), want re-seeded with goals 5 and 6", fired, corrupt, ok)
+	}
+}
+
+// A corrupt finding watermark must not read as 0 (re-firing every finding):
+// it is re-seeded from the current maximum with no trigger fired.
+func TestSchedulerCorruptWatermarkDoesNotRefire(t *testing.T) {
+	store := &fakeSchedStore{
+		state:    map[string]string{schedKeyLastFinding: "garbage"},
+		findings: []int64{41, 42},
+		triggers: [][]driver.Value{{
+			int64(1), "agent", true, int64(0),
+			true, false, false, false, false,
+			"", "found", "", "", "", "",
+			"", nil,
+			nil, nil, nil, nil, nil,
+		}},
+	}
+	sqlDB := sql.OpenDB(store)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	sc := &Scheduler{pg: &db.DB{DB: sqlDB}}
+
+	sc.step()
+
+	if got := store.state[schedKeyLastFinding]; got != "42" {
+		t.Fatalf("finding watermark = %q, want re-seeded to 42", got)
 	}
 }

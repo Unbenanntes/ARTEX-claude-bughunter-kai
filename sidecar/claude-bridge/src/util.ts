@@ -48,3 +48,61 @@ export function canonicalJson(v: unknown): string {
 export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms).unref?.());
 }
+
+/**
+ * Splits a byte stream into lines (without the "\n", a trailing "\r" dropped)
+ * and never buffers more than maxBytes of one line: a longer line is skipped
+ * up to its newline and reported once with its first bytes (the command's
+ * head, which names its type, session and turn).
+ */
+export class LineSplitter {
+  private parts: Buffer[] = [];
+  private size = 0;
+  private skipping = false;
+
+  constructor(
+    private readonly maxBytes: number,
+    private readonly onLine: (line: string) => void,
+    private readonly onOverflow: (head: string) => void,
+  ) {}
+
+  push(chunk: Buffer): void {
+    let start = 0;
+    while (start <= chunk.length) {
+      const nl = chunk.indexOf(0x0a, start);
+      const piece = chunk.subarray(start, nl < 0 ? chunk.length : nl);
+      if (!this.skipping) {
+        if (this.size + piece.length > this.maxBytes) {
+          const head = Buffer.concat([...this.parts, piece.subarray(0, 512)]).subarray(0, 512).toString("utf8");
+          this.parts = [];
+          this.size = 0;
+          this.skipping = true;
+          this.onOverflow(head);
+        } else if (piece.length > 0) {
+          this.parts.push(Buffer.from(piece));
+          this.size += piece.length;
+        }
+      }
+      if (nl < 0) return;
+      if (this.skipping) this.skipping = false;
+      else this.flush();
+      start = nl + 1;
+    }
+  }
+
+  /** The stream ended: a last line without a newline still counts. */
+  end(): void {
+    if (!this.skipping && this.size > 0) this.flush();
+    this.parts = [];
+    this.size = 0;
+    this.skipping = false;
+  }
+
+  private flush(): void {
+    let line = Buffer.concat(this.parts, this.size).toString("utf8");
+    this.parts = [];
+    this.size = 0;
+    if (line.endsWith("\r")) line = line.slice(0, -1);
+    this.onLine(line);
+  }
+}

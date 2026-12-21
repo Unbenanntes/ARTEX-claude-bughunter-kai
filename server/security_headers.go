@@ -3,7 +3,45 @@ package server
 import (
 	"net/http"
 	"net/netip"
+	"strings"
 )
+
+// contentSecurityPolicy returns the policy with scriptSrc as its script-src
+// sources. The session token lives in localStorage, so a script that runs in
+// the console owns the session: the policy keeps every script, request,
+// worker and image on this origin, so injected markup can neither load code
+// from elsewhere nor send data off-origin with fetch, an image or a form.
+//
+//   - script-src: 'self' everywhere; the console documents add the SHA-256 of
+//     each of their inline scripts (Next's bootstrap and the theme boot
+//     script, see documentCSP), so no other inline script runs.
+//   - style-src needs 'unsafe-inline': React writes style attributes and the
+//     UI kit injects <style> elements.
+//   - img-src: Markdown from agent and target text could otherwise beacon data
+//     out with an image URL; data: and blob: carry screenshots and previews.
+//   - worker-src: the graph layout runs in a Web Worker started from a chunk
+//     or a blob URL.
+//   - connect-src 'self': API calls and SSE streams are same-origin in the
+//     embedded console. `next dev` serves the documents itself, without this
+//     header, so its direct SSE connection to :8787 is not affected.
+func contentSecurityPolicy(scriptSrc string) string {
+	return strings.Join([]string{
+		"default-src 'self'",
+		"script-src " + scriptSrc,
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data: blob:",
+		"font-src 'self' data:",
+		"connect-src 'self'",
+		"worker-src 'self' blob:",
+		"object-src 'none'",
+		"base-uri 'none'",
+		"form-action 'self'",
+		"frame-ancestors 'self'",
+	}, "; ")
+}
+
+// baseCSP is the policy of every response that is not a console document.
+var baseCSP = contentSecurityPolicy("'self'")
 
 // Security headers are split in two layers so the API and the operator console
 // each get what applies to them.
@@ -12,7 +50,11 @@ import (
 // including the JSON API. It wraps the whole handler tree so no route can forget
 // them: a missing nosniff on a JSON reply is exactly the kind of gap that only
 // shows up on the one route nobody remembered.
+//
+// It also runs requestGuard (Host allowlist, JSON-only public auth endpoints)
+// after the headers are set, so the refusals carry them too.
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	guarded := requestGuard(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -20,15 +62,15 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "same-origin")
 		// The API is JSON, but a proxied error page must still not be framed.
 		h.Set("X-Frame-Options", "SAMEORIGIN")
-		// img-src keeps the browser from fetching images off-origin: Markdown from agent
-		// and target text could otherwise beacon data out with an image URL.
-		h.Set("Content-Security-Policy", "frame-ancestors 'self'; img-src 'self' data: blob:")
+		// Console documents replace this with their own script hashes
+		// (serveWebAsset); see contentSecurityPolicy.
+		h.Set("Content-Security-Policy", baseCSP)
 		if s.isHTTPS(r) {
 			// Ignored by browsers over plain HTTP, so it only takes effect behind
 			// the TLS-terminating proxy this deployment is documented to use.
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
-		next.ServeHTTP(w, r)
+		guarded.ServeHTTP(w, r)
 	})
 }
 

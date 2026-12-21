@@ -102,3 +102,26 @@ func TestClaudeBridgeLocalFailureRetriedOnce(t *testing.T) {
 		t.Fatalf("commands %s", got)
 	}
 }
+
+// A stalled turn's timeout unwraps to context.DeadlineExceeded like the HTTP
+// providers' stream timeouts, but it is the bridge's own failure: it stays
+// pinned to the subscription profile (llmpool fails over on an unpinned error
+// without a status).
+func TestClaudeBridgeStallDoesNotFailOver(t *testing.T) {
+	h, _ := newFakeBridgeHost(t, time.Hour)
+	h.turnIdle, h.firstEventWait = 200*time.Millisecond, 200*time.Millisecond
+	paid := &paidMember{}
+	reg := llmpool.NewRegistry(nil, nil)
+	pool := llmpool.New([]*llmpool.Member{
+		{ID: 1, Name: "subscription", Format: string(FormatClaudeOAuth), Rank: llmpool.RankActive, Prov: newFakeBridgeProvider(t, h)},
+		{ID: 2, Name: "api-key", Format: "anthropic", Rank: 0, Prov: paid},
+	}, reg)
+	ctx := transcript.WithSessionID(context.Background(), "exp1-worker-stall-pool")
+	_, _, _, err := bridgeCall(ctx, pool, llm.CompletionRequest{Messages: []llm.Message{llm.UserText("hang")}, Tools: []llm.ToolSchema{bridgeLookupTool}})
+	if !errors.Is(err, ErrLLMStreamIdleTimeout) || !llmpool.Pinned(err) {
+		t.Fatalf("err %v", err)
+	}
+	if paid.calls.Load() != 0 || reg.Get(1).Fails != 0 {
+		t.Fatalf("paid calls %d, breaker %+v", paid.calls.Load(), reg.Get(1))
+	}
+}

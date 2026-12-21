@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/llmpolicy"
+	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
@@ -32,7 +34,15 @@ import (
 //	warn:<used> / overage         a rate_limit event (allowed_warning at that utilization /
 //	                              served from extra usage), then a text turn
 //	crash                         message_start, then the process exits
+//	stderrcrash:<text>            <text> on stderr, then the process exits
+//	huge:<n>                      a text turn whose delta is n bytes long
+//	child                         starts a child process that sleeps (as a CLI would), then
+//	                              a text turn "child <pid>"
 //	hang                          message_start, then nothing until interrupt
+//	silent                        nothing at all until interrupt
+//	pings:<n>                     message_start, n pings 100ms apart, then a text turn "pinged"
+//	retry:<ms>                    an api_retry event announcing <ms>, that long of silence,
+//	                              then a text turn "retried"
 //	desync:<text>                 a text turn, then the session is closed while idle
 //	localfail:<kind>              a turn_error of that kind with no HTTP status, every time
 //	flaky:<kind>                  the same, but only the first time this exact prompt is seen
@@ -48,9 +58,17 @@ import (
 // A continue with tool results is answered "results: id=text; ...". Every
 // command received is appended to the log file the test reads back. With
 // ARTEX_CLAUDE_BRIDGE_FAKE_ENV set, each start also appends the login it was
-// given (CLAUDE_CODE_OAUTH_TOKEN) to that file.
+// given (CLAUDE_CODE_OAUTH_TOKEN) to that file. ARTEX_CLAUDE_BRIDGE_FAKE_READY_DELAY
+// delays the ready line by that duration.
 func init() {
+	if os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE_CHILD") == "1" {
+		time.Sleep(time.Minute)
+		os.Exit(0)
+	}
 	if os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE") == "1" {
+		if d, err := time.ParseDuration(os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE_READY_DELAY")); err == nil {
+			time.Sleep(d)
+		}
 		if p := os.Getenv("ARTEX_CLAUDE_BRIDGE_FAKE_ENV"); p != "" {
 			recordFakeBridgeLogin(p)
 		}
@@ -218,9 +236,38 @@ func runFakeBridge(in io.Reader, out io.Writer, logPath string) int {
 		case directive == "crash":
 			stream(c.Session, c.Turn, map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_" + c.Turn, "usage": usage}})
 			os.Exit(3)
+		case strings.HasPrefix(directive, "stderrcrash:"):
+			fmt.Fprintln(os.Stderr, strings.TrimPrefix(directive, "stderrcrash:"))
+			os.Exit(3)
+		case strings.HasPrefix(directive, "huge:"):
+			n, _ := strconv.Atoi(strings.TrimPrefix(directive, "huge:"))
+			text(c.Session, c.Turn, strings.Repeat("x", 2*n))
+		case directive == "child":
+			child := exec.Command(os.Args[0], "-test.run=^$")
+			child.Env = append(os.Environ(), "ARTEX_CLAUDE_BRIDGE_FAKE_CHILD=1")
+			if err := child.Start(); err != nil {
+				text(c.Session, c.Turn, "no child: "+err.Error())
+				return
+			}
+			text(c.Session, c.Turn, fmt.Sprintf("child %d", child.Process.Pid))
 		case directive == "hang":
 			stream(c.Session, c.Turn, map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_" + c.Turn, "usage": usage}})
 			s.hung = c.Turn
+		case directive == "silent":
+			s.hung = c.Turn
+		case strings.HasPrefix(directive, "pings:"):
+			n, _ := strconv.Atoi(strings.TrimPrefix(directive, "pings:"))
+			stream(c.Session, c.Turn, map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_" + c.Turn + "_0", "usage": usage}})
+			for range n {
+				time.Sleep(100 * time.Millisecond)
+				stream(c.Session, c.Turn, map[string]any{"type": "ping"})
+			}
+			text(c.Session, c.Turn, "pinged")
+		case strings.HasPrefix(directive, "retry:"):
+			ms, _ := strconv.Atoi(strings.TrimPrefix(directive, "retry:"))
+			emit(map[string]any{"type": "api_retry", "session": c.Session, "turn": c.Turn, "attempt": 1, "max_retries": 10, "retry_delay_ms": ms, "error_status": 529})
+			time.Sleep(time.Duration(ms) * time.Millisecond)
+			text(c.Session, c.Turn, "retried")
 		default:
 			text(c.Session, c.Turn, "ok")
 		}
@@ -596,6 +643,43 @@ func TestClaudeBridgeToolSetChangeRebuilds(t *testing.T) {
 	}
 }
 
+// The output cap is fixed when the CLI starts (CLAUDE_CODE_MAX_OUTPUT_TOKENS),
+// so a call with another cap opens a new session instead of silently keeping
+// the first one; the same cap keeps continuing the session.
+func TestClaudeBridgeOutputCapChangeRebuilds(t *testing.T) {
+	logs := captureBridgeLogs(t)
+	h, logPath := newFakeBridgeHost(t, time.Hour)
+	p := newFakeBridgeProvider(t, h)
+	ctx := transcript.WithSessionID(context.Background(), "exp1-worker-cap")
+	tools := []llm.ToolSchema{bridgeLookupTool}
+	hist := []llm.Message{llm.UserText("say:one")}
+	msg, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools, MaxTokens: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist = append(hist, msg, llm.UserText("say:two"))
+	msg, _, _, err = bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools, MaxTokens: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hist = append(hist, msg, llm.UserText("say:three"))
+	if _, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools, MaxTokens: 2000}); err != nil {
+		t.Fatal(err)
+	}
+	cmds := waitForCommands(t, logPath, func(c []fakeBridgeCmd) bool { return len(c) >= 4 })
+	opens := opensOf(cmds)
+	if len(opens) != 2 || strings.Count(commandTypes(cmds), "continue") != 1 || !hasCommand(cmds, "close", opens[0].Session) {
+		t.Fatalf("commands %s", commandTypes(cmds))
+	}
+	if opens[0].Options.MaxOutputTokens != 1000 || opens[1].Options.MaxOutputTokens != 2000 {
+		t.Fatalf("output caps %d then %d", opens[0].Options.MaxOutputTokens, opens[1].Options.MaxOutputTokens)
+	}
+	rb := bridgeLogs(logs, "[claude-bridge] rebuilding session")
+	if len(rb) != 1 || !strings.Contains(attrOf(rb[0], "reason"), "output cap") {
+		t.Fatalf("rebuild log %+v", rb)
+	}
+}
+
 func TestClaudeBridgeOneShotCalls(t *testing.T) {
 	h, logPath := newFakeBridgeHost(t, time.Hour)
 	p := newFakeBridgeProvider(t, h)
@@ -660,6 +744,90 @@ func TestClaudeBridgeContextCancellation(t *testing.T) {
 	last := cmds[len(cmds)-1]
 	if last.Type != "open" || last.Session == hung {
 		t.Fatalf("commands %s", commandTypes(cmds))
+	}
+}
+
+// A turn that goes silent is cut off like a stalled HTTP stream (llm_timeout.go):
+// the session is interrupted and dropped, and the call fails with the same
+// timeout error the HTTP providers return (retryable, pinned to the profile).
+// Before the reply's first stream frame the response-header bound applies.
+func TestClaudeBridgeStalledTurnTimesOut(t *testing.T) {
+	for _, c := range []struct {
+		directive string
+		sentinel  error
+	}{
+		{"hang", ErrLLMStreamIdleTimeout},
+		{"silent", ErrLLMResponseHeaderTimeout},
+	} {
+		t.Run(c.directive, func(t *testing.T) {
+			logs := captureBridgeLogs(t)
+			h, logPath := newFakeBridgeHost(t, time.Hour)
+			h.turnIdle, h.firstEventWait = 300*time.Millisecond, 400*time.Millisecond
+			p := newFakeBridgeProvider(t, h)
+			ctx := transcript.WithSessionID(context.Background(), "exp1-worker-stall-"+c.directive)
+			tools := []llm.ToolSchema{bridgeLookupTool}
+			start := time.Now()
+			_, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: []llm.Message{llm.UserText(c.directive)}, Tools: tools})
+			if !errors.Is(err, c.sentinel) || !errors.Is(err, context.DeadlineExceeded) || !llmpool.Pinned(err) {
+				t.Fatalf("err %v", err)
+			}
+			if d := time.Since(start); d > 3*time.Second {
+				t.Fatalf("the stall took %v to notice", d)
+			}
+			cmds := waitForCommands(t, logPath, func(c []fakeBridgeCmd) bool { return hasCommand(c, "interrupt", "") })
+			stalled := cmds[0].Session
+			if len(bridgeLogs(logs, "[claude-bridge] turn stalled, session dropped")) != 1 {
+				t.Fatal("the stall was not logged")
+			}
+			// The dropped session is never reused.
+			if msg, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: []llm.Message{llm.UserText("say:after")}, Tools: tools}); err != nil || msg.Text() != "after" {
+				t.Fatalf("%q %v", msg.Text(), err)
+			}
+			if last := opensOf(fakeBridgeCommands(t, logPath)); len(last) != 2 || last[1].Session == stalled {
+				t.Fatalf("commands %s", commandTypes(fakeBridgeCommands(t, logPath)))
+			}
+		})
+	}
+}
+
+// Quiet but alive is not stalled: pings restart the timer, an announced API
+// retry extends it by its delay, and the time between turns (the host running
+// tools) is not a turn's to count.
+func TestClaudeBridgeQuietTurnsAreNotStalls(t *testing.T) {
+	h, logPath := newFakeBridgeHost(t, time.Hour)
+	h.turnIdle, h.firstEventWait = 300*time.Millisecond, 300*time.Millisecond
+	p := newFakeBridgeProvider(t, h)
+	ctx := transcript.WithSessionID(context.Background(), "exp1-worker-quiet")
+	tools := []llm.ToolSchema{bridgeLookupTool}
+	hist := []llm.Message{llm.UserText("pings:6")}
+	msg, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools})
+	if err != nil || msg.Text() != "pinged" {
+		t.Fatalf("pings: %q %v", msg.Text(), err)
+	}
+	time.Sleep(500 * time.Millisecond)
+	hist = append(hist, msg, llm.UserText("retry:600"))
+	msg, _, _, err = bridgeCall(ctx, p, llm.CompletionRequest{Messages: hist, Tools: tools})
+	if err != nil || msg.Text() != "retried" {
+		t.Fatalf("retry: %q %v", msg.Text(), err)
+	}
+	if got := commandTypes(fakeBridgeCommands(t, logPath)); got != "open,continue" {
+		t.Fatalf("commands %s", got)
+	}
+}
+
+func TestBridgeRetryDelay(t *testing.T) {
+	for _, c := range []struct {
+		ev   bridgeEvent
+		want time.Duration
+	}{
+		{bridgeEvent{Type: "api_retry", RetryDelayMS: 2500}, 2500 * time.Millisecond},
+		{bridgeEvent{Type: "api_retry", RetryDelayMS: -1}, 0},
+		{bridgeEvent{Type: "api_retry", RetryDelayMS: 1 << 62}, bridgeMaxRetryDelay},
+		{bridgeEvent{Type: "stream", RetryDelayMS: 2500}, 0},
+	} {
+		if got := bridgeRetryDelay(c.ev); got != c.want {
+			t.Errorf("%+v: %v, want %v", c.ev, got, c.want)
+		}
 	}
 }
 
@@ -854,6 +1022,36 @@ func TestClaudeBridgeHistoryDigests(t *testing.T) {
 	}
 	if _, _, ok := bridgeDelta(llm.UserText("next"), nil); !ok {
 		t.Fatal("plain user text continues an idle session")
+	}
+}
+
+// A non-text block in a tool result reaches the model as a short placeholder,
+// never as its serialized JSON (a base64 payload would only burn quota), on
+// the continue path and in a rebuilt session's transcript alike.
+func TestClaudeBridgeToolResultOmitsNonTextBlocks(t *testing.T) {
+	payload := strings.Repeat("iVBORw0KGgo", 10_000)
+	res := llm.ContentBlock{Type: llm.BlockToolResult, ToolUseID: "t1", Content: []llm.ContentBlock{
+		llm.TextBlock("saved shot.png "),
+		{Type: llm.BlockType("image"), Data: payload},
+		llm.TextBlock(" done"),
+	}}
+	got := toolResultText(res)
+	if strings.Contains(got, "iVBORw0KGgo") || !strings.HasPrefix(got, "saved shot.png [image content omitted: ") || !strings.HasSuffix(got, " bytes, not text] done") || len(got) > 200 {
+		t.Fatalf("tool result text %q", got)
+	}
+	if r, _, ok := bridgeDelta(toolResultMsg(res), []string{"t1"}); !ok || r[0].Content[0].Text != got {
+		t.Fatalf("continue carries %+v", r)
+	}
+	hist := []llm.Message{
+		llm.UserText("take a screenshot"),
+		{Role: llm.RoleAssistant, Content: []llm.ContentBlock{{Type: llm.BlockToolUse, ID: "t1", Name: "shot", Input: json.RawMessage(`{}`)}}},
+		toolResultMsg(res),
+	}
+	if seed := bridgeSeedPrompt(hist)[0].Text; strings.Contains(seed, "iVBORw0KGgo") || !strings.Contains(seed, "[image content omitted: ") {
+		t.Fatalf("seed transcript %q", seed[:min(len(seed), 400)])
+	}
+	if !strings.HasPrefix(omittedBlockText(llm.ContentBlock{}), "[unknown content omitted: ") {
+		t.Fatal("an untyped block needs a name too")
 	}
 }
 

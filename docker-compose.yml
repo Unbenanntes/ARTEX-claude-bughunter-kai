@@ -90,6 +90,8 @@ services:
       ARTEX_LLM_API_KEY: ${ARTEX_LLM_API_KEY:-}
       ARTEX_LLM_CUSTOM_HEADERS: ${ARTEX_LLM_CUSTOM_HEADERS:-}
       ARTEX_LLM_PROXY: ${ARTEX_LLM_PROXY:-}
+      # claude-oauth: re-run refused turns on claude-opus-5 (off unless set to 1; see docs/claude-oauth/index.md).
+      ARTEX_CLAUDE_REFUSAL_FALLBACK: ${ARTEX_CLAUDE_REFUSAL_FALLBACK:-}
       # Exact host:port list the model-list fetch may reach on private addresses (e.g. host.docker.internal:11434 for Ollama).
       ARTEX_LLM_PRIVATE_ENDPOINTS: ${ARTEX_LLM_PRIVATE_ENDPOINTS:-}
       ARTEX_NOTIFY_PRIVATE_ENDPOINTS: ${ARTEX_NOTIFY_PRIVATE_ENDPOINTS:-}
@@ -99,6 +101,14 @@ services:
       # Optional: key for secrets at rest; empty = keys/secret.key (generated at first start).
       ARTEX_SECRET_KEY: ${ARTEX_SECRET_KEY:-}
       ARTEX_TRUSTED_PROXIES: ${ARTEX_TRUSTED_PROXIES:-}
+      # Host names the console answers to besides localhost, IP literals and
+      # single-label names (DNS-rebinding guard): set the domain a reverse
+      # proxy serves it under, comma-separated.
+      ARTEX_ALLOWED_HOSTS: ${ARTEX_ALLOWED_HOSTS:-}
+      # 1 lets clients outside this container (a browser on the host through
+      # the published 127.0.0.1:8788) use the recording proxy without task
+      # credentials; off by default.
+      ARTEX_CAPTURE_PROXY_OPEN: ${ARTEX_CAPTURE_PROXY_OPEN:-}
       # Untrusted-output boundary: on by default (empty = on); ARTEX_UNTRUSTED_BOUNDARY=0 in .env
       # disables it. Cost: about 154 bytes per tool result plus one system note.
       ARTEX_UNTRUSTED_BOUNDARY: ${ARTEX_UNTRUSTED_BOUNDARY:-}
@@ -108,10 +118,10 @@ services:
       ARTEX_NOISE_PROFILE: ${ARTEX_NOISE_PROFILE:-}
       ARTEX_TARGET_USER_AGENT: ${ARTEX_TARGET_USER_AGENT:-}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
-      # for CAPTCHAs, 2FA and interactive logins. Default off; see README.
+      # for CAPTCHAs, 2FA and interactive logins. Default off; see docs/getting-started/features.md.
       ARTEX_SHARED_BROWSER: ${ARTEX_SHARED_BROWSER:-}
       ARTEX_SHARED_BROWSER_LOCK_TIMEOUT: ${ARTEX_SHARED_BROWSER_LOCK_TIMEOUT:-}
-      # Hierarchical run budgets: unset or 0 = unlimited (no change). See README.
+      # Hierarchical run budgets: unset or 0 = unlimited. See docs/operations/configuration.md.
       ARTEX_TASK_BUDGET_TOKENS: ${ARTEX_TASK_BUDGET_TOKENS:-}
       ARTEX_TASK_BUDGET_TURNS: ${ARTEX_TASK_BUDGET_TURNS:-}
       ARTEX_TASK_BUDGET_COST: ${ARTEX_TASK_BUDGET_COST:-}
@@ -120,7 +130,7 @@ services:
       ARTEX_INTENT_BUDGET_TURNS: ${ARTEX_INTENT_BUDGET_TURNS:-}
       ARTEX_INTENT_BUDGET_COST: ${ARTEX_INTENT_BUDGET_COST:-}
       ARTEX_INTENT_BUDGET_USD: ${ARTEX_INTENT_BUDGET_USD:-}
-      # Opt-in OpenTelemetry traces over OTLP/HTTP; empty = off. See docs/OPS.md.
+      # Opt-in OpenTelemetry traces over OTLP/HTTP; empty = off. See docs/operations/index.md.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
@@ -212,7 +222,7 @@ services:
       # Worker filesystem policy (Linux Landlock): "enforce" (default) confines
       # every agent command and degrades with a stderr warning where the kernel
       # or runtime cannot enforce it; "required" fails such an exec closed;
-      # "off" skips the policy. See docs/SANDBOX.md.
+      # "off" skips the policy. See docs/security/sandbox.md.
       ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}
       ARTEX_EGRESS_NET: ${ARTEX_EGRESS_NET:-egress-net}
       ARTEX_TASK_DNS: ${ARTEX_TASK_DNS:-}

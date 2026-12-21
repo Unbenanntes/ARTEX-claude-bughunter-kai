@@ -1,4 +1,4 @@
-# `claude-bridge` Wire Protocol (Version 4)
+# `claude-bridge` Wire Protocol (Version 5)
 
 The Go `claude-oauth` provider (`agent/claude_bridge*.go`) spawns `node dist/main.js` and communicates with it over standard streams using newline-delimited JSON (JSON Lines). `src/protocol.ts` defines the TypeScript wire types corresponding to this specification.
 
@@ -13,16 +13,19 @@ The Go `claude-oauth` provider (`agent/claude_bridge*.go`) spawns `node dist/mai
 At startup, the sidecar emits a single `ready` frame on `stdout`:
 
 ```json
-{"type":"ready","protocol":4,"sdk_version":"0.3.337"}
+{"type":"ready","protocol":5,"sdk_version":"0.3.337"}
 ```
 
-The Go host checks `protocol` and refuses to run against any other version. When `stdin` reaches EOF, the sidecar closes all active sessions, cleans up temporary directories, and exits—ensuring an unexpected host crash never leaves orphaned Claude Code CLI processes running.
+The Go host checks `protocol` and refuses to run against any other version. When `stdin` reaches EOF, the sidecar closes all active sessions, cleans up temporary directories, and exits—ensuring an unexpected host crash never leaves orphaned Claude Code CLI processes running. On Unix the host starts the sidecar in a process group of its own; when it has to kill the sidecar (protocol mismatch, startup timeout, a shutdown that does not finish within 5 seconds, an oversized event line) it kills the whole group, CLI children included.
+
+Lines are capped at 64 MiB in both directions. An event line over the cap makes the host kill the sidecar; every call in flight fails as an exited sidecar, with the reason in the error. A command line over the cap is skipped by the sidecar without being buffered: if its head names a `session` and `turn`, that turn fails with `turn_error` (`bad_request`) and a live session of that id is closed; otherwise an `error` event is emitted.
 
 ### Protocol Revision History
 
 - **Version 2**: Added `rate_limit` and `session_init` events, along with strict desync teardown if a foreign (non-ARTEX) tool call appears.
 - **Version 3**: Added the `refusal` error kind (carrying an optional `category`). Refused turns now end in `turn_error` instead of `turn_done`, preventing the host from treating a safeguard refusal as a completed assistant message.
 - **Version 4**: Made per-session `oauth_token` mandatory on `open` and introduced the `models` command so sessions never fall back to an ambient machine login.
+- **Version 5**: `ping` stream frames are forwarded during a turn and the CLI's API retries are reported as `api_retry` events. The host times out a turn that goes silent (see [Turn Stall Timeout](#turn-stall-timeout)) and relies on both to tell a quiet but healthy turn from a stalled one, so it refuses a version 4 sidecar.
 
 ---
 
@@ -81,6 +84,7 @@ Option semantics:
 - `max_output_tokens` sets `CLAUDE_CODE_MAX_OUTPUT_TOKENS` for the session.
 - `proxy` sets `HTTP_PROXY` and `HTTPS_PROXY` for the session's CLI API traffic when provided.
 - **Tool sandboxing**: Host tools are served via an in-process MCP server under `mcp__artex__<name>` with byte-identical JSON Schemas. All built-in Claude Code tools are disabled (`tools: []`) and redundantly denied by name (`disallowedTools` covering `BUILTIN_TOOL_NAMES` plus legacy aliases). Automatic context compaction and tool search are also disabled so the Go host retains full control of conversation history.
+- **Quiet CLI**: `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1` and `DISABLE_AUTOUPDATER=1` are always set, so the CLI sends no telemetry, error reports, update checks or other non-essential requests; inherited values cannot override them.
 - **Refusal handling**: Built-in CLI refusal reactions are disabled (`CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1`, `CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1`, and `switchModelsOnFlag: false`) so only the Go host decides how to handle a refusal.
 
 ### `continue`
@@ -104,6 +108,8 @@ Advances an idle session by one turn.
   ]
 }
 ```
+
+Tool result `content` is text blocks only. The host flattens each result to one text block and replaces any non-text block with a short `[<type> content omitted: N bytes, not text]` placeholder rather than serializing it.
 
 A `continue` payload must match one of two shapes depending on how the previous turn ended:
 
@@ -199,7 +205,7 @@ Forwards Anthropic Messages API streaming events for the active turn in native o
 3. `message_delta` (stop reason and cumulative output usage)
 4. `message_stop`
 
-The refused turn's `message_delta`/`message_stop`, `ping` and unknown events, and subagent events (any `parent_tool_use_id`) are not forwarded. The rest are forwarded unchanged except `tool_use` `content_block_start` frames, where the sidecar strips the `mcp__artex__` prefix and restores any characters the CLI normalized to `_` (`[^A-Za-z0-9_-]`) back to the exact host tool name.
+`ping` frames are forwarded while a host turn is active (the host ignores them except as a sign of life). The refused turn's `message_delta`/`message_stop`, unknown events, and subagent events (any `parent_tool_use_id`) are not forwarded. The rest are forwarded unchanged except `tool_use` `content_block_start` frames, where the sidecar strips the `mcp__artex__` prefix and restores any characters the CLI normalized to `_` (`[^A-Za-z0-9_-]`) back to the exact host tool name.
 
 ### `turn_done`
 
@@ -245,6 +251,14 @@ Relays every SDK `rate_limit_event` (emitted by the CLI when subscription window
 
 `turn` is included when a host turn is currently active. The sidecar takes no action on `rate_limit` events; quota hold decisions belong entirely to the Go host. The host holds the login when `utilization` or `surpassed_threshold` reaches 0.9 on an `allowed`/`allowed_warning` window, when `status` is `rejected`, or when overage is in use (`is_using_overage`, `overage_in_use`, or `rate_limit_type == "overage"`). A hold blocks new turns and lets running ones finish.
 
+### `api_retry`
+
+```json
+{"type": "api_retry", "session": "s1", "turn": "t1", "attempt": 1, "max_retries": 10, "retry_delay_ms": 2500, "error_status": 529}
+```
+
+Relays the CLI's `system/api_retry` message (`SDKAPIRetryMessage`) while a host turn is active: an API request failed with a retryable error and the CLI retries it after `retry_delay_ms`. Numeric fields are copied when present (`error_status` is absent for connection errors). The turn goes on; the host only extends its stall timer by the delay.
+
 ### `turn_error`
 
 ```json
@@ -276,7 +290,7 @@ Indicates that the turn failed. Unless the session had already ended, a `session
 | `model_not_found` | `404` | Requested model ID or alias is unknown or unavailable to the account. |
 | `max_output_tokens` | `400` | Response exceeded the configured output token cap. |
 | `bad_request` | `400` | Protocol violation by the host (e.g., missing `oauth_token`, duplicate session id, empty `open` prompt, tool names that collide after `[^A-Za-z0-9_-]` → `_` normalization, or a malformed `continue`). The host retries a `bad_request` on `continue` locally like a local failure. |
-| `refusal` | *(none)* | Model safeguards stopped generation (`stop_reason: "refusal"`). Includes optional `category` from `stop_details.category` (e.g., `"cyber"`). Refused `message_delta`/`message_stop` frames are suppressed, the session closes, and the host switches that conversation to its refusal fallback model (`claude-opus-5`). |
+| `refusal` | *(none)* | Model safeguards stopped generation (`stop_reason: "refusal"`). Includes optional `category` from `stop_details.category` (e.g., `"cyber"`). Refused `message_delta`/`message_stop` frames are suppressed and the session closes. The host returns the refusal as the call's error, or, when the operator enabled it (`ARTEX_CLAUDE_REFUSAL_FALLBACK=1`), switches that conversation to its refusal fallback model (`claude-opus-5`). |
 | `desync` | *(none)* | CLI state diverged from host-driven turns (see [Desync Detection](#desync-detection-and-local-faults)). |
 | `interrupted` | *(none)* | Turn stopped in response to a host `interrupt` command. |
 | `stream_restarted` | *(none)* | CLI emitted a second `message_start` before completing `message_stop`. |
@@ -331,6 +345,10 @@ Reports an unparseable or undispatchable command (`{"type":"error","session":"s1
 ```
 
 ---
+
+## Turn Stall Timeout
+
+The host bounds how long a turn may go without any event for it (`stream`, including `ping`; `session_init`; `rate_limit`; `api_retry`): until the reply's first `stream` frame, the longer of `ARTEX_LLM_RESPONSE_HEADER_TIMEOUT` (default 5 minutes) and `ARTEX_LLM_STREAM_IDLE_TIMEOUT` (default 3 minutes); after it, `ARTEX_LLM_STREAM_IDLE_TIMEOUT`. An `api_retry` adds its `retry_delay_ms` (capped at 15 minutes) and the retried request waits for its first frame again. When the timer fires, the host sends `interrupt`, drops the session, and fails the call with the same timeout error its HTTP providers use for a stalled response (`llm response header timeout` / `llm stream idle timeout`; retryable, pinned to the profile). Time between turns (the host running tools) is not counted, and quota holds never pause a running turn.
 
 ## Desync Detection and Local Faults
 

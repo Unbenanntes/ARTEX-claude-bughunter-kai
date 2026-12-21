@@ -21,11 +21,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +55,7 @@ type assetEntry struct {
 	etag   string
 	gzETag string
 	ctype  string
+	csp    string // Content-Security-Policy of an HTML document; see documentCSP
 }
 
 // assetCache holds entries keyed by path within the embedded tree.
@@ -67,6 +70,9 @@ func loadAsset(fsys fs.FS, name string) (*assetEntry, error) {
 		return nil, err
 	}
 	e := &assetEntry{raw: raw, ctype: assetContentType(name)}
+	if strings.HasPrefix(e.ctype, "text/html") {
+		e.csp = documentCSP(raw)
+	}
 	sum := sha256.Sum256(raw)
 	e.etag = `"` + hex.EncodeToString(sum[:16]) + `"`
 	if len(raw) >= assetGzipMinBytes && assetCompressible(e.ctype) {
@@ -142,6 +148,9 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, fsys fs.FS, name stri
 	}
 	h := w.Header()
 	h.Set("Content-Type", e.ctype)
+	if e.csp != "" {
+		h.Set("Content-Security-Policy", e.csp)
+	}
 	h.Add("Vary", "Accept-Encoding")
 	if immutable {
 		h.Set("Cache-Control", immutableValue)
@@ -166,6 +175,37 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, fsys fs.FS, name stri
 	// not want a second, weaker validator in play.
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
 	return true
+}
+
+// inlineScript matches a <script> element and captures its attributes and its
+// text. Script text ends at the first </script, as in the HTML parser; the
+// Next export escapes "</" inside its payload strings.
+var inlineScript = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script`)
+
+// scriptSrcAttr matches a src attribute in a script start tag.
+var scriptSrcAttr = regexp.MustCompile(`(?i)(^|\s)src\s*=`)
+
+// documentCSP returns the policy for an exported console document: the shared
+// policy, with the SHA-256 of each inline script of this document allowed in
+// script-src. The export's inline scripts (Next's bootstrap payload, which
+// differs per page, and the theme boot script) are fixed at build time, so
+// hashing them here allows exactly those and no injected one. A script with
+// a src attribute is covered by 'self'.
+func documentCSP(html []byte) string {
+	sources := []string{"'self'"}
+	seen := map[string]bool{}
+	for _, m := range inlineScript.FindAllSubmatch(html, -1) {
+		if scriptSrcAttr.Match(m[1]) {
+			continue
+		}
+		sum := sha256.Sum256(m[2])
+		src := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+		if !seen[src] {
+			seen[src] = true
+			sources = append(sources, src)
+		}
+	}
+	return contentSecurityPolicy(strings.Join(sources, " "))
 }
 
 // webuiImmutable reports whether name may be cached forever. Only the

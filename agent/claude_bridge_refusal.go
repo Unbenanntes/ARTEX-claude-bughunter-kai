@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -18,9 +20,26 @@ import (
 // (the refused reply is never part of that history). This is not failover: no
 // other profile, pool member or chain entry is involved, and the error stays
 // pinned to the profile like every bridge error.
+//
+// The fallback is off unless ARTEX_CLAUDE_REFUSAL_FALLBACK is set: replaying a
+// refused conversation on another model is a choice the operator makes for
+// their own account, not a default. Off, a refused turn is the call's error
+// (bridgeRefusalError, no model switch, nothing remembered for the key).
 
 // claudeRefusalFallback is the model a refused conversation moves to.
 const claudeRefusalFallback = "claude-opus-5"
+
+// claudeRefusalFallbackEnv turns the refusal fallback on ("1", "true", "on" or
+// "yes"). Read when a provider is built.
+const claudeRefusalFallbackEnv = "ARTEX_CLAUDE_REFUSAL_FALLBACK"
+
+func claudeRefusalFallbackEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(claudeRefusalFallbackEnv))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
 
 var bridgeModelDateSuffix = regexp.MustCompile(`-\d{8}$`)
 
@@ -49,10 +68,29 @@ type bridgeDemotion struct {
 	last               time.Time // last call that ran on it; only for pruning
 }
 
+// IsTerminalClaudeRefusal reports whether err is a claude-oauth refusal that no
+// retry layer should reissue. With the refusal fallback off, the same request
+// on the same model and account would only be refused again, and repeated
+// refusals are exactly what an operator protecting a subscription account
+// wants to avoid; with it on, a retry is how the call reaches the fallback
+// model, so it stays retryable. The text check covers errors that crossed a
+// layer which kept only the message.
+func IsTerminalClaudeRefusal(err error) bool {
+	if err == nil || claudeRefusalFallbackEnabled() {
+		return false
+	}
+	var re *bridgeRefusalError
+	if errors.As(err, &re) {
+		return true
+	}
+	return strings.Contains(err.Error(), "claude-oauth: refusal: ")
+}
+
 // bridgeRefusalError is a turn the model refused. Its text carries no HTTP
-// status, so the task router's same-provider retry and the worker's
-// model_error rerun treat it as transient and reissue the call (both are
-// bounded), and the reissued call runs on the fallback model. note says what
+// status. With the fallback on, the task router's same-provider retry and the
+// worker's model_error rerun reissue the call (both are bounded) and the
+// reissued call runs on the fallback model; with it off, IsTerminalClaudeRefusal
+// makes both layers give up at once. note says what
 // the provider did about it.
 type bridgeRefusalError struct {
 	category string
@@ -103,7 +141,7 @@ func (p *claudeBridgeProvider) callModel(key, override string) string {
 
 // onRefusal decides where a refused turn leads. It returns the fallback model
 // and the rebuild reason when the conversation moves to it, or "" when it does
-// not: the feature is off, the call already runs on the fallback model (so a
+// not: the feature is off (ARTEX_CLAUDE_REFUSAL_FALLBACK unset), the call already runs on the fallback model (so a
 // refusal there is the call's error and never a loop), or the call has no
 // session id and cannot be retried in place (a call without a key switches only
 // itself, and only while it can still retry). A key remembers the switch for
@@ -112,6 +150,10 @@ func (p *claudeBridgeProvider) callModel(key, override string) string {
 func (p *claudeBridgeProvider) onRefusal(key, current string, re *bridgeRefusalError, inPlace bool) (to, why string) {
 	target := claudeRefusalFallback
 	switch {
+	case !p.refusalFallback:
+		re.note = "refusal fallback is off; " + claudeRefusalFallbackEnv + "=1 retries refused turns on " + target
+		slog.Info("[claude-bridge] refusal", "key", key, "model", current, "category", re.category, "fallback", "off")
+		return "", ""
 	case sameBridgeModel(current, target):
 		re.note = "already on the refusal fallback model " + target
 		return "", ""

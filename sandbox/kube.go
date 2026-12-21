@@ -329,7 +329,7 @@ func (b *KubernetesBackend) Namespace() string { return b.cfg.Namespace }
 //	ARTEX_LANDLOCK                  worker filesystem policy: "enforce" (default, degrades
 //	                                with a warning on a node that cannot enforce it),
 //	                                "required" (fails such an exec closed) or "off";
-//	                                see docs/SANDBOX.md (gVisor support is version dependent)
+//	                                see docs/security/sandbox.md (gVisor support is version dependent)
 func KubeConfigFromEnv() (KubeConfig, error) {
 	get := func(k string) string { return strings.TrimSpace(os.Getenv(k)) }
 	cfg := KubeConfig{

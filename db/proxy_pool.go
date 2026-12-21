@@ -239,7 +239,7 @@ func proxyPoolWriteErr(err error) error {
 // Writers call it under the table lock, which RotateSecretKey also takes, so a
 // write never interleaves a rotation's reseal and rehash. A server process
 // still holds the old key after an out-of-process rotation until it restarts
-// (docs/OPS.md), as for every sealed column.
+// (docs/operations/index.md), as for every sealed column.
 func sealProxyAddress(normalized string) (sealed, hash string, err error) {
 	b := activeSecretBox.Load() // one box for both, so they share a key
 	if b == nil {

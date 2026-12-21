@@ -78,7 +78,7 @@ type endpoint struct {
 }
 
 // Entries describe confirmed protocol/product combinations, not entire vendors.
-// See docs/maas-cache-affinity.md for evidence and intentionally deferred cases.
+// See docs/operations/provider-cache-affinity.md for evidence and intentionally deferred cases.
 var endpoints = []endpoint{
 	{"tokenhub", "tokenhub.tencentmaas.com", "/v1", "openai", "X-Session-ID", true, true},
 	{"openrouter", "openrouter.ai", "/api", "openai|openai-responses|anthropic", "x-session-id", false, false},

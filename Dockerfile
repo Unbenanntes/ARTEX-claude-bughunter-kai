@@ -25,7 +25,7 @@ RUN --mount=type=cache,target=/src/web/.next/cache npm run build:static
 
 # ---------------------------------------------------- claude-oauth sidecar ---
 # The claude-oauth LLM format runs the Claude Agent SDK in a Node sidecar
-# (sidecar/claude-bridge, see docs/claude-oauth.md). Its TypeScript compiles to
+# (sidecar/claude-bridge, see docs/claude-oauth/index.md). Its TypeScript compiles to
 # plain JS here, on the build platform (the compiler is a native optional
 # package, so optional dependencies stay on); the Claude Code binary for the
 # image's platform is installed in the runtime stage.

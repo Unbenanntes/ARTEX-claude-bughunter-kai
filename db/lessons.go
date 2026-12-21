@@ -17,7 +17,7 @@ import (
 // prompt itself. A lesson is admitted only with a cue, an action, and at least
 // one evidence row. The pattern comes from harness2 (Google Research,
 // Apache-2.0, arXiv 2610.14224), whose Library refuses a write without
-// cue + lesson + evidence; see docs/rsi-lessons.md.
+// cue + lesson + evidence; see docs/archive/rsi-lessons.md.
 
 // Lesson is one evidence-gated lesson, scoped by company and task category
 // when those exist.

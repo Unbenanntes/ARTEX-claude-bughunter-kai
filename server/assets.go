@@ -142,6 +142,10 @@ func (s *Server) createCompany(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := checkCompanyScopeInputs(req.Scope); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// Operator API: the rules are an operator decision and may grant egress.
 	id, added, skipped, invalid, scopeErrs, err := cs.CreateCompanyWithScope(req.Name, req.Logo, req.Scope, "api", true)
 	if err != nil {
@@ -226,6 +230,10 @@ func (s *Server) addCompanyScope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := db.ValidateCompanyScopeInputBounds(req.Scope); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := checkCompanyScopeInputs(req.Scope); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}

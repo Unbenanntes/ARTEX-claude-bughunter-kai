@@ -1,0 +1,10 @@
+/* Long tables (environment reference, changelog) scroll instead of squeezing. */
+.sl-markdown-content table {
+  display: block;
+  overflow-x: auto;
+}
+/* Long URLs and identifiers in prose wrap instead of overflowing on mobile. */
+.sl-markdown-content p,
+.sl-markdown-content li {
+  overflow-wrap: anywhere;
+}

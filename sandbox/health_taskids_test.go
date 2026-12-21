@@ -26,12 +26,12 @@ func (s *stubTaskIDBackend) Delete(context.Context, string) error             { 
 
 func TestRunnerHealthReportsTrackedTaskIDs(t *testing.T) {
 	b := &stubTaskIDBackend{ids: []string{"12", "42", "retest-9"}}
-	rs, err := NewRunnerServer("tok-health-test", "test", b)
+	rs, err := NewRunnerServer("tok-health-test-runner", "test", b)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/v1/health", nil)
-	req.Header.Set("Authorization", "Bearer tok-health-test")
+	req.Header.Set("Authorization", "Bearer tok-health-test-runner")
 	rec := httptest.NewRecorder()
 	rs.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

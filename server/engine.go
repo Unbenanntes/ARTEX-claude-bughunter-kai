@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,7 +87,8 @@ var errWorkControlConflict = errors.New("work control conflict")
 // A NOA budget refusal is deterministic and never reached the provider, so a
 // rerun would only fail the same way.
 func retryableWorkerModelError(reason harness.TerminalReason, err error) bool {
-	return reason == harness.ReasonModelError && !isTaskLLMRuntimeError(err) && !errors.Is(err, agent.ErrNoaBudget)
+	return reason == harness.ReasonModelError && !isTaskLLMRuntimeError(err) && !errors.Is(err, agent.ErrNoaBudget) &&
+		!agent.IsTerminalClaudeRefusal(err)
 }
 
 // Engine drives the event-driven exploration loop with real LLM agents
@@ -175,6 +177,7 @@ type Engine struct {
 	pendingCost      map[string][]pendingCostUsage
 	pendingCostCount atomic.Int64
 	unpricedWarned   sync.Map // "<taskID>\x00<profileName>" -> struct{}, warns once per task+profile
+	claimErrLogAt    sync.Map // taskID -> int64 unix nanos of the last logged claim/frontier error (rate limit)
 
 	// resolve returns a task's dedicated planner/worker (wired by the server as the
 	// authoritative task-router). nil,nil means this task is deliberately unavailable
@@ -190,6 +193,9 @@ type taskRuntime struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	wg     sync.WaitGroup
+	// onPanic handles a panic recovered from one of the runtime's goroutines.
+	// Set once at creation (registerTaskRoutines); nil only logs.
+	onPanic func(r any, stack []byte)
 }
 
 type workExecution struct {
@@ -365,18 +371,69 @@ func (e *Engine) registerTaskRoutines(parent context.Context, taskID string, cou
 	rt := e.runtimes[taskID]
 	if rt == nil {
 		ctx, cancel := context.WithCancelCause(parent)
-		rt = &taskRuntime{ctx: ctx, cancel: cancel}
+		rt = &taskRuntime{ctx: ctx, cancel: cancel, onPanic: func(r any, stack []byte) {
+			e.failTaskAfterPanic(taskID, r, stack)
+		}}
 		e.runtimes[taskID] = rt
 	}
 	rt.wg.Add(count)
 	return rt
 }
 
+// runTaskRoutine runs fn as one of the task's long-lived goroutines. A panic
+// in fn is recovered so one task's bug cannot crash the whole process (and
+// every other task with it); onPanic fails only the affected task. wg.Done
+// still runs last, so Wait/StopTask never hang on a panicked routine.
 func runTaskRoutine(rt *taskRuntime, fn func(context.Context)) {
 	go func() {
 		defer rt.wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				stack := debug.Stack()
+				if rt.onPanic != nil {
+					rt.onPanic(r, stack)
+				} else {
+					log.Printf("[engine] task goroutine panicked: %v\n%s", r, stack)
+				}
+			}
+		}()
 		fn(rt.ctx)
 	}()
+}
+
+// failTaskAfterPanic is the task-level fatal path for a recovered goroutine
+// panic: log the panic with its stack, then settle the task into failed the
+// same guarded way a failed goal decomposition does (an already-terminal task
+// keeps its state). The task's other loops see the terminal status and go
+// idle. A task being deleted is left to the delete path.
+func (e *Engine) failTaskAfterPanic(taskID string, r any, stack []byte) {
+	log.Printf("[engine] task %s goroutine panicked, failing the task: %v\n%s", taskID, r, stack)
+	defer func() {
+		// The fail path must never turn a recovered panic into a process crash.
+		if r2 := recover(); r2 != nil {
+			log.Printf("[engine] task %s could not be failed after a panic: %v", taskID, r2)
+		}
+	}()
+	if e.m == nil || e.IsDeleting(taskID) {
+		return
+	}
+	won, err := e.m.SetTaskStatusGuarded(taskID, "failed", "")
+	if err != nil {
+		log.Printf("[engine] task %s failed to persist failed status after a panic: %v", taskID, err)
+		return
+	}
+	if !won {
+		return
+	}
+	if t, ok := e.m.Task(taskID); ok {
+		e.emitActivity(t, db.Activity{
+			Worker:  "system",
+			Kind:    "result",
+			IsError: true,
+			Summary: "Task failed: internal error (a task goroutine panicked; see server log)",
+			Detail:  fmt.Sprint(r),
+		})
+	}
 }
 
 // Wait blocks until the task goroutines registered at the moment of the call,
@@ -482,6 +539,7 @@ func (e *Engine) StopTask(taskID string) {
 	e.budgets.Delete(taskID)
 	e.clearPendingCost(taskID)
 	e.clearUnpricedWarnings(taskID)
+	e.claimErrLogAt.Delete(taskID)
 	e.timeoutMu.Delete(taskID)
 	e.deleteMu.Lock()
 	e.deleting.Delete(taskID)
@@ -726,10 +784,13 @@ func (e *Engine) SteerWork(intentID int64, msg string) error {
 	if strings.TrimSpace(msg) == "" {
 		return fmt.Errorf("steering message must not be empty")
 	}
+	// Hold workMu across the check and the append (as WarnWork does): the run's
+	// cleanup removes e.work and then clears the box, so a message queued after
+	// the check but outside the lock could outlive the run and be delivered to
+	// the next claim of the same intent.
 	e.workMu.Lock()
-	running := e.work[intentID] != nil
-	e.workMu.Unlock()
-	if !running {
+	defer e.workMu.Unlock()
+	if e.work[intentID] == nil {
 		return fmt.Errorf("intent %d currently has no running work (it may have finished or was never claimed)", intentID)
 	}
 	e.steerMu.Lock()
@@ -1328,7 +1389,7 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 		// they do not accumulate and let the heartbeat supervise; the next edge
 		// after a goal opens or closes, or once the frontier drains and all
 		// workers are idle, plans for real.
-		if src == "edge" && t.PlanQuietMode && e.quietSkipEdge(t) && t.drainTriggersIfNoOOB() {
+		if src == "edge" && t.QuietModeEnabled() && e.quietSkipEdge(t) && t.drainTriggersIfNoOOB() {
 			log.Printf("[planner] task %s quiet: work in flight, goals unchanged, edge round skipped", t.ID)
 			return
 		}
@@ -1361,7 +1422,7 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 		pctx := e.withTaskSandbox(e.budgetRoundCtx(e.plannerGateContext(ectx, t, intercept.DefaultTargetWaitBound), t.ID, ledger, false), t.ID)
 		resets := t.planResets.Load()
 		e.BeginLLMCall(t.ID)
-		met, reason, err := planner.Plan(pctx, taskIDInt, e.m.assets, t.Store, t.Goal, triggers, t.TargetGuard.Hooks(), emit)
+		met, reason, err := planner.Plan(pctx, taskIDInt, e.m.assets, t.Store, t.CurrentGoal(), triggers, t.TargetGuard.Hooks(), emit)
 		e.EndLLMCall(t.ID)
 		lastRoundEnd = time.Now()
 		// A Resume during this round cleared the recovery state, and the
@@ -1490,6 +1551,14 @@ func startClaimHeartbeat(store *db.ExplorationStore, interval time.Duration, lab
 		defer leaseTimer.Stop()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
+		defer func() {
+			// Without the heartbeat the claim can no longer be renewed: end this
+			// run the way a lost claim does instead of crashing the process.
+			if r := recover(); r != nil {
+				log.Printf("[worker %s] intent #%d heartbeat panicked, cancelling this run: %v\n%s", label, intentID, r, debug.Stack())
+				cancel(agent.AbortWorkClaimLost)
+			}
+		}()
 		for {
 			select {
 			case <-quit:
@@ -2127,15 +2196,38 @@ func sleepCtx(ctx context.Context, d time.Duration) (done bool) {
 // claimNext claims the first claimable intent of the ready frontier. claimedAt
 // is taken just before the successful claim statement was sent: the database
 // stamps the claim no earlier than that, so its lease is counted from there.
+// A read or claim error is logged (rate-limited: workers poll this every
+// second) so a database outage is not mistaken for an empty queue.
 func (e *Engine) claimNext(t *Task, name string) (*db.Node, string, time.Time) {
-	fr, _ := t.Store.ReadyFrontier(20)
+	fr, err := t.Store.ReadyFrontier(20)
+	if err != nil {
+		e.logClaimError(t.ID, fmt.Sprintf("[worker %s] task %s cannot read the ready frontier: %v", name, t.ID, err))
+		return nil, "", time.Time{}
+	}
 	for _, in := range fr {
 		claimedAt := time.Now()
-		if token, _ := t.Store.ClaimIntentToken(in.ID, name); token != "" {
+		token, err := t.Store.ClaimIntentToken(in.ID, name)
+		if err != nil {
+			e.logClaimError(t.ID, fmt.Sprintf("[worker %s] task %s cannot claim intent #%d: %v", name, t.ID, in.ID, err))
+			continue
+		}
+		if token != "" {
 			return in, token, claimedAt
 		}
 	}
 	return nil, "", time.Time{}
+}
+
+// claimErrLogInterval bounds how often claimNext logs errors for one task.
+const claimErrLogInterval = time.Minute
+
+func (e *Engine) logClaimError(taskID, msg string) {
+	now := time.Now().UnixNano()
+	if v, ok := e.claimErrLogAt.Load(taskID); ok && now-v.(int64) < int64(claimErrLogInterval) {
+		return
+	}
+	e.claimErrLogAt.Store(taskID, now)
+	log.Print(msg)
 }
 
 func (e *Engine) statefulGuardForTask() *intercept.StatefulTargetGuard {
@@ -2151,7 +2243,7 @@ func (e *Engine) statefulGuardForTask() *intercept.StatefulTargetGuard {
 func (e *Engine) emitPollLoopOperatorHandoff(t *Task, workerName string, intentID int64) {
 	q := "Repeated identical read-only polls detected (target state appears unchanged or waiting for an external reset). Please reset/restart the instance and reply with the new base URL or instructions to continue."
 	text := "OPERATOR INPUT REQUESTED: " + q + " (this intent is pausing; reply here to resume it with your answer)"
-	act := askOperatorActivity(text, nil, targetDerivedHosts(q, goalTargets(t.Goal)))
+	act := askOperatorActivity(text, nil, targetDerivedHosts(q, goalTargets(t.CurrentGoal())))
 	act.NodeID = &intentID
 	act.Worker = workerName
 	act.IsError = false
@@ -2179,7 +2271,7 @@ func (e *Engine) emitFailLoopOperatorHandoff(t *Task, workerName string, intentI
 	}
 	q := "Repeated identical failure detected: " + subject + " kept returning the same error for the same input, so retrying it again cannot change the outcome. Please reply with guidance to continue (skip that call, change approach, or confirm the intent is complete)."
 	text := "OPERATOR INPUT REQUESTED: " + q + " (this intent is pausing; reply here to resume it with your answer)"
-	act := askOperatorActivity(text, nil, targetDerivedHosts(q, goalTargets(t.Goal)))
+	act := askOperatorActivity(text, nil, targetDerivedHosts(q, goalTargets(t.CurrentGoal())))
 	act.NodeID = &intentID
 	act.Worker = workerName
 	act.IsError = false
@@ -2197,7 +2289,7 @@ func (e *Engine) emitFailLoopOperatorHandoff(t *Task, workerName string, intentI
 func (e *Engine) emitSweepLoopOperatorHandoff(t *Task, workerName string, intentID int64) {
 	q := "Value sweep loop detected: repeated probes returned identical HTTP responses across different inputs and a gate_constant fact was recorded. Please verify target state or supply new credentials/instructions, or let the planner switch hypothesis class."
 	text := "OPERATOR INPUT REQUESTED: " + q + " (this intent is pausing; reply here to resume it with your answer)"
-	act := askOperatorActivity(text, nil, targetDerivedHosts(q, goalTargets(t.Goal)))
+	act := askOperatorActivity(text, nil, targetDerivedHosts(q, goalTargets(t.CurrentGoal())))
 	act.NodeID = &intentID
 	act.Worker = workerName
 	act.IsError = false

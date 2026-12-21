@@ -65,6 +65,35 @@ func ipToHostCIDR(ip string) string {
 	return p.String() + "/128"
 }
 
+// scopeIPNet parses the value of an ip or cidr scope row as addScopeInternal
+// stores it: a bare IP (with an optional :port) as its single-host prefix.
+func scopeIPNet(value string) (*net.IPNet, bool) {
+	v := strings.TrimSpace(value)
+	if !strings.Contains(v, "/") {
+		v = ipToHostCIDR(stripHostPort(v))
+	}
+	if v == "" {
+		return nil, false
+	}
+	_, ipnet, err := net.ParseCIDR(v)
+	return ipnet, err == nil
+}
+
+// ScopePrefix is the network an ip or cidr scope value (AddOperatorScope,
+// AddAgentScope) is stored as. ok is false for other kinds and for a value the
+// store rejects as invalid.
+func ScopePrefix(kind, value string) (netip.Prefix, bool) {
+	if kind != "ip" && kind != "cidr" {
+		return netip.Prefix{}, false
+	}
+	ipnet, ok := scopeIPNet(value)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	pfx, err := netip.ParsePrefix(ipnet.String())
+	return pfx, err == nil
+}
+
 // hostPrefixKind classifies a full-length prefix (/32 or /128) as kind "ip"
 // and any wider prefix as kind "cidr", so a single host always hits the same
 // task_scope unique key across agent, auto, operator, and asset write-back paths.
@@ -370,15 +399,8 @@ func (s *AssetStore) addScopeInternal(taskID int64, kind, value, reason, source 
 		}
 		ts.Domain = d
 	case "ip", "cidr":
-		v := value
-		if !strings.Contains(v, "/") {
-			v = ipToHostCIDR(stripHostPort(v))
-		}
-		if v == "" {
-			return ts, fmt.Errorf("invalid ip/cidr: %s", value)
-		}
-		_, ipnet, err := net.ParseCIDR(v)
-		if err != nil {
+		ipnet, ok := scopeIPNet(value)
+		if !ok {
 			return ts, fmt.Errorf("invalid ip/cidr: %s", value)
 		}
 		// Store the network, not the value as typed: the cidr cast rejects

@@ -112,14 +112,14 @@ test("mock Turbo is counted on its own and its PATCH refreshes posture", async (
     method: "POST",
     body: JSON.stringify({ name: "plain", description: "plain", goal: "fixture" }),
   });
-  assert.equal(plain.turbo, true);
+  assert.equal(plain.turbo, false);
   await http(`/tasks/${plain.id}`, { method: "DELETE", body: JSON.stringify({}) });
 
   const manual = await http("/tasks", {
     method: "POST",
-    body: JSON.stringify({ name: "manual", description: "manual", goal: "fixture", turbo: false }),
+    body: JSON.stringify({ name: "manual", description: "manual", goal: "fixture", turbo: true }),
   });
-  assert.equal(manual.turbo, false);
+  assert.equal(manual.turbo, true);
   await http(`/tasks/${manual.id}`, { method: "DELETE", body: JSON.stringify({}) });
 });
 

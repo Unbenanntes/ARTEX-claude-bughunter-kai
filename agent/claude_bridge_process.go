@@ -40,6 +40,14 @@ const (
 	bridgeMaxSessions    = 16
 	bridgeReadyTimeout   = 30 * time.Second
 	bridgeRestartBackoff = 5 * time.Second
+	// bridgeMaxLine caps one event line from the sidecar. Events are stream
+	// frames, turn reports and model lists (kilobytes at most), so a longer line
+	// means a broken sidecar; the cap keeps it from growing the host's memory
+	// without bound. The sidecar caps the commands it reads the same way.
+	bridgeMaxLine = 64 << 20
+	// bridgeStderrDrain bounds the wait for the sidecar's last stderr lines
+	// before it is reaped (a process that inherited the pipe could hold it open).
+	bridgeStderrDrain = 2 * time.Second
 )
 
 // Tests point these at a fake sidecar.
@@ -150,6 +158,10 @@ type bridgeEvent struct {
 	Tools      []string         `json:"tools,omitempty"`  // session_init
 	Model      string           `json:"model,omitempty"`  // session_init
 	Models     []ClaudeModel    `json:"models,omitempty"` // models
+	// api_retry
+	Attempt      int   `json:"attempt,omitempty"`
+	RetryDelayMS int64 `json:"retry_delay_ms,omitempty"`
+	ErrorStatus  *int  `json:"error_status,omitempty"`
 
 	raw []byte // the line as received, for the raw-response capture
 }
@@ -190,8 +202,12 @@ func (s *bridgeSub) wake() {
 	}
 }
 
-// next returns the next event, the process failure, or ctx's error.
-func (s *bridgeSub) next(ctx context.Context) (bridgeEvent, error) {
+// errBridgeSubIdle is next's error when the idle channel fired first.
+var errBridgeSubIdle = errors.New("claude-oauth: no event in time")
+
+// next returns the next event, the process failure, ctx's error, or
+// errBridgeSubIdle once idle delivers (nil: never).
+func (s *bridgeSub) next(ctx context.Context, idle <-chan time.Time) (bridgeEvent, error) {
 	for {
 		s.mu.Lock()
 		if len(s.events) > 0 {
@@ -208,6 +224,8 @@ func (s *bridgeSub) next(ctx context.Context) (bridgeEvent, error) {
 		select {
 		case <-ctx.Done():
 			return bridgeEvent{}, ctx.Err()
+		case <-idle:
+			return bridgeEvent{}, errBridgeSubIdle
 		case <-s.notify:
 		}
 	}
@@ -215,13 +233,14 @@ func (s *bridgeSub) next(ctx context.Context) (bridgeEvent, error) {
 
 // bridgeProc is one running sidecar.
 type bridgeProc struct {
-	gen    uint64
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	wmu    sync.Mutex
-	exited chan struct{} // closed as soon as the process is reaped
-	done   chan struct{} // closed under bridgeHost.mu once its sessions are failed
-	err    error         // why it ended; set before exited is closed
+	gen        uint64
+	cmd        *exec.Cmd
+	stdin      io.WriteCloser
+	wmu        sync.Mutex
+	exited     chan struct{} // closed as soon as the process is reaped
+	done       chan struct{} // closed under bridgeHost.mu once its sessions are failed
+	stderrDone chan struct{} // closed when the stderr logger has read everything
+	err        error         // why it ended; set before exited is closed
 
 	stopping atomic.Bool // asked to exit (idle stop, shutdown)
 }
@@ -257,8 +276,15 @@ type bridgeHost struct {
 	launch      func() (bridgeLaunch, error)
 	idle        time.Duration
 	maxSessions int
+	maxLine     int            // bridgeMaxLine; tests lower it
 	quotas      *bridgeQuotas  // the subscription holds, one per login (credential key)
 	windows     *bridgeWindows // the latest reading of each window, per login
+
+	// turnIdle and firstEventWait bound a turn's silence (claudeBridgeProvider.turn):
+	// ARTEX_LLM_STREAM_IDLE_TIMEOUT once the reply streams, before that the
+	// longer of it and ARTEX_LLM_RESPONSE_HEADER_TIMEOUT. Tests lower them.
+	turnIdle       time.Duration
+	firstEventWait time.Duration
 
 	mu        sync.Mutex
 	proc      *bridgeProc
@@ -270,6 +296,7 @@ type bridgeHost struct {
 	lastUsed  time.Time
 	startErr  error
 	startedAt time.Time
+	starting  chan struct{} // closed when the start in flight ends; nil when none
 	seq       uint64
 	reaper    chan struct{} // closed by close(); nil until the reaper runs
 }
@@ -301,7 +328,9 @@ func newBridgeHost(launch func() (bridgeLaunch, error), idle time.Duration, maxS
 	if maxSessions <= 0 {
 		maxSessions = bridgeMaxSessions
 	}
-	return &bridgeHost{launch: launch, idle: idle, maxSessions: maxSessions, quotas: newBridgeQuotas(claudeQuotaStop), windows: newBridgeWindows(),
+	turnIdle := LLMStreamIdleTimeout()
+	return &bridgeHost{launch: launch, idle: idle, maxSessions: maxSessions, maxLine: bridgeMaxLine,
+		turnIdle: turnIdle, firstEventWait: max(turnIdle, LLMResponseHeaderTimeout()), quotas: newBridgeQuotas(claudeQuotaStop), windows: newBridgeWindows(),
 		subs: map[string]*bridgeSub{}, sessions: map[string]*bridgeSession{}, creds: map[string]bridgeCred{}}
 }
 
@@ -313,33 +342,65 @@ func (h *bridgeHost) nextID(prefix string) string {
 	return prefix + strconv.FormatUint(h.seq, 36)
 }
 
-// ensure returns the running sidecar, starting it if needed.
+// ensure returns the running sidecar, starting it if needed. One call starts
+// it while the others wait for that start (or their own ctx); h.mu is not held
+// during the start, which may take up to bridgeReadyTimeout, so sessions on a
+// running sidecar are never blocked by it.
 func (h *bridgeHost) ensure(ctx context.Context) (*bridgeProc, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.proc != nil && h.proc.alive() {
-		return h.proc, nil
+	for {
+		h.mu.Lock()
+		if h.proc != nil && h.proc.alive() {
+			p := h.proc
+			h.mu.Unlock()
+			return p, nil
+		}
+		// A sidecar that cannot start (missing build, no Node) fails fast instead of
+		// being respawned on every call of every worker.
+		if h.startErr != nil && time.Since(h.startedAt) < bridgeRestartBackoff {
+			err := h.startErr
+			h.mu.Unlock()
+			return nil, err
+		}
+		if wait := h.starting; wait != nil {
+			h.mu.Unlock()
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		done := make(chan struct{})
+		h.starting = done
+		h.startedAt = time.Now()
+		h.mu.Unlock()
+
+		p, err := h.start(ctx)
+
+		h.mu.Lock()
+		h.starting = nil
+		// The caller giving up is not the sidecar's failure: the next caller
+		// starts it again instead of getting this caller's ctx error.
+		if err != nil && ctx.Err() != nil {
+			h.startErr = nil
+		} else {
+			h.startErr = err
+		}
+		if err == nil {
+			h.proc = p
+			if h.reaper == nil {
+				h.reaper = make(chan struct{})
+				go h.reap(h.reaper)
+			}
+		}
+		h.mu.Unlock()
+		close(done)
+		return p, err
 	}
-	// A sidecar that cannot start (missing build, no Node) fails fast instead of
-	// being respawned on every call of every worker.
-	if h.startErr != nil && time.Since(h.startedAt) < bridgeRestartBackoff {
-		return nil, h.startErr
-	}
-	h.startedAt = time.Now()
-	p, err := h.start(ctx)
-	h.startErr = err
-	if err != nil {
-		return nil, err
-	}
-	h.proc = p
-	if h.reaper == nil {
-		h.reaper = make(chan struct{})
-		go h.reap(h.reaper)
-	}
-	return p, nil
 }
 
-// start launches the sidecar and waits for its ready line. Called with h.mu held.
+// start launches the sidecar and waits for its ready line. Called without h.mu;
+// ensure runs one start at a time.
 func (h *bridgeHost) start(ctx context.Context) (*bridgeProc, error) {
 	l, err := h.launch()
 	if err != nil {
@@ -347,6 +408,7 @@ func (h *bridgeHost) start(ctx context.Context) (*bridgeProc, error) {
 	}
 	cmd := exec.Command(l.Command, l.Args...)
 	cmd.Env = l.Env
+	setBridgeProcGroup(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -362,10 +424,16 @@ func (h *bridgeHost) start(ctx context.Context) (*bridgeProc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("claude-oauth: start bridge: %v", err)
 	}
+	h.mu.Lock()
 	h.gen++
-	p := &bridgeProc{gen: h.gen, cmd: cmd, stdin: stdin, exited: make(chan struct{}), done: make(chan struct{})}
+	gen := h.gen
+	h.mu.Unlock()
+	p := &bridgeProc{gen: gen, cmd: cmd, stdin: stdin, exited: make(chan struct{}), done: make(chan struct{}), stderrDone: make(chan struct{})}
 	ready := make(chan bridgeEvent, 1)
-	go logBridgeStderr(stderr)
+	go func() {
+		defer close(p.stderrDone)
+		logBridgeStderr(stderr)
+	}()
 	go h.read(p, stdout, ready)
 	timer := time.NewTimer(bridgeReadyTimeout)
 	defer timer.Stop()
@@ -373,7 +441,7 @@ func (h *bridgeHost) start(ctx context.Context) (*bridgeProc, error) {
 	case ev := <-ready:
 		if ev.Protocol != bridgeProtocolVersion {
 			_ = stdin.Close()
-			_ = cmd.Process.Kill()
+			killBridgeProc(cmd)
 			return nil, fmt.Errorf("claude-oauth: bridge speaks protocol %d, want %d; rebuild sidecar/claude-bridge", ev.Protocol, bridgeProtocolVersion)
 		}
 		slog.Info("[claude-bridge] started", "pid", cmd.Process.Pid, "sdk", ev.SDKVersion)
@@ -384,7 +452,7 @@ func (h *bridgeHost) start(ctx context.Context) (*bridgeProc, error) {
 	case <-ctx.Done():
 	}
 	_ = stdin.Close()
-	_ = cmd.Process.Kill()
+	killBridgeProc(cmd)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -392,11 +460,18 @@ func (h *bridgeHost) start(ctx context.Context) (*bridgeProc, error) {
 }
 
 // read dispatches sidecar events until stdout closes, then fails every session
-// of the process.
+// of the process. A line over h.maxLine stops the sidecar.
 func (h *bridgeHost) read(p *bridgeProc, stdout io.Reader, ready chan<- bridgeEvent) {
 	r := bufio.NewReaderSize(stdout, 64<<10)
+	var cause error
 	for {
-		line, err := r.ReadBytes('\n')
+		line, err := readBridgeLine(r, h.maxLine)
+		if errors.Is(err, errBridgeLineTooLong) {
+			cause = fmt.Errorf("the sidecar wrote an event line over %d bytes and was stopped", h.maxLine)
+			slog.Error("[claude-bridge] event line too long, stopping the sidecar", "limit", h.maxLine)
+			killBridgeProc(p.cmd)
+			break
+		}
 		if len(line) > 0 {
 			var ev bridgeEvent
 			if jerr := json.Unmarshal(line, &ev); jerr != nil {
@@ -410,8 +485,18 @@ func (h *bridgeHost) read(p *bridgeProc, stdout io.Reader, ready chan<- bridgeEv
 			break
 		}
 	}
+	// Wait closes the stderr pipe, and os/exec forbids calling it before the
+	// reads from the pipe are done: let the logger take the sidecar's last
+	// lines (usually why it died) first.
+	select {
+	case <-p.stderrDone:
+	case <-time.After(bridgeStderrDrain):
+	}
 	werr := p.cmd.Wait()
-	if werr == nil {
+	switch {
+	case cause != nil:
+		werr = cause
+	case werr == nil:
 		werr = errors.New("exited")
 	}
 	p.err = werr
@@ -508,6 +593,25 @@ func (h *bridgeHost) bindCredential(gen uint64, id, credential string) {
 	h.mu.Lock()
 	h.creds[id] = bridgeCred{gen: gen, key: credential}
 	h.mu.Unlock()
+}
+
+// errBridgeLineTooLong is a sidecar line longer than the host accepts.
+var errBridgeLineTooLong = errors.New("claude-oauth: bridge line too long")
+
+// readBridgeLine reads one line (with its newline, if any) of at most max
+// bytes; a longer one fails with errBridgeLineTooLong, its head consumed.
+func readBridgeLine(r *bufio.Reader, max int) ([]byte, error) {
+	var line []byte
+	for {
+		frag, err := r.ReadSlice('\n')
+		if len(line)+len(frag) > max {
+			return nil, errBridgeLineTooLong
+		}
+		line = append(line, frag...)
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return line, err
+		}
+	}
 }
 
 func logBridgeStderr(r io.Reader) {
@@ -647,9 +751,15 @@ func (h *bridgeHost) reap(stop chan struct{}) {
 }
 
 // close stops the reaper and the sidecar (tests; the shared host lives as long
-// as the process).
+// as the process). A start in flight is waited for, so its sidecar is stopped too.
 func (h *bridgeHost) close() {
 	h.mu.Lock()
+	for h.starting != nil {
+		wait := h.starting
+		h.mu.Unlock()
+		<-wait
+		h.mu.Lock()
+	}
 	p := h.proc
 	h.proc = nil
 	if h.reaper != nil {
@@ -673,7 +783,7 @@ func stopBridgeProc(p *bridgeProc) {
 	select {
 	case <-p.exited:
 	case <-time.After(5 * time.Second):
-		_ = p.cmd.Process.Kill()
+		killBridgeProc(p.cmd)
 	}
 }
 
