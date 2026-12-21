@@ -176,6 +176,7 @@ type Engine struct {
 	pendingCost      map[string][]pendingCostUsage
 	pendingCostCount atomic.Int64
 	unpricedWarned   sync.Map // "<taskID>\x00<profileName>" -> struct{}, warns once per task+profile
+	claimErrLogAt    sync.Map // taskID -> int64 unix nanos of the last logged claim/frontier error (rate limit)
 
 	// resolve returns a task's dedicated planner/worker (wired by the server as the
 	// authoritative task-router). nil,nil means this task is deliberately unavailable
@@ -537,6 +538,7 @@ func (e *Engine) StopTask(taskID string) {
 	e.budgets.Delete(taskID)
 	e.clearPendingCost(taskID)
 	e.clearUnpricedWarnings(taskID)
+	e.claimErrLogAt.Delete(taskID)
 	e.timeoutMu.Delete(taskID)
 	e.deleteMu.Lock()
 	e.deleting.Delete(taskID)
@@ -781,10 +783,13 @@ func (e *Engine) SteerWork(intentID int64, msg string) error {
 	if strings.TrimSpace(msg) == "" {
 		return fmt.Errorf("steering message must not be empty")
 	}
+	// Hold workMu across the check and the append (as WarnWork does): the run's
+	// cleanup removes e.work and then clears the box, so a message queued after
+	// the check but outside the lock could outlive the run and be delivered to
+	// the next claim of the same intent.
 	e.workMu.Lock()
-	running := e.work[intentID] != nil
-	e.workMu.Unlock()
-	if !running {
+	defer e.workMu.Unlock()
+	if e.work[intentID] == nil {
 		return fmt.Errorf("intent %d currently has no running work (it may have finished or was never claimed)", intentID)
 	}
 	e.steerMu.Lock()
@@ -2190,15 +2195,38 @@ func sleepCtx(ctx context.Context, d time.Duration) (done bool) {
 // claimNext claims the first claimable intent of the ready frontier. claimedAt
 // is taken just before the successful claim statement was sent: the database
 // stamps the claim no earlier than that, so its lease is counted from there.
+// A read or claim error is logged (rate-limited: workers poll this every
+// second) so a database outage is not mistaken for an empty queue.
 func (e *Engine) claimNext(t *Task, name string) (*db.Node, string, time.Time) {
-	fr, _ := t.Store.ReadyFrontier(20)
+	fr, err := t.Store.ReadyFrontier(20)
+	if err != nil {
+		e.logClaimError(t.ID, fmt.Sprintf("[worker %s] task %s cannot read the ready frontier: %v", name, t.ID, err))
+		return nil, "", time.Time{}
+	}
 	for _, in := range fr {
 		claimedAt := time.Now()
-		if token, _ := t.Store.ClaimIntentToken(in.ID, name); token != "" {
+		token, err := t.Store.ClaimIntentToken(in.ID, name)
+		if err != nil {
+			e.logClaimError(t.ID, fmt.Sprintf("[worker %s] task %s cannot claim intent #%d: %v", name, t.ID, in.ID, err))
+			continue
+		}
+		if token != "" {
 			return in, token, claimedAt
 		}
 	}
 	return nil, "", time.Time{}
+}
+
+// claimErrLogInterval bounds how often claimNext logs errors for one task.
+const claimErrLogInterval = time.Minute
+
+func (e *Engine) logClaimError(taskID, msg string) {
+	now := time.Now().UnixNano()
+	if v, ok := e.claimErrLogAt.Load(taskID); ok && now-v.(int64) < int64(claimErrLogInterval) {
+		return
+	}
+	e.claimErrLogAt.Store(taskID, now)
+	log.Print(msg)
 }
 
 func (e *Engine) statefulGuardForTask() *intercept.StatefulTargetGuard {
