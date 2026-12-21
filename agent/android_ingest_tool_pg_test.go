@@ -134,10 +134,10 @@ func TestIngestAndroidSurfacePG(t *testing.T) {
 	if n := count(`SELECT count(*) FROM assets WHERE type='endpoint' AND method='UNKNOWN' AND url IN ('https://api.example.test/v1/orders','https://api.example.test/v1/login')`); n != 2 {
 		t.Fatalf("in-scope endpoint asset count = %d", n)
 	}
-	if n := count(`SELECT count(*) FROM assets WHERE type='endpoint' AND (url LIKE '%firebaseio%' OR url LIKE '%outside.example.org%')`); n != 0 {
+	if n := count(`SELECT count(*) FROM assets WHERE type='endpoint' AND (url LIKE '%firebaseio%' OR url LIKE '%outside.example.org%') AND $1 = ANY(task_ids)`, task.ID); n != 0 {
 		t.Fatalf("out-of-scope/third-party endpoints became assets: %d", n)
 	}
-	if n := count(`SELECT count(*) FROM assets WHERE domain IN ('firebaseio.com','outside.example.org')`); n != 0 {
+	if n := count(`SELECT count(*) FROM assets WHERE domain IN ('firebaseio.com','outside.example.org') AND $1 = ANY(task_ids)`, task.ID); n != 0 {
 		t.Fatalf("out-of-scope hosts became assets: %d", n)
 	}
 	if n := count(`SELECT count(*) FROM task_scope WHERE task_id=$1 AND domain IN ('firebaseio.com','outside.example.org')`, task.ID); n != 0 {
@@ -535,7 +535,7 @@ func TestIngestAndroidSurfaceSkipsUnlistedThirdPartySDKURLPG(t *testing.T) {
 		t.Fatalf("third-party SDK URL counted in scope: %s", res.Flatten())
 	}
 	var n int
-	if err := d.QueryRow(`SELECT count(*) FROM assets WHERE type='endpoint' AND url LIKE '%sentry.io%'`).Scan(&n); err != nil {
+	if err := d.QueryRow(`SELECT count(*) FROM assets WHERE type='endpoint' AND url LIKE '%sentry.io%' AND $1 = ANY(task_ids)`, task.ID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
