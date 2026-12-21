@@ -34,6 +34,15 @@ const (
 	sessWaitCapMs   = 120000 // default hard wait ceiling for shell_send(wait)
 )
 
+// sessEmuWriteTimeout bounds one write into the terminal emulator (ARTEX patch
+// N4). The emulator parses untrusted program output; if a write overruns, the
+// screen view is switched off for the session rather than wedging it. A variable
+// so tests can shorten it.
+var sessEmuWriteTimeout = 5 * time.Second
+
+// newEmulator builds a session's terminal emulator; tests substitute it.
+var newEmulator = func(cols, rows int) vt10x.Terminal { return vt10x.New(vt10x.WithSize(cols, rows)) }
+
 // InteractiveShellDisabled reports whether interactive shell sessions are turned off
 // via AGENT_CORE_DISABLE_INTERACTIVE_SHELL (mirrors BackgroundTasksDisabled).
 func InteractiveShellDisabled() bool {
@@ -56,10 +65,15 @@ type ptySession struct {
 	cmd  *exec.Cmd
 	ptmx *os.File
 
-	mu       sync.Mutex
-	buf      []byte // raw scrollback (ring, capped)
-	total    int64  // total bytes ever produced (absolute cursor space)
+	mu    sync.Mutex
+	buf   []byte // raw scrollback (ring, capped)
+	total int64  // total bytes ever produced (absolute cursor space)
+	// emuMu guards emu and emuErr, and is taken before mu, never while holding it
+	// (ARTEX patch N4). The emulator used to be fed under mu, so a hostile escape
+	// sequence that hung it also hung shell_read, shell_send and shell_close.
+	emuMu    sync.Mutex
 	emu      vt10x.Terminal
+	emuErr   string // set when the emulator panicked or overran: screen view off
 	state    string // starting | running | exited | closed
 	exitCode *int
 	lastOut  time.Time
@@ -84,20 +98,54 @@ func (s *ptySession) setReadCursor(c int64) {
 // --- ring buffer + output ---
 
 func (s *ptySession) append(p []byte) {
+	// emuMu first: screen() initialises the emulator by replaying buf under emuMu,
+	// so holding it across the buf update keeps every byte fed exactly once.
+	s.emuMu.Lock()
 	s.mu.Lock()
 	s.buf = append(s.buf, p...)
 	s.total += int64(len(p))
 	if len(s.buf) > sessRingCap {
 		s.buf = s.buf[len(s.buf)-sessRingCap:]
 	}
-	if s.emu != nil {
-		_, _ = s.emu.Write(p)
-	}
 	s.lastOut = time.Now()
 	s.mu.Unlock()
+	if s.emu != nil {
+		s.emuWriteLocked(p)
+	}
+	s.emuMu.Unlock()
 	select {
 	case s.notifyCh <- struct{}{}:
 	default:
+	}
+}
+
+// emuWriteLocked feeds p to the emulator (emuMu held) with a recover and a
+// deadline (ARTEX patch N4). On a panic or an overrun the emulator is dropped and
+// the screen view reports why; the raw stream, shell_send and shell_close keep
+// working. An overrunning write is abandoned on its own goroutine with a private
+// copy of p.
+func (s *ptySession) emuWriteLocked(p []byte) {
+	emu := s.emu
+	data := append([]byte(nil), p...)
+	done := make(chan string, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				done <- fmt.Sprintf("terminal emulator panicked: %v", r)
+			}
+		}()
+		_, _ = emu.Write(data)
+		done <- ""
+	}()
+	t := time.NewTimer(sessEmuWriteTimeout)
+	defer t.Stop()
+	select {
+	case msg := <-done:
+		if msg != "" {
+			s.emu, s.emuErr = nil, msg
+		}
+	case <-t.C:
+		s.emu, s.emuErr = nil, fmt.Sprintf("terminal emulator did not finish a write within %v", sessEmuWriteTimeout)
 	}
 }
 
@@ -163,14 +211,30 @@ func nthByte(b []byte, ch byte, n int) int {
 }
 
 // screen renders the vt10x-emulated terminal grid (lazy-init: the emulator is only
-// created — and the scrollback replayed into it — on the first screen read).
-func (s *ptySession) screen() (grid string, rows, cols, curX, curY int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.emu == nil {
-		s.emu = vt10x.New(vt10x.WithSize(s.cols, s.rows))
-		_, _ = s.emu.Write(s.buf)
+// created — and the scrollback replayed into it — on the first screen read). It
+// fails once the emulator has panicked or overrun on this session's output.
+func (s *ptySession) screen() (grid string, rows, cols, curX, curY int, err error) {
+	s.emuMu.Lock()
+	defer s.emuMu.Unlock()
+	if s.emuErr != "" {
+		return "", 0, 0, 0, 0, fmt.Errorf("%s", s.emuErr)
 	}
+	if s.emu == nil {
+		s.mu.Lock()
+		scroll := append([]byte(nil), s.buf...)
+		s.mu.Unlock()
+		s.emu = newEmulator(s.cols, s.rows)
+		s.emuWriteLocked(scroll)
+		if s.emuErr != "" {
+			return "", 0, 0, 0, 0, fmt.Errorf("%s", s.emuErr)
+		}
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			s.emu, s.emuErr = nil, fmt.Sprintf("terminal emulator panicked: %v", r)
+			grid, rows, cols, curX, curY, err = "", 0, 0, 0, 0, fmt.Errorf("%s", s.emuErr)
+		}
+	}()
 	cols, rows = s.emu.Size()
 	var b strings.Builder
 	for y := 0; y < rows; y++ {
@@ -186,7 +250,7 @@ func (s *ptySession) screen() (grid string, rows, cols, curX, curY int) {
 		b.WriteByte('\n')
 	}
 	cur := s.emu.Cursor()
-	return b.String(), rows, cols, cur.X, cur.Y
+	return b.String(), rows, cols, cur.X, cur.Y, nil
 }
 
 func (s *ptySession) running() bool {

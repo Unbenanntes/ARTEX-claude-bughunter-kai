@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 
@@ -139,7 +140,7 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 	// toolCtx carries the run's MaxDuration deadline, so a tool that overruns the
 	// wall-clock budget is interrupted here (the turn loop then enters wrap-up). During
 	// the wrap-up phase toolCtx is the live parent ctx, so settlement tools run freely.
-	res, err := t.Call(l.getToolCtx(), input, tc)
+	res, err := callTool(l.getToolCtx(), t, input, tc)
 	if err != nil {
 		res = tool.Errorf("Error: " + err.Error())
 	}
@@ -153,7 +154,7 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 
 	if l.in.Hooks != nil {
 		raw, _ := json.Marshal(res.Flatten())
-		l.in.Hooks.PostToolUse(l.ctx, use.Name, input, raw, res.IsError)
+		l.postToolUse(use.Name, input, raw, res.IsError)
 	}
 
 	content := res.Content
@@ -161,6 +162,38 @@ func (l *loop) execOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo
 		content = []llm.ContentBlock{llm.TextBlock("(no output)")}
 	}
 	return llm.ContentBlock{Type: llm.BlockToolResult, ToolUseID: use.ID, Content: content, IsError: res.IsError}, res.Extra
+}
+
+// safeExecOne is execOne behind a recover (ARTEX patch N4). Tools run on their
+// own goroutines, where a panic is not caught by anything above and kills the
+// host process: a nil-map write in a tool, a panicking permission callback or a
+// host HookRunner. The call becomes an error result instead.
+func (l *loop) safeExecOne(use llm.ContentBlock, emitProgress func(tool.ProgressInfo)) (res llm.ContentBlock, extra []llm.Message) {
+	defer func() {
+		if p := recover(); p != nil {
+			res = llm.ToolResultText(use.ID, fmt.Sprintf("Error: tool %q panicked: %v", use.Name, p), true)
+			extra = nil
+		}
+	}()
+	return l.execOne(use, emitProgress)
+}
+
+// callTool runs the tool, turning a panic into an error result so the
+// PostToolUse hooks and the output cap still see the call (ARTEX patch N4).
+func callTool(ctx context.Context, t tool.CoreTool, input json.RawMessage, tc *tool.ToolContext) (res tool.Result, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			res, err = tool.Errorf(fmt.Sprintf("Error: tool %s panicked: %v", t.Name(), p)), nil
+		}
+	}()
+	return t.Call(ctx, input, tc)
+}
+
+// postToolUse runs the PostToolUse hooks; they only observe, so a panic in one
+// is dropped rather than failing a call that already ran (ARTEX patch N4).
+func (l *loop) postToolUse(name string, input, result []byte, isErr bool) {
+	defer func() { _ = recover() }()
+	l.in.Hooks.PostToolUse(l.ctx, name, input, result, isErr)
 }
 
 // capOutput runs every text block of a tool result through the idempotent

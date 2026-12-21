@@ -279,7 +279,11 @@ func NewShellRead() CoreTool {
 			return Errorf("session not found: " + a.SessionID), nil
 		}
 		if a.View == "screen" {
-			grid, rows, cols, cx, cy := s.screen()
+			grid, rows, cols, cx, cy, err := s.screen()
+			if err != nil {
+				return Errorf("screen view unavailable for " + a.SessionID + ": " + err.Error() +
+					"; read the raw output instead (shell_read without view=screen)"), nil
+			}
 			return jsonResult(map[string]any{"view": "screen", "screen": grid, "rows": rows, "cols": cols,
 				"cursor": map[string]int{"row": cy, "col": cx}, "running": s.running()})
 		}

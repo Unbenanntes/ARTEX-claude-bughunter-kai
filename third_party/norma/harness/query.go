@@ -503,7 +503,7 @@ func (l *loop) run() {
 			// stopHookActive prevents an always-blocking hook from looping forever
 			// without an intervening tool-turn.
 			if l.in.Hooks != nil && !l.stopHookActive {
-				prevent, blocking, msg := l.in.Hooks.Stop(l.ctx, l.messages)
+				prevent, blocking, msg := l.stopHooks()
 				if prevent {
 					l.finish(ReasonStopHookPrevented, nil, msg)
 					return
@@ -608,6 +608,17 @@ func (l *loop) run() {
 		l.turnCount = nextTurn
 		l.lastContinue = ContinueNextTurn
 	}
+}
+
+// stopHooks runs the Stop hooks behind a recover (ARTEX patch N4): a panicking
+// hook counts as one with no opinion instead of unwinding through the host.
+func (l *loop) stopHooks() (prevent bool, blocking []string, msg string) {
+	defer func() {
+		if p := recover(); p != nil {
+			prevent, blocking, msg = false, nil, ""
+		}
+	}()
+	return l.in.Hooks.Stop(l.ctx, l.messages)
 }
 
 // settleMaxTurns is the wrap-up phase's own turn budget (default 2).

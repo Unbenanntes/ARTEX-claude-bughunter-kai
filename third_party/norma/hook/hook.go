@@ -95,11 +95,19 @@ func (r *Registry) On(t EventType, f Func) *Registry {
 	return r
 }
 
+// run calls every hook of type t. A hook that panics is skipped: its result is
+// dropped and the others still run (ARTEX patch N4; PostToolUse and Stop hooks
+// used to crash the process). PreToolUse does not come through here: it fails
+// closed instead (see PreToolUse).
 func (r *Registry) run(ctx context.Context, t EventType, ev Event) []Result {
 	ev.Type = t
 	var out []Result
 	for _, f := range r.byType[t] {
-		out = append(out, f(ctx, ev))
+		res, err := callHook(ctx, f, ev)
+		if err != nil {
+			continue
+		}
+		out = append(out, res)
 	}
 	return out
 }
