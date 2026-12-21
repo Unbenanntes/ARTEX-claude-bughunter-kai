@@ -51,7 +51,7 @@ Fixed runtime parameters:
 - **Session lifecycle**: Idle SDK sessions close after 30 minutes. The sidecar process stops automatically after 30 minutes with no active sessions or calls.
 - **Concurrency cap**: Each sidecar keeps up to 16 live CLI sessions. Opening another one evicts the least-recently-used idle session; busy sessions are never evicted, so the count can briefly exceed 16.
 - **Quota stop threshold**: New turns pause when any limiting usage window (five-hour, weekly or per-model) reaches 90%.
-- **Refusal fallback**: Turns halted by model safeguards switch that conversation to `claude-opus-5`.
+- **Refusal fallback**: Off by default. With `ARTEX_CLAUDE_REFUSAL_FALLBACK=1`, turns halted by model safeguards switch that conversation to `claude-opus-5`; otherwise the refusal is returned as the call's error.
 - **Proxy handling**: Profile proxies must use `http://` or `https://`; the proxy is set as `HTTP(S)_PROXY` for that session's CLI process and is also used for the model list. Inherited `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` are ignored.
 
 > **Stretching subscription quota**: Running `opus` at `high` effort across every role consumes five-hour and weekly windows fastest. When running many parallel workers, consider binding the worker agent (or a task's profile chain) to a second `claude-oauth` profile configured with `sonnet`, keeping the planner and main agent on `opus`.
@@ -134,11 +134,16 @@ Any authenticated user can query the backing endpoint at `GET /api/llm/claude-us
 
 ## Safeguard Refusal Fallback
 
-When model safeguards halt a response mid-turn (`stop_reason: "refusal"`), ARTEX discards the refused turn rather than passing it upstream as an assistant reply. The provider switches that conversation to `claude-opus-5` within the same profile and subscription, preserving all other profile settings (effort, thinking, tools, and system prompt) and rebuilding the session from ARTEX's clean conversation history. The fallback runs on the same subscription and counts against the same limits, including the weekly Opus window.
+When model safeguards halt a response mid-turn (`stop_reason: "refusal"`), ARTEX discards the refused turn rather than passing it upstream as an assistant reply.
+
+**The fallback is off by default.** Automatically replaying a refused conversation on another model is a decision about your own account, so ARTEX does not make it for you: without the switch, the call fails with a `claude-oauth: refusal: … (refusal fallback is off; …)` error on the model it ran on, nothing is remembered for the conversation, and every log line reads `[claude-bridge] refusal … fallback=off`. The error carries no HTTP status, so the task router's bounded same-provider retry and the worker's `model_error` rerun may reissue the turn on the same model. To turn the fallback on, set `ARTEX_CLAUDE_REFUSAL_FALLBACK=1` (also `true`, `on` or `yes`) in the server environment (`.env` with Docker Compose) and restart; it is read when a provider is built.
+
+With the fallback on, the provider switches that conversation to `claude-opus-5` within the same profile and subscription, preserving all other profile settings (effort, thinking, tools, and system prompt) and rebuilding the session from ARTEX's clean conversation history. The fallback runs on the same subscription and counts against the same limits, including the weekly Opus window.
 
 - **Transparent vs. retried switch**: If no content blocks had been streamed to the caller before the refusal arrived, the provider rebuilds the session on `claude-opus-5` and retries immediately inside the same call. If partial text had already streamed, the call returns a retryable error, and ARTEX's task router or worker error handler reissues the turn on `claude-opus-5`.
 - **Session stickiness**: Once switched, that conversation remains on `claude-opus-5` until its session expires after 30 minutes of inactivity (or until the ARTEX server restarts). Other concurrent conversations on the same profile stay on the profile's primary model.
 - **Loop prevention**: If a refusal occurs while already running on `claude-opus-5`, the error is surfaced directly without further model switching or profile failover.
+- **No failover either way**: On or off, a refusal never moves work to another profile or pool member.
 - **CLI fallback disabled**: Claude Code's internal refusal fallback and same-model refusal retry mechanisms are explicitly turned off (`CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1`, `CLAUDE_CODE_DISABLE_REFUSAL_RETRY=1`, `switchModelsOnFlag: false`) so the CLI never mutates session history behind ARTEX's back. Every fallback transition logs `[claude-bridge] refusal fallback` at `INFO` level with the session key, source/target models, and refusal category.
 
 ---

@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"log/slog"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -18,9 +19,26 @@ import (
 // (the refused reply is never part of that history). This is not failover: no
 // other profile, pool member or chain entry is involved, and the error stays
 // pinned to the profile like every bridge error.
+//
+// The fallback is off unless ARTEX_CLAUDE_REFUSAL_FALLBACK is set: replaying a
+// refused conversation on another model is a choice the operator makes for
+// their own account, not a default. Off, a refused turn is the call's error
+// (bridgeRefusalError, no model switch, nothing remembered for the key).
 
 // claudeRefusalFallback is the model a refused conversation moves to.
 const claudeRefusalFallback = "claude-opus-5"
+
+// claudeRefusalFallbackEnv turns the refusal fallback on ("1", "true", "on" or
+// "yes"). Read when a provider is built.
+const claudeRefusalFallbackEnv = "ARTEX_CLAUDE_REFUSAL_FALLBACK"
+
+func claudeRefusalFallbackEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(claudeRefusalFallbackEnv))) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
 
 var bridgeModelDateSuffix = regexp.MustCompile(`-\d{8}$`)
 
@@ -103,7 +121,7 @@ func (p *claudeBridgeProvider) callModel(key, override string) string {
 
 // onRefusal decides where a refused turn leads. It returns the fallback model
 // and the rebuild reason when the conversation moves to it, or "" when it does
-// not: the feature is off, the call already runs on the fallback model (so a
+// not: the feature is off (ARTEX_CLAUDE_REFUSAL_FALLBACK unset), the call already runs on the fallback model (so a
 // refusal there is the call's error and never a loop), or the call has no
 // session id and cannot be retried in place (a call without a key switches only
 // itself, and only while it can still retry). A key remembers the switch for
@@ -112,6 +130,10 @@ func (p *claudeBridgeProvider) callModel(key, override string) string {
 func (p *claudeBridgeProvider) onRefusal(key, current string, re *bridgeRefusalError, inPlace bool) (to, why string) {
 	target := claudeRefusalFallback
 	switch {
+	case !p.refusalFallback:
+		re.note = "refusal fallback is off; " + claudeRefusalFallbackEnv + "=1 retries refused turns on " + target
+		slog.Info("[claude-bridge] refusal", "key", key, "model", current, "category", re.category, "fallback", "off")
+		return "", ""
 	case sameBridgeModel(current, target):
 		re.note = "already on the refusal fallback model " + target
 		return "", ""

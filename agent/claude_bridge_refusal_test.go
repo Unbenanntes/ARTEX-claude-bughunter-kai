@@ -14,12 +14,16 @@ import (
 	"github.com/Autumn-27/norma/transcript"
 )
 
-// Refusal fallback (design doc 7.1): a refused turn moves the conversation to
-// claudeRefusalFallback (claude-opus-5) in the same profile. The fake sidecar's refuse* directives refuse only on the model they
-// name, so a call that reaches the fallback model is answered "on <model>".
+// Refusal fallback (design doc 7.1): with ARTEX_CLAUDE_REFUSAL_FALLBACK on, a
+// refused turn moves the conversation to claudeRefusalFallback (claude-opus-5)
+// in the same profile. The fake sidecar's refuse* directives refuse only on the
+// model they name, so a call that reaches the fallback model is answered
+// "on <model>".
 
+// newRefusalProvider builds a provider with the refusal fallback turned on.
 func newRefusalProvider(t *testing.T, h *bridgeHost, model string) *claudeBridgeProvider {
 	t.Helper()
+	t.Setenv(claudeRefusalFallbackEnv, "1")
 	p, err := newClaudeBridgeProvider(ConfigFrom("claude-oauth", model, "", fakeProfileToken, ""), h)
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +64,64 @@ func opensOf(cmds []fakeBridgeCmd) []fakeBridgeCmd {
 		}
 	}
 	return out
+}
+
+func TestClaudeRefusalFallbackEnv(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "0": false, "off": false, "no": false, "1": true, " TRUE ": true, "on": true, "yes": true} {
+		t.Setenv(claudeRefusalFallbackEnv, v)
+		if got := claudeRefusalFallbackEnabled(); got != want {
+			t.Errorf("%s=%q: %v, want %v", claudeRefusalFallbackEnv, v, got, want)
+		}
+	}
+}
+
+// Off by default: a refused turn is the call's error, on the model it ran on.
+// No second open, no switch remembered for the key, and the key's next call
+// stays on the profile's model.
+func TestClaudeBridgeRefusalFallbackOffByDefault(t *testing.T) {
+	logs := captureBridgeLogs(t)
+	t.Setenv(claudeRefusalFallbackEnv, "")
+	h, logPath := newFakeBridgeHost(t, time.Hour)
+	p, err := newClaudeBridgeProvider(ConfigFrom("claude-oauth", "claude-opus-5-5", "", fakeProfileToken, ""), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := "exp1-worker-refusal-off"
+	ctx := transcript.WithSessionID(context.Background(), key)
+	tools := []llm.ToolSchema{bridgeLookupTool}
+	for _, directive := range []string{"refuse:claude-opus-5-5", "refusestart:claude-opus-5-5", "refusemid:claude-opus-5-5"} {
+		_, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: []llm.Message{llm.UserText(directive)}, Tools: tools})
+		var re *bridgeRefusalError
+		if err == nil || !llmpool.Pinned(err) || !errors.As(err, &re) || re.category != "cyber" || !strings.Contains(err.Error(), "refusal fallback is off") {
+			t.Fatalf("%s: %v", directive, err)
+		}
+		if s := err.Error(); strings.Contains(s, "status ") || IsQuotaExhaustedMessage(s) {
+			t.Fatalf("%s: %v", directive, err)
+		}
+	}
+	for _, o := range opensOf(fakeBridgeCommands(t, logPath)) {
+		if o.Options.Model != "claude-opus-5-5" {
+			t.Fatalf("a refused turn moved to %q with the fallback off", o.Options.Model)
+		}
+	}
+	if n := len(opensOf(fakeBridgeCommands(t, logPath))); n != 3 {
+		t.Fatalf("%d opens for three refused calls", n)
+	}
+	p.mu.Lock()
+	n := len(p.demoted)
+	p.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d demotions with the fallback off", n)
+	}
+	if msg, _, _, err := bridgeCall(ctx, p, llm.CompletionRequest{Messages: []llm.Message{llm.UserText("refuse:nobody")}, Tools: tools}); err != nil || msg.Text() != "on claude-opus-5-5" {
+		t.Fatalf("next call: %q %v", msg.Text(), err)
+	}
+	if fb := bridgeLogs(logs, "[claude-bridge] refusal fallback"); len(fb) != 0 {
+		t.Fatalf("switch logged with the fallback off: %+v", fb)
+	}
+	if r := bridgeLogs(logs, "[claude-bridge] refusal"); len(r) != 3 || attrOf(r[0], "fallback") != "off" {
+		t.Fatalf("refusal logs %+v", r)
+	}
 }
 
 func TestSameBridgeModel(t *testing.T) {
@@ -348,8 +410,14 @@ func TestClaudeBridgeRefusalDoesNotFailOver(t *testing.T) {
 		{"in-place", "refuse:haiku", "on claude-opus-5"},
 		{"after-output", "refusemid:haiku", ""},
 		{"refused-twice", "refuse:*", ""},
+		{"fallback-off", "refuse:haiku", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name == "fallback-off" {
+				t.Setenv(claudeRefusalFallbackEnv, "")
+			} else {
+				t.Setenv(claudeRefusalFallbackEnv, "1")
+			}
 			pool, reg, paid, _ := claudeFailoverPool(t)
 			ctx := transcript.WithSessionID(context.Background(), "exp1-worker-pool-"+c.name)
 			msg, _, _, err := bridgeCall(ctx, pool, llm.CompletionRequest{Messages: []llm.Message{llm.UserText(c.directive)}, Tools: []llm.ToolSchema{bridgeLookupTool}})

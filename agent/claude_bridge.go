@@ -34,7 +34,8 @@ import (
 // desynced session) opens a new session seeded with the history as a
 // transcript. Calls without a session id or without tools (summaries, side
 // questions, helpers) run as one-shot sessions. A refused turn moves the
-// conversation to the refusal fallback model (claude_bridge_refusal.go).
+// conversation to the refusal fallback model when the operator turned that on
+// (claude_bridge_refusal.go).
 
 // bridgeProtocolVersion must match the sidecar's PROTOCOL_VERSION. Version 3
 // added turn error kind refusal: a version 2 sidecar reports a refused reply as
@@ -107,6 +108,9 @@ type claudeBridgeProvider struct {
 	// ClaudeCredentialKey, which keys the quota hold and the session digest.
 	token      string
 	credential string
+	// refusalFallback: a refused turn moves the conversation to
+	// claudeRefusalFallback (ARTEX_CLAUDE_REFUSAL_FALLBACK; off by default).
+	refusalFallback bool
 
 	mu       sync.Mutex
 	sessions map[string]*bridgeSession // by norma session id
@@ -209,16 +213,17 @@ func newClaudeBridgeProvider(c Config, host *bridgeHost) (*claudeBridgeProvider,
 		model = defaultClaudeOAuthModel
 	}
 	return &claudeBridgeProvider{
-		host:       host,
-		model:      model,
-		thinking:   strings.TrimSpace(c.ThinkingType),
-		effort:     effort,
-		proxy:      proxy,
-		token:      token,
-		credential: ClaudeCredentialKey(token),
-		sessions:   map[string]*bridgeSession{},
-		gone:       map[string]bridgeGone{},
-		demoted:    map[string]bridgeDemotion{},
+		host:            host,
+		model:           model,
+		thinking:        strings.TrimSpace(c.ThinkingType),
+		effort:          effort,
+		proxy:           proxy,
+		token:           token,
+		credential:      ClaudeCredentialKey(token),
+		refusalFallback: claudeRefusalFallbackEnabled(),
+		sessions:        map[string]*bridgeSession{},
+		gone:            map[string]bridgeGone{},
+		demoted:         map[string]bridgeDemotion{},
 	}, nil
 }
 
@@ -322,7 +327,8 @@ func (p *claudeBridgeProvider) run(ctx context.Context, req llm.CompletionReques
 	//     nothing about the subscription. Retried when nothing at all reached
 	//     the caller.
 	//   - A refusal moves the conversation to the refusal fallback model
-	//     (onRefusal) and is retried there when no output reached the caller.
+	//     (onRefusal; only when ARTEX_CLAUDE_REFUSAL_FALLBACK is on, otherwise
+	//     it is returned) and is retried there when no output reached the caller.
 	//     A usage-only message_start does not count as output: the refusal is
 	//     only known at the reply's message_delta, after its message_start went
 	//     out, and a second message_start in one call only adds usage (the task

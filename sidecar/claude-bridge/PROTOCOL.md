@@ -276,7 +276,7 @@ Indicates that the turn failed. Unless the session had already ended, a `session
 | `model_not_found` | `404` | Requested model ID or alias is unknown or unavailable to the account. |
 | `max_output_tokens` | `400` | Response exceeded the configured output token cap. |
 | `bad_request` | `400` | Protocol violation by the host (e.g., missing `oauth_token`, duplicate session id, empty `open` prompt, tool names that collide after `[^A-Za-z0-9_-]` → `_` normalization, or a malformed `continue`). The host retries a `bad_request` on `continue` locally like a local failure. |
-| `refusal` | *(none)* | Model safeguards stopped generation (`stop_reason: "refusal"`). Includes optional `category` from `stop_details.category` (e.g., `"cyber"`). Refused `message_delta`/`message_stop` frames are suppressed, the session closes, and the host switches that conversation to its refusal fallback model (`claude-opus-5`). |
+| `refusal` | *(none)* | Model safeguards stopped generation (`stop_reason: "refusal"`). Includes optional `category` from `stop_details.category` (e.g., `"cyber"`). Refused `message_delta`/`message_stop` frames are suppressed and the session closes. The host returns the refusal as the call's error, or, when the operator enabled it (`ARTEX_CLAUDE_REFUSAL_FALLBACK=1`), switches that conversation to its refusal fallback model (`claude-opus-5`). |
 | `desync` | *(none)* | CLI state diverged from host-driven turns (see [Desync Detection](#desync-detection-and-local-faults)). |
 | `interrupted` | *(none)* | Turn stopped in response to a host `interrupt` command. |
 | `stream_restarted` | *(none)* | CLI emitted a second `message_start` before completing `message_stop`. |
