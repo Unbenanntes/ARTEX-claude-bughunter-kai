@@ -28,6 +28,13 @@ var catastrophicBash = []*regexp.Regexp{
 // the background on timeout.
 var disallowedAutoBackground = []string{"sleep"}
 
+// bashWaitDelay bounds how long a synchronous Bash Run keeps waiting on the
+// command's stdout/stderr once the shell is gone. A descendant that left the
+// process group (setsid) can hold the pipe open indefinitely, and without a
+// bound Run would block on it forever; this leaves time to drain what a tree
+// still being torn down has to say. A var so tests can shorten it.
+var bashWaitDelay = 5 * time.Second
+
 // NewBash builds the Bash tool: run a shell command with a timeout, optionally in
 // the background.
 func NewBash() CoreTool {
@@ -36,6 +43,13 @@ func NewBash() CoreTool {
 		"timeout_ms": map[string]any{"type": "integer", "description": "Timeout in ms (default 120000, max 600000)."},
 	}
 	desc := "Executes a shell command in the working directory and returns combined stdout and stderr. Use for running tests, builds, package managers, and git. Prefer the dedicated file tools for file work."
+	// Only advertise the cap where it is actually enforced: the guard needs
+	// /proc (linux) and the task manager (runBashSync has no watchdog), and the
+	// cap can be switched off outright. Promising a bound that never fires is
+	// worse than saying nothing.
+	if limit := memCapBytes(); memGuardSupported && limit > 0 && !BackgroundTasksDisabled() {
+		desc += fmt.Sprintf(" A per-command memory cap (%s) kills a command whose process group exceeds it; the error names the cap.", humanBytes(limit))
+	}
 	prompt := "The command runs through the shell, so you are not limited to one command: chain steps with && or ;, use pipes, and pass multi-line scripts or heredocs. For anything beyond a simple one-liner — loops, parsing, string/JSON handling, HTTP logic, computation — prefer writing a short script (Python, Node, shell, etc.) and executing it (e.g. via a heredoc or by writing a file then running it) rather than forcing everything into a single command. A timeout (default 120s, max 600s) applies. Avoid commands needing interactive input."
 	if !BackgroundTasksDisabled() {
 		props["run_in_background"] = map[string]any{
@@ -129,6 +143,19 @@ func runBashManaged(ctx context.Context, tc *ToolContext, command string, timeou
 			if strings.TrimSpace(output) == "" {
 				output = "(no output)"
 			}
+			// A watchdog kill carries no exit code of its own; the bare code
+			// would read as a cryptic failure, so name the cap that fired and
+			// what to change about the command.
+			switch info.Reason {
+			case terminateMemory:
+				return Errorf(Capture(tc, output) + fmt.Sprintf(
+					"\n\n[terminated: the command's process group exceeded the %s per-command memory cap and was killed — stream or page the data instead of accumulating it in memory]",
+					humanBytes(memCapBytes()))), nil
+			case terminateOversize:
+				return Errorf(Capture(tc, output) + fmt.Sprintf(
+					"\n\n[terminated: output exceeded the %s per-task output cap]",
+					humanBytes(maxTaskOutputBytes))), nil
+			}
 			return Errorf(fmt.Sprintf("%s\n\n[exit code %d]", Capture(tc, output), info.ExitCode)), nil
 		}
 		if strings.TrimSpace(output) == "" {
@@ -158,6 +185,15 @@ func runBashSync(ctx context.Context, tc *ToolContext, command string, timeout t
 
 	shell, flags := shellCmd()
 	cmd := exec.CommandContext(cctx, shell, append(flags, command)...)
+	// The shell leads its own process group and Cancel kills that whole group.
+	// exec's default Cancel signals the shell alone, so on timeout every process
+	// the command had forked was orphaned and kept running — and because they
+	// inherit the stdout/stderr pipe below, they kept Run blocked on its copy
+	// goroutines long after the shell itself was dead. WaitDelay bounds that
+	// wait for whatever escapes the group (a descendant that calls setsid).
+	setDetached(cmd)
+	cmd.Cancel = func() error { return cancelGroup(cmd) }
+	cmd.WaitDelay = bashWaitDelay
 	if tc != nil {
 		cmd.Dir = tc.WorkingDir
 		cmd.Env = withEnv(tc.Env)
@@ -172,6 +208,13 @@ func runBashSync(ctx context.Context, tc *ToolContext, command string, timeout t
 	out := Capture(tc, buf.String())
 	if cctx.Err() == context.DeadlineExceeded {
 		return Errorf(out + fmt.Sprintf("\n\n[command timed out after %s]", timeout)), nil
+	}
+	// ErrWaitDelay with a zero exit means the shell finished normally and only
+	// a descendant that had left the process group was still holding the pipe
+	// when WaitDelay closed it: the command succeeded, its output is just cut
+	// at that point. Report the success rather than a failure to run.
+	if err != nil && errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
+		err = nil
 	}
 	if err != nil {
 		var ee *exec.ExitError

@@ -40,7 +40,7 @@ func TestTaskCompletionMessagesAreEnglish(t *testing.T) {
 			`Task "make" completed (exit 0). Use TaskOutput or Read to read the output file.`},
 		{&Task{Command: "make", Kind: KindBash, Status: TaskFailed, ExitCode: 2},
 			`Task "make" failed (exit 2). Use TaskOutput or Read to read the output file.`},
-		{&Task{Command: "yes", Kind: KindBash, Status: TaskFailed, oversize: true},
+		{&Task{Command: "yes", Kind: KindBash, Status: TaskFailed, reason: terminateOversize},
 			`Task "yes" was terminated because its output exceeded the limit (` + string(KindBash) + `).`},
 	} {
 		if got := m.notifFor(tc.task).Summary; got != tc.want {
