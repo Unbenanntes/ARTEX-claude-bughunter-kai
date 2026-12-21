@@ -422,3 +422,24 @@ func TestActionRankOrdersDenyAskAllow(t *testing.T) {
 }
 
 var _ = hook.PreToolUse
+
+// An input that names one parameter twice, exactly or in another case, is
+// refused before any rule, gate or approval reads it: the guard and the risk
+// score of an approval must judge the call the tool runs (N2 of the Norma
+// review). The target-only guard refuses it too.
+func TestPreToolUseRefusesAmbiguousKeys(t *testing.T) {
+	for name, g := range map[string]*Guard{"full": New(), "target-only": NewTargetOnly(nil)} {
+		for _, input := range []string{
+			`{"command":"ls","Command":"rm -rf x"}`,
+			`{"command":"ls","command":"rm -rf x"}`,
+		} {
+			block, msg, _ := g.Hooks().PreToolUse(context.Background(), "Bash", []byte(input))
+			if !block || !strings.Contains(msg, `"command" and `) || !strings.Contains(msg, "ARTEX platform control") {
+				t.Errorf("%s guard, %s: block=%v msg=%q, want a platform refusal naming the keys", name, input, block, msg)
+			}
+		}
+		if block, msg, _ := g.Hooks().PreToolUse(context.Background(), "Bash", []byte(`{"command":"ls"}`)); block {
+			t.Errorf("%s guard blocked a plain call: %q", name, msg)
+		}
+	}
+}

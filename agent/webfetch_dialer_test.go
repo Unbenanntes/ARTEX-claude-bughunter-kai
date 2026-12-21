@@ -222,10 +222,11 @@ func TestWebFetchProxiedDialIsTheProxy(t *testing.T) {
 	}
 }
 
-// D-8: a run built with the gate off keeps its direct retry when the gate is
-// switched on during the run, and the retry goes through the pinned dialer: a
-// pinned target is dialled at its pinned address, an unpinned one nowhere.
-func TestWebFetchRetryAfterLiveSwitchIsPinned(t *testing.T) {
+// A run built with the gate off has no direct retry either, also when the
+// gate is switched on during the run: a fetch whose proxy refuses the
+// connection fails, and neither a pinned nor an unpinned target is dialled
+// (N13 of the Norma review; this was D-8's pinned retry before).
+func TestWebFetchNoRetryAfterLiveSwitch(t *testing.T) {
 	d := testDB(t)
 	t.Cleanup(func() { _ = d.Close() })
 	f := newHookReachFixture(t)
@@ -243,21 +244,20 @@ func TestWebFetchRetryAfterLiveSwitchIsPinned(t *testing.T) {
 
 	on.Store(true)
 	pinTarget(t, d, scope, "http://a.example:"+port+"/")
-	call := func(u string) (string, bool) {
+	for _, u := range []string{"http://a.example:" + port + "/", "http://b.example:" + port + "/"} {
 		r, err := tools[0].Call(ctx, json.RawMessage(fetchInputJSON(u)), &actool.ToolContext{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return r.Flatten(), r.IsError
+		if out := r.Flatten(); !r.IsError || !strings.Contains(out, "proxyconnect") {
+			t.Fatalf("%s: error=%v out=%q, want the proxy's error", u, r.IsError, out)
+		}
 	}
-	if out, isErr := call("http://a.example:" + port + "/"); isErr || !strings.Contains(out, "retry-reached") || hits.Load() != 1 {
-		t.Fatalf("pinned target through the retry: error=%v out=%q", isErr, out)
+	if hits.Load() != 0 {
+		t.Fatalf("the target was reached %d times without the proxy", hits.Load())
 	}
-	if out, isErr := call("http://b.example:" + port + "/"); !isErr || !strings.Contains(out, intercept.TargetApprovalPending) || hits.Load() != 1 {
-		t.Fatalf("unpinned target through the retry: error=%v out=%q", isErr, out)
-	}
-	want := []string{"127.0.0.1:1", "203.0.113.7:" + port, "127.0.0.1:1"}
+	want := []string{"127.0.0.1:1", "127.0.0.1:1"}
 	if got := dialer.calls(); !slices.Equal(got, want) {
-		t.Fatalf("dialled %v, want %v", got, want)
+		t.Fatalf("dialled %v, want only the proxy %v", got, want)
 	}
 }

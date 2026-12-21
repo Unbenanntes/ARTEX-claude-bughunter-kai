@@ -2,12 +2,15 @@ package server
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/ghidra"
 )
 
 // A child process spawned after startup must not see the startup secrets, while
@@ -134,5 +137,43 @@ func TestOTLPHeadersAreStartupSecrets(t *testing.T) {
 	})
 	if len(env) != 1 || env[0] != "OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example:4318" {
 		t.Fatalf("environment after sealing = %q, want only the endpoint", env)
+	}
+}
+
+// The sandbox runner token and the Ghidra key are startup secrets too (N5 of
+// the Norma review: MCP stdio servers inherit the environment). main reads the
+// runner token before New; the Ghidra tools build a client on every call, so
+// the scrub keeps their key before removing it.
+func TestScrubSecretEnvKeepsGhidraKeyForTheTools(t *testing.T) {
+	for _, k := range []string{"ARTEX_RUNNER_TOKEN", "ARTEX_GHIDRA_API_KEY"} {
+		if !isSecretName(k) {
+			t.Errorf("%s is not in secretEnv", k)
+		}
+	}
+	for _, k := range secretEnv {
+		t.Setenv(k, os.Getenv(k))
+	}
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	t.Setenv("ARTEX_GHIDRA_URL", srv.URL)
+	t.Setenv("ARTEX_GHIDRA_API_KEY", "scrub-probe-ghidra")
+	t.Setenv("ARTEX_RUNNER_TOKEN", "scrub-probe-runner")
+
+	ScrubSecretEnv()
+
+	for _, k := range []string{"ARTEX_RUNNER_TOKEN", "ARTEX_GHIDRA_API_KEY"} {
+		if _, ok := os.LookupEnv(k); ok {
+			t.Errorf("%s is still set after ScrubSecretEnv", k)
+		}
+	}
+	if _, err := ghidra.FromEnv().Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if auth != "Bearer scrub-probe-ghidra" {
+		t.Fatalf("Ghidra Authorization after the scrub = %q, want the key read before it", auth)
 	}
 }

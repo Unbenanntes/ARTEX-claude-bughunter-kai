@@ -240,12 +240,23 @@ directory itself (`server/execpriv_unix.go`).
 These do not need a new Norma release:
 
 1. Block hidden and deferred tool names in the guard hook during wrap-up (N1).
+   **Done** (this fork, round 2): every session refuses a call to a tool its latest model request
+   did not offer, first in the hook chain (`agent/offered_tools.go`).
 2. Compute the approval risk score from the decoded tool fields (N2).
+   **Done** (this fork, round 2): `ScoreRisk` decodes like the tools, and the guard refuses inputs
+   with duplicate or case-variant top-level keys.
 3. Always disable WebFetch's direct retry, and give web search a same-origin redirect check
    (N11, N13).
+   **Partly done** (this fork, round 2): the direct retry is always off; Norma's web search
+   client takes no redirect policy, so N11 for web search needs a Norma change.
 4. Add `ARTEX_GHIDRA_API_KEY` and `ARTEX_RUNNER_TOKEN` to the environment scrub list, and cap the
    size of the quota 429 body read (N5, N10).
+   **Done** (this fork, round 2): both are scrubbed (the Ghidra key is kept in memory for the
+   tools first), and the 429 body read stops at 1 MiB.
 5. Wrap the tools Norma adds with ARTEX's panic guard (N4).
+   **Partly done** (this fork, round 2): ARTEX now builds web search itself behind the guard;
+   TodoWrite, the task tools and the deferred-tool access tools are added inside Norma's
+   private registry, which ARTEX cannot wrap.
 
 Changes that belong in Norma (N1, N2, N3, N4, N5, N9, the upstream Bash process-group fix and
 the RSS watchdog) are recorded for reporting to the maintainers.

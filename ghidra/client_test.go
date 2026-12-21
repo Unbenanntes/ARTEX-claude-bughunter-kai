@@ -293,3 +293,26 @@ func TestClient_ValidAddrRejectsTraversal(t *testing.T) {
 		}
 	}
 }
+
+// The server removes ARTEX_GHIDRA_API_KEY from its environment at startup so
+// child processes do not inherit it; the key CaptureAPIKey kept still
+// authenticates the clients the tools build afterwards.
+func TestFromEnvUsesCapturedAPIKey(t *testing.T) {
+	t.Cleanup(func() { capturedAPIKey.Store(nil) })
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	t.Setenv("ARTEX_GHIDRA_URL", srv.URL)
+	t.Setenv("ARTEX_GHIDRA_API_KEY", "captured")
+	CaptureAPIKey()
+	t.Setenv("ARTEX_GHIDRA_API_KEY", "")
+	if _, err := FromEnv().Health(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if auth != "Bearer captured" {
+		t.Fatalf("Authorization = %q, want the captured key", auth)
+	}
+}

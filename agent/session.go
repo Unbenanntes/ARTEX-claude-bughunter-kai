@@ -19,6 +19,10 @@ import (
 // interactive shell keeps its PTY sessions on the same manager.
 // A nil tool list makes Norma install its own unconfined file and shell tools,
 // so nil becomes an empty list.
+//
+// Every session also refuses calls to tools its latest model request did not
+// offer (offeredToolGate): Norma hides the wrap-up phase's disabled tools and the
+// deferred tools only from the model, and would run them if named.
 func newSession(opts agentcore.Options) *agentcore.Session {
 	if opts.Tools == nil {
 		opts.Tools = []actool.CoreTool{}
@@ -26,8 +30,31 @@ func newSession(opts agentcore.Options) *agentcore.Session {
 	if SandboxRequired() || !hasShellTool(opts.Tools) {
 		opts.DisableBackgroundTasks = true
 	}
-	opts.Hooks = wrapHookRefusalTracking(opts.Hooks)
+	opts = withGuardedWebSearch(opts)
+	gate := &offeredToolGate{}
+	opts.Deps = gate.track(opts.Deps, opts.Provider)
+	opts.Hooks = wrapHookRefusalTracking(offeredToolHooks{inner: opts.Hooks, gate: gate})
 	return agentcore.NewSession(opts)
+}
+
+// withGuardedWebSearch builds the web_search tool that EnableWebSearch asks
+// Norma for, and adds it to the session's own tools behind guardPanic: the
+// tools Norma adds itself run unguarded, and a panic on a tool goroutine ends
+// the process. It goes last, where Norma would put it, so the tool list keeps
+// its order. A configuration Norma would reject drops the tool, as Norma does.
+func withGuardedWebSearch(opts agentcore.Options) agentcore.Options {
+	if !opts.EnableWebSearch {
+		return opts
+	}
+	opts.EnableWebSearch = false
+	ws, err := actool.NewWebSearch(actool.WebSearchConfig{Backend: opts.WebSearchBackend, BraveAPIKey: opts.BraveSearchAPIKey,
+		TavilyAPIKey: opts.TavilySearchAPIKey, KeenableAPIKey: opts.KeenableSearchAPIKey, KeenableTitle: opts.KeenableSearchTitle,
+		DeepSeekBaseURL: opts.DeepSeekSearchBaseURL, DeepSeekAPIKey: opts.DeepSeekSearchAPIKey, DeepSeekModel: opts.DeepSeekSearchModel,
+		Proxy: opts.WebSearchProxy, CACert: opts.WebSearchCACert, InsecureTLS: opts.WebSearchInsecureTLS})
+	if err == nil {
+		opts.Tools = append(opts.Tools[:len(opts.Tools):len(opts.Tools)], guardPanic(ws))
+	}
+	return opts
 }
 
 // hasShellTool reports whether the session offers Bash or the interactive shell
