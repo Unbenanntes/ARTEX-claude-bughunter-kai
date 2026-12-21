@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -190,6 +191,9 @@ type taskRuntime struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	wg     sync.WaitGroup
+	// onPanic handles a panic recovered from one of the runtime's goroutines.
+	// Set once at creation (registerTaskRoutines); nil only logs.
+	onPanic func(r any, stack []byte)
 }
 
 type workExecution struct {
@@ -365,18 +369,69 @@ func (e *Engine) registerTaskRoutines(parent context.Context, taskID string, cou
 	rt := e.runtimes[taskID]
 	if rt == nil {
 		ctx, cancel := context.WithCancelCause(parent)
-		rt = &taskRuntime{ctx: ctx, cancel: cancel}
+		rt = &taskRuntime{ctx: ctx, cancel: cancel, onPanic: func(r any, stack []byte) {
+			e.failTaskAfterPanic(taskID, r, stack)
+		}}
 		e.runtimes[taskID] = rt
 	}
 	rt.wg.Add(count)
 	return rt
 }
 
+// runTaskRoutine runs fn as one of the task's long-lived goroutines. A panic
+// in fn is recovered so one task's bug cannot crash the whole process (and
+// every other task with it); onPanic fails only the affected task. wg.Done
+// still runs last, so Wait/StopTask never hang on a panicked routine.
 func runTaskRoutine(rt *taskRuntime, fn func(context.Context)) {
 	go func() {
 		defer rt.wg.Done()
+		defer func() {
+			if r := recover(); r != nil {
+				stack := debug.Stack()
+				if rt.onPanic != nil {
+					rt.onPanic(r, stack)
+				} else {
+					log.Printf("[engine] task goroutine panicked: %v\n%s", r, stack)
+				}
+			}
+		}()
 		fn(rt.ctx)
 	}()
+}
+
+// failTaskAfterPanic is the task-level fatal path for a recovered goroutine
+// panic: log the panic with its stack, then settle the task into failed the
+// same guarded way a failed goal decomposition does (an already-terminal task
+// keeps its state). The task's other loops see the terminal status and go
+// idle. A task being deleted is left to the delete path.
+func (e *Engine) failTaskAfterPanic(taskID string, r any, stack []byte) {
+	log.Printf("[engine] task %s goroutine panicked, failing the task: %v\n%s", taskID, r, stack)
+	defer func() {
+		// The fail path must never turn a recovered panic into a process crash.
+		if r2 := recover(); r2 != nil {
+			log.Printf("[engine] task %s could not be failed after a panic: %v", taskID, r2)
+		}
+	}()
+	if e.m == nil || e.IsDeleting(taskID) {
+		return
+	}
+	won, err := e.m.SetTaskStatusGuarded(taskID, "failed", "")
+	if err != nil {
+		log.Printf("[engine] task %s failed to persist failed status after a panic: %v", taskID, err)
+		return
+	}
+	if !won {
+		return
+	}
+	if t, ok := e.m.Task(taskID); ok {
+		e.emitActivity(t, db.Activity{
+			Worker:  "system",
+			Kind:    "result",
+			IsError: true,
+			Summary: "Task failed: internal error (a task goroutine panicked; see server log)",
+			Detail:  fmt.Sprint(r),
+		})
+	}
 }
 
 // Wait blocks until the task goroutines registered at the moment of the call,
@@ -1490,6 +1545,14 @@ func startClaimHeartbeat(store *db.ExplorationStore, interval time.Duration, lab
 		defer leaseTimer.Stop()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
+		defer func() {
+			// Without the heartbeat the claim can no longer be renewed: end this
+			// run the way a lost claim does instead of crashing the process.
+			if r := recover(); r != nil {
+				log.Printf("[worker %s] intent #%d heartbeat panicked, cancelling this run: %v\n%s", label, intentID, r, debug.Stack())
+				cancel(agent.AbortWorkClaimLost)
+			}
+		}()
 		for {
 			select {
 			case <-quit:

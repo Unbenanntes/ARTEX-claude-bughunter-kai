@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -292,6 +293,14 @@ func (s *Server) startAdmittedTask(t *Task, mode string) {
 		}
 		go func() {
 			defer s.engine.decInflight(t.ID)
+			defer func() {
+				// Goal decomposition runs outside the task runtime, so isolate a
+				// panic here too: fail only this task, keep the process alive.
+				if r := recover(); r != nil {
+					s.engine.failTaskAfterPanic(t.ID, r, debug.Stack())
+					go s.reconcileConcurrency()
+				}
+			}()
 			s.startTaskEngine(t)
 		}()
 		return
