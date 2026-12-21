@@ -74,7 +74,8 @@ func validExtraHostName(host string) bool {
 	lower := strings.ToLower(host)
 	if lower == "artex" || lower == "artex-runner" || lower == "localhost" || strings.HasSuffix(lower, ".localhost") ||
 		strings.HasPrefix(lower, "artex-proxy-") || strings.HasPrefix(lower, "artex-egress-") ||
-		strings.HasPrefix(lower, "artex-worker-") || strings.HasPrefix(lower, "artex-mcp-") {
+		strings.HasPrefix(lower, "artex-worker-") || strings.HasPrefix(lower, "artex-mcp-") ||
+		strings.HasPrefix(lower, "artex-browser-") {
 		return false
 	}
 	for _, label := range strings.Split(host, ".") {
@@ -130,6 +131,21 @@ func envBool(k string) bool {
 		return true
 	}
 	return false
+}
+
+// browserChromiumSandbox reads ARTEX_BROWSER_CHROMIUM_SANDBOX: on unless it
+// is explicitly off (0, false, off or no).
+func browserChromiumSandbox() bool {
+	switch v := strings.ToLower(strings.TrimSpace(os.Getenv(sandbox.EnvBrowserChromiumSandbox))); v {
+	case "", "1", "true", "on", "yes":
+		return true
+	case "0", "false", "off", "no":
+		log.Printf("[runner] %s=%s: the task browser container runs Chromium with --no-sandbox (Docker's default seccomp profile, no Chromium sandbox)", sandbox.EnvBrowserChromiumSandbox, v)
+		return false
+	default:
+		log.Printf("[runner] %s: ignoring %q (want on or off); Chromium's sandbox stays on", sandbox.EnvBrowserChromiumSandbox, v)
+		return true
+	}
 }
 
 // envInt reads an integer env var, 0 when unset or invalid.
@@ -195,7 +211,7 @@ func buildBackend() (sandbox.Backend, error) {
 		}
 		captureUpstream := strings.TrimSpace(os.Getenv(sandbox.EnvCaptureUpstream))
 		log.Printf("[runner] backend=docker socket=%s adb_endpoints=%d adb_serial=%t", sock, len(adbEndpoints), adbSerial != "")
-		return sandbox.NewDockerBackend(sandbox.DockerConfig{
+		cfg := sandbox.DockerConfig{
 			Landlock:          landlockMode,
 			SocketPath:        sock,
 			MCPProfiles:       profiles,
@@ -218,7 +234,11 @@ func buildBackend() (sandbox.Backend, error) {
 			WorkerMemoryMiB:   parseWorkerMemoryMiB(os.Getenv(sandbox.EnvWorkerMemoryMiB)),
 			ADBAllowEndpoints: adbEndpoints,
 			ADBSerial:         adbSerial,
-		}), nil
+		}
+		// The task browser container (sandbox/browser.go).
+		cfg.BrowserImage = envOr(sandbox.EnvBrowserImage, sandbox.DefaultBrowserImage)
+		cfg.BrowserChromiumSandbox = browserChromiumSandbox()
+		return sandbox.NewDockerBackend(cfg), nil
 	case sandbox.BackendKubernetes:
 		cfg, err := sandbox.KubeConfigFromEnv()
 		if err != nil {

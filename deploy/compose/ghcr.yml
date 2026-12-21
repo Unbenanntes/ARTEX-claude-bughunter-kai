@@ -196,6 +196,11 @@ services:
       ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
       ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-ghcr.io/baarai/artex-worker:${ARTEX_IMAGE_TAG:-0.7.1}}
       ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-ghcr.io/baarai/artex-egress-proxy:${ARTEX_IMAGE_TAG:-0.7.1}}
+      # Task browser container of the shared browser (ARTEX_SHARED_BROWSER with
+      # ARTEX_SANDBOX=required). No published image: build it from a checkout
+      # with `docker compose --profile browser build artex-browser`.
+      ARTEX_BROWSER_IMAGE: ${ARTEX_BROWSER_IMAGE:-artex-browser:local}
+      ARTEX_BROWSER_CHROMIUM_SANDBOX: ${ARTEX_BROWSER_CHROMIUM_SANDBOX:-on}
       # Extra operator bind mounts added to every worker (HOST:/mnt/extra/<subpath>[:ro], read-only, strictly under /mnt/extra outside /workspace); see .env.example.
       ARTEX_WORKER_EXTRA_BINDS: ${ARTEX_WORKER_EXTRA_BINDS:-}
       # Allowlist of host roots (comma-separated absolute paths) extra-bind sources
