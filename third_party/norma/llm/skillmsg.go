@@ -46,22 +46,45 @@ func SkillInvocationMessage(name, path, body string) Message {
 	return Message{Role: RoleUser, Content: []ContentBlock{TextBlock(b.String())}}
 }
 
+// skillHeader is how every skill-invocation message built by
+// SkillInvocationMessage begins, up to the skill's name.
+const skillHeader = "<system-reminder>\n" + skillReminderLead + "\n\n" + skillOpenPrefix
+
 // SkillInvocationName reports whether m is a skill-invocation message and, if so,
 // returns the invoked skill's name (used by compaction to dedupe to the latest
 // invocation per skill).
+//
+// ARTEX patch N9: the message must be the whole envelope SkillInvocationMessage
+// builds — starting with its header and ending with its footer — not merely
+// contain `<invoked-skill name="`. A task notification or any other user-role
+// text that quotes target output containing that string used to count as a
+// skill invocation, and compaction re-injected it verbatim as standing guidance,
+// displacing the real skill. There is no per-process nonce on purpose: a session
+// resumed by another process must still recognise its own skill messages.
 func SkillInvocationName(m Message) (string, bool) {
 	if m.Role != RoleUser || len(m.Content) != 1 || m.Content[0].Type != BlockText {
 		return "", false
 	}
-	_, rest, ok := strings.Cut(m.Content[0].Text, skillOpenPrefix)
-	if !ok {
+	text := m.Content[0].Text
+	rest, ok := strings.CutPrefix(text, skillHeader)
+	if !ok || !strings.HasSuffix(text, skillFooter) {
 		return "", false
 	}
 	name, _, ok := strings.Cut(rest, "\"")
-	if !ok || name == "" {
+	if !ok || !validSkillMarkerName(name) {
 		return "", false
 	}
 	return name, true
+}
+
+// validSkillMarkerName rejects names that could not have come from a skill's
+// frontmatter as SkillInvocationMessage writes it: empty, multi-line, or carrying
+// markup.
+func validSkillMarkerName(name string) bool {
+	if name == "" || len(name) > 256 {
+		return false
+	}
+	return !strings.ContainsAny(name, "<>\n\r\"")
 }
 
 // TruncateSkillMessage returns m with its instructions body clipped so the whole
