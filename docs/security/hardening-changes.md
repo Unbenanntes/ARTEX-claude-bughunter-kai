@@ -138,6 +138,46 @@ you; the ones that can change behaviour on an existing install are listed first.
 - **Scheduler cost** (`0919d2ec`). Tool-call payloads are no longer loaded every
   five seconds when no trigger can fire.
 
+## Round 2
+
+A second pass followed the [Norma review](norma-review-2026-12.md) and the review's open items.
+
+### Check these when you upgrade (round 2)
+
+| Change | What you may notice | What to do |
+|---|---|---|
+| Repository layout | Dockerfiles are in `docker/`, Compose overlays in `deploy/compose/`, operator scripts in `scripts/` | Use `scripts/update.sh`, `-f deploy/compose/desktop.yml` and so on; see [Fork vs. upstream](../reference/fork-vs-upstream.md#repository-layout) |
+| Default task deadline | A task created without a timeout gets `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS` (4 h in `.env.example`) | Enter a longer timeout, or 0 or less in the form for no deadline |
+| Persistence tools unbound | On a new install the Auto agent cannot create skills, custom tools or MCP servers | Bind them in System → Tools if you want that |
+| Inner tunnel check | With capture on, a request inside a worker's tunnel to a host outside the scope gets `403` (`deny_inner_host_mismatch` in the panel log); worker tunnels are no longer passed through unrecorded | Add the host to scope if it is in scope |
+| Offered-tools gate | A call to a tool the model was not offered in that turn is refused | Nothing; this is how wrap-up and skill-gated tools were meant to work |
+| Ambiguous tool input | A tool call whose JSON repeats a key, or repeats it in another case, is refused | Nothing |
+
+### Changes
+
+- **Recording proxy checks every request inside a tunnel** (`e200db26`). With capture on, the
+  recording proxy forwarded every request inside an intercepted tunnel over the connection to the
+  CONNECT target, whatever its `Host` or `:authority`, and dialled an absolute `http://` URL sent
+  inside TLS directly from the panel, which let a sandboxed worker reach the panel's loopback.
+  A worker could also force a host into unrecorded passthrough. Requests of policy-routed
+  connections are now checked against the task's scope, absolute-form requests go through the
+  egress leg, and worker tunnels are always intercepted.
+- **Default task deadline** (`0967ba6d`): `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS` applies to tasks
+  created without a timeout through the API, the form and `spawn_task`. Operators can ask for no
+  deadline; agents cannot.
+- **Persistence tools unbound by default** (`f7e3d373`): `create_skill`, `create_custom_tool`,
+  `create_mcp` and their `update_*` versions are no longer bound to the Auto agent on new installs.
+- **Panel gateways on the never-list** (`6fa1f110`): the panel's default gateways, the Docker host
+  (`host.docker.internal`, `gateway.docker.internal`, `host.containers.internal`) and `172.17.0.1`.
+- **Norma mitigations in ARTEX** (`499961a5`, `d34ee519`, `cfdc5970`, `20b0d03d`, `941cc64c`):
+  calls to tools the model was not offered are refused (wrap-up and deferred tools); the approval
+  risk score decodes input like the tools do, and ambiguous keys are refused; WebFetch never
+  retries without its proxy; the quota 429 body read is capped at 1 MiB; `ARTEX_RUNNER_TOKEN` and
+  `ARTEX_GHIDRA_API_KEY` are scrubbed from the environment; web search runs behind ARTEX's panic
+  guard. See the [Norma review](norma-review-2026-12.md#what-artex-can-do-now) for what still needs
+  a Norma change.
+- **Repository root tidied** (`701318f4`): see [Repository layout](../reference/fork-vs-upstream.md#repository-layout).
+
 ## Not changed
 
 Some findings of the review are design decisions or need larger work:

@@ -67,7 +67,7 @@
   - planner 没有调用 `SetRunTimeout`（`server/task_llm.go:929`），单轮 planner 既没有时间上限也没有轮数上限。
 - **后果**：一个"找漏洞"类的目标永远不会被判定为完成。planner 至少每 600 秒醒一次并派发 worker，循环不会结束，持续消耗你的 Claude 订阅窗口（fork 会在 90% 时暂停等待重置，然后**继续跑**），对目标的请求也会一直持续。
 - **处理**：每个任务都设 `timeout_seconds`；在 `.env` 里设置 `ARTEX_TASK_BUDGET_TOKENS`、`_TURNS`，给 planner agent 设 `max_turns`。
-- **状态**：**部分修复**。`.env.example` 现在自带运行预算：每个任务 2000 次 LLM 调用、1.5 亿 token，每次 worker 运行 150 次、1500 万 token（`dacd1d72`）；planner agent 的 `run_seconds`（默认 1200 秒）现在限制每一轮 planner（`cecddd12`）。遗留：任务的 `timeout_seconds` 仍默认为 0（没有截止时间）；已有的 `.env` 不会自动加上预算。
+- **状态**：**已修复**。`.env.example` 现在自带运行预算：每个任务 2000 次 LLM 调用、1.5 亿 token，每次 worker 运行 150 次、1500 万 token（`dacd1d72`）；planner agent 的 `run_seconds`（默认 1200 秒）现在限制每一轮 planner（`cecddd12`）。第二轮新增 `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS`（`.env.example` 中为 4 小时）：没有指定超时的任务都会得到这个截止时间；操作者仍可明确要求不设截止时间，agent 不行（`0967ba6d`）。已有的 `.env` 不会自动加上这些值。
 
 #### H3. 用订阅 OAuth 跑自动化渗透的账号和合规风险（fork 设计层面，不是代码缺陷）
 - fork 自己的文档（[bridge 指南](../claude-oauth/index.zh.md)、README）已经提示：Anthropic 的条款要求 Agent SDK 开发者使用 API key，并限制通过订阅凭据转发请求。
@@ -86,14 +86,14 @@
   2. 被注入的 agent 用 WebFetch 访问 `127.0.0.1:8788`（无认证的录制代理，见 L1），进而访问任意地址，或者直接打 `127.0.0.1:8787` 面板 API、Postgres、runner、云上的 metadata 服务。
   3. [沙箱](sandbox.md)文档里"没有任何 scope 能打开 loopback"的说法只对 runner 侧成立。
 - **处理**：永远不要把 loopback、link-local、172.16/12 这类覆盖 Docker 网段的大 CIDR 加进 scope。代码层面应该把 `neverCIDRs` 也加到 `SandboxEgressPolicy` 里，并在添加 scope 时拒绝这些前缀。
-- **状态**：**已修复**（`75a5d5c7`、`98bd217e`）。面板侧工具现在有硬性禁止列表：无论 scope 怎么写，都拒绝 loopback、`0.0.0.0/8`、link-local 和 metadata 地址、NAT64 / 6to4 / Teredo 形式，以及面板自己接口所在的网络。task 和 company 的 scope 接口对宽于 `/8`（IPv4）或 `/16`（IPv6）、或与禁止列表重叠的前缀返回 `400`。遗留：面板没有接入的 Docker bridge 网络的网关不在禁止列表里。
+- **状态**：**已修复**（`75a5d5c7`、`98bd217e`）。面板侧工具现在有硬性禁止列表：无论 scope 怎么写，都拒绝 loopback、`0.0.0.0/8`、link-local 和 metadata 地址、NAT64 / 6to4 / Teredo 形式，以及面板自己接口所在的网络。task 和 company 的 scope 接口对宽于 `/8`（IPv4）或 `/16`（IPv6）、或与禁止列表重叠的前缀返回 `400`。第二轮把面板自身的网关、Docker 宿主机（`host.docker.internal` 等）和 `172.17.0.1` 也加入了禁止列表（`6fa1f110`）。遗留：面板没有接入的 Docker bridge 网络的网关。
 
 #### M2. CONNECT 和 SOCKS 隧道不校验 SNI 和 Host，可借共享 CDN 打到越界站点（上游）
 - **代码位置**：`sandbox/proxy.go:206+`。策略只检查 CONNECT 请求里的 authority，固定解析出的 IP 后就原样转发字节。
 - **攻击路径**：先 `CONNECT in-scope.example:443`（解析到 Cloudflare、Akamai 等共享边缘 IP），再在隧道里发 `SNI/Host = out-of-scope.com`，CDN 会把请求路由给越界客户。CONNECT 也不限制端口。
 - **为什么重要**：对漏洞赏金来说这是**项目规则和法律风险**，而且 prompt injection 可以有意触发它。
 - **处理**：尽量开启流量捕获（MITM），让内层请求被重新检查；代码层面应该解析 ClientHello，校验 SNI 与 authority 一致。另外要知道：domain 类型的 scope 等于信任目标自己的 DNS 解析结果。
-- **状态**：**已修复**（`800749b2`），有文档说明的限制。出网代理放行 `CONNECT` 或 SOCKS5 目标后，会读取客户端发出的第一段数据：TLS ClientHello 的 SNI 或 HTTP/1 的 `Host`。这个名字既不是目标本身、也不在 scope 内时关闭隧道（`deny_sni_mismatch` / `deny_host_mismatch`）。限制：TLS 内部的 `Host`、明文长连接隧道上的后续请求、h2c prior-knowledge 都不检查，详见[沙箱](sandbox.md)。domain 类型的 scope 仍然信任目标的 DNS 解析结果。
+- **状态**：**已修复**（`800749b2`），有文档说明的限制。出网代理放行 `CONNECT` 或 SOCKS5 目标后，会读取客户端发出的第一段数据：TLS ClientHello 的 SNI 或 HTTP/1 的 `Host`。这个名字既不是目标本身、也不在 scope 内时关闭隧道（`deny_sni_mismatch` / `deny_host_mismatch`）。第二轮发现：开启捕获时，录制代理把被拦截隧道里的每个请求都直接转发，不做范围检查；TLS 里发出的绝对 `http://` URL 还会由面板直接拨号（可以访问到面板的 loopback）。现在走策略路由的隧道里每个内层请求都会按任务 scope 检查，绝对 URL 改走出网代理，worker 的隧道不再透传（`e200db26`）。详见[沙箱](sandbox.md)。domain 类型的 scope 仍然信任目标的 DNS 解析结果。
 
 #### M3. 共享浏览器的 Chromium 以 `--no-sandbox` 运行在面板容器内（上游，可选功能，默认关闭，已复核）
 - **代码位置**：`server/sharedbrowser.go:337`。功能开关是 `ARTEX_SHARED_BROWSER`，默认关闭（`sharedbrowser.go:39`）。另外 `skills/api-recon/scripts/runtime_harvest.js:97` 也用了 `--no-sandbox --ignore-certificate-errors`，但这个脚本在 worker 沙箱里跑，影响较小。
@@ -168,7 +168,7 @@
 | L14 | 不是图片形式的工具结果（例如截图的 base64）会被序列化成 JSON 文本发给模型，大量浪费额度，模型也看不到图片（fork） | `agent/claude_bridge_history.go:124-138` | 丢弃图片或改成以图片内容传递 | **已修复**（`ad3f8be7`）：非文本内容块换成简短的占位文本 |
 | L15 | bridge 进程小问题（fork）：`cmd.Wait()` 和读 stderr 的 goroutine 有竞争，可能丢掉崩溃原因；事件行没有长度上限；`ensure()` 持锁最长等 30 秒；进程被 kill 后 `claude` 子进程可能成为孤儿 | `agent/claude_bridge_process.go:317-413,676` | 等 stderr 读完再 Wait；用 Setpgid 杀掉整个进程组 | **已修复**（`6cbc60fa`、`c935374a`）：sidecar 运行在独立进程组，kill 时连同 CLI 进程一起结束；事件行双向上限 64 MiB；退出时保留最后几行 stderr；sidecar 启动慢不再阻塞其它会话 |
 | L16 | worker 领取任务出错时错误被吞掉：数据库故障看起来就像"没有工作可做" | `server/engine.go:2131` | 记录日志 | **已修复**（`50978817`）：领取任务时的数据库错误和调度器状态写入错误都会记入日志 |
-| L17 | Auto agent 默认绑定了会修改平台的工具（`create_mcp`、`create_custom_tool` 等） | `server/orchestration.go:1205` | 不需要的话解绑 | **未修改**：默认绑定没有变，不需要的话在 agent 设置里自行解绑 |
+| L17 | Auto agent 默认绑定了会修改平台的工具（`create_mcp`、`create_custom_tool` 等） | `server/orchestration.go:1205` | 不需要的话解绑 | **已修复**（`f7e3d373`）：新安装不再默认绑定这 6 个持久化工具；已有的绑定保持不变，需要时在 系统 → 工具 里绑定 |
 
 ### Info / 已验证安全的部分
 
@@ -231,8 +231,8 @@
 
 ## 5. 未覆盖或待验证
 
-- 外部 Norma 库（agent 主循环）没有审查。
-- 没有动态测试，也没跑 govulncheck；`next 16.4.6`、`react-markdown 10.1.0` 的已知漏洞没有逐一核对。
-- 没核实 `traffic/` 对未拦截的 CONNECT 隧道是否会重新检查（这决定 M2 在开启捕获后还剩多少风险）。
+- 外部 Norma 库（agent 主循环）后来单独做了审查，见 [Norma 审查](norma-review-2026-12.zh.md)。
+- 后来已验证：完整的 Go 测试、`-race`、root 隔离测试和 govulncheck 在 CI 中通过；本地部署做过冒烟测试（启动时的隔离自检、首次设置与登录、Host 与 Content-Type 防护、CSP、录制代理拒绝外部客户端、重置密码）。`next 16.4.6`、`react-markdown 10.1.0` 的已知漏洞仍未逐一核对。
+- `traffic/` 是否重新检查隧道：第二轮已核实——不会，并已修复（见 M2）。
 - 没核实 L2 在 Docker 端口转发下，所有客户端是否都显示为同一个 IP。
 - 没覆盖 Kubernetes 后端，也没核实面板的数据库工具能否跨任务读取数据。

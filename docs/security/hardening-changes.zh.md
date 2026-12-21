@@ -61,6 +61,30 @@
 - **planner 每轮超时**（`cecddd12`）。planner agent 的 `run_seconds`（默认 1200 秒）现在和 worker 一样，限制每一轮 planner 的时长。
 - **调度器开销**（`0919d2ec`）。没有能触发的 trigger 时，不再每五秒加载一次工具调用的完整内容。
 
+## 第二轮
+
+第二轮跟进了 [Norma 审查](norma-review-2026-12.zh.md)和审查报告里的遗留项。
+
+### 升级时检查这些（第二轮）
+
+| 改动 | 你可能会注意到 | 怎么做 |
+|---|---|---|
+| 仓库布局 | Dockerfile 在 `docker/`，Compose 叠加文件在 `deploy/compose/`，运维脚本在 `scripts/` | 改用 `scripts/update.sh`、`-f deploy/compose/desktop.yml` 等，见[本分支与上游的差异](../reference/fork-vs-upstream.zh.md#仓库布局) |
+| 默认任务截止时间 | 没有指定超时的任务会用 `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS`（`.env.example` 中为 4 小时） | 需要更长时间就填超时；在表单里填 0 或负数表示不设截止时间 |
+| 持久化工具默认不绑定 | 新安装上 Auto agent 不能创建技能、自定义工具或 MCP 服务器 | 需要时在 系统 → 工具 里绑定 |
+| 隧道内层检查 | 开启捕获时，worker 隧道里发往 scope 以外主机的请求返回 `403`（面板日志里是 `deny_inner_host_mismatch`）；worker 隧道不再不经录制地透传 | 如果该主机确实在范围内，把它加入 scope |
+| 只能调用已提供的工具 | 调用模型本轮没有被提供的工具会被拒绝 | 不需要处理；收尾阶段和技能门控工具本来就应如此 |
+| 有歧义的工具输入 | JSON 里重复出现某个键（或仅大小写不同）的工具调用会被拒绝 | 不需要处理 |
+
+### 改动
+
+- **录制代理检查隧道里的每个请求**（`e200db26`）。开启捕获时，录制代理把被拦截隧道里的每个请求都发往 CONNECT 目标的连接，不管 `Host` 或 `:authority` 是什么；TLS 里发出的绝对 `http://` URL 还会由面板直接拨号，沙箱 worker 因此能访问到面板的 loopback。worker 还能故意让某个主机进入不录制的透传。现在走策略路由的连接里每个请求都会按任务 scope 检查，绝对 URL 改走出网代理，worker 的隧道一律拦截。
+- **默认任务截止时间**（`0967ba6d`）：通过 API、表单和 `spawn_task` 创建且没有指定超时的任务都使用 `ARTEX_DEFAULT_TASK_TIMEOUT_SECONDS`。操作者可以要求不设截止时间，agent 不行。
+- **持久化工具默认不绑定**（`f7e3d373`）：新安装不再把 `create_skill`、`create_custom_tool`、`create_mcp` 及对应的 `update_*` 绑定给 Auto agent。
+- **面板网关加入禁止列表**（`6fa1f110`）：面板的默认网关、Docker 宿主机（`host.docker.internal`、`gateway.docker.internal`、`host.containers.internal`）和 `172.17.0.1`。
+- **ARTEX 侧的 Norma 缓解措施**（`499961a5`、`d34ee519`、`cfdc5970`、`20b0d03d`、`941cc64c`）：拒绝调用模型本轮没有被提供的工具（收尾阶段和延迟加载工具）；审批风险分数按工具的方式解码输入，有歧义的键直接拒绝；WebFetch 不再绕过代理重试；配额 429 响应体最多读取 1 MiB；`ARTEX_RUNNER_TOKEN` 和 `ARTEX_GHIDRA_API_KEY` 从环境中清理；网页搜索套上 ARTEX 的 panic 保护。还需要 Norma 修改的部分见 [Norma 审查](norma-review-2026-12.zh.md)。
+- **整理仓库根目录**（`701318f4`）：见[仓库布局](../reference/fork-vs-upstream.zh.md#仓库布局)。
+
 ## 未修改
 
 审查中有些发现属于设计决定，或需要更大的改造：
