@@ -752,6 +752,11 @@ func isRetryableStreamError(err error) bool {
 	if isQuotaExhaustedError(err) || llmpolicy.IsThinkingCompatibilityRetried(err) {
 		return false
 	}
+	// A claude-oauth refusal with the refusal fallback off would only be refused
+	// again on the same account.
+	if agent.IsTerminalClaudeRefusal(err) {
+		return false
+	}
 	s := strings.ToLower(err.Error())
 	if strings.Contains(s, "too long") || strings.Contains(s, "context length") ||
 		strings.Contains(s, "context_length") || strings.Contains(s, "maximum context") ||

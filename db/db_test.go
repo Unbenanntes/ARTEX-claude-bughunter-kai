@@ -142,7 +142,7 @@ func TestApplySessionTimeoutDefaultsKeepsDSNValues(t *testing.T) {
 	}
 	empty := map[string]string{}
 	applySessionTimeoutDefaults(empty)
-	if empty["lock_timeout"] != "60s" || empty["idle_in_transaction_session_timeout"] != "5min" {
+	if empty["lock_timeout"] != "5min" || empty["idle_in_transaction_session_timeout"] != "5min" {
 		t.Fatalf("defaults not applied: %v", empty)
 	}
 }
@@ -169,8 +169,8 @@ func TestOpenAppliesSessionTimeouts(t *testing.T) {
 		if err := c.QueryRowContext(ctx, `SELECT current_setting('lock_timeout'), current_setting('idle_in_transaction_session_timeout')`).Scan(&lock, &idle); err != nil {
 			t.Fatal(err)
 		}
-		if lock != "1min" || idle != "5min" {
-			t.Fatalf("session lock_timeout=%q idle_in_transaction_session_timeout=%q, want 1min/5min", lock, idle)
+		if lock != "5min" || idle != "5min" {
+			t.Fatalf("session lock_timeout=%q idle_in_transaction_session_timeout=%q, want 5min/5min", lock, idle)
 		}
 	}
 	for _, c := range conns {

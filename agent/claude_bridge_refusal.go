@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -67,10 +68,29 @@ type bridgeDemotion struct {
 	last               time.Time // last call that ran on it; only for pruning
 }
 
+// IsTerminalClaudeRefusal reports whether err is a claude-oauth refusal that no
+// retry layer should reissue. With the refusal fallback off, the same request
+// on the same model and account would only be refused again, and repeated
+// refusals are exactly what an operator protecting a subscription account
+// wants to avoid; with it on, a retry is how the call reaches the fallback
+// model, so it stays retryable. The text check covers errors that crossed a
+// layer which kept only the message.
+func IsTerminalClaudeRefusal(err error) bool {
+	if err == nil || claudeRefusalFallbackEnabled() {
+		return false
+	}
+	var re *bridgeRefusalError
+	if errors.As(err, &re) {
+		return true
+	}
+	return strings.Contains(err.Error(), "claude-oauth: refusal: ")
+}
+
 // bridgeRefusalError is a turn the model refused. Its text carries no HTTP
-// status, so the task router's same-provider retry and the worker's
-// model_error rerun treat it as transient and reissue the call (both are
-// bounded), and the reissued call runs on the fallback model. note says what
+// status. With the fallback on, the task router's same-provider retry and the
+// worker's model_error rerun reissue the call (both are bounded) and the
+// reissued call runs on the fallback model; with it off, IsTerminalClaudeRefusal
+// makes both layers give up at once. note says what
 // the provider did about it.
 type bridgeRefusalError struct {
 	category string

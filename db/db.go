@@ -55,7 +55,9 @@ const maxOpenConns = 32
 //     and block every writer of those rows indefinitely. No code path keeps a
 //     transaction idle across slow work (LLM calls, network I/O).
 //   - lock_timeout turns an unbounded lock wait behind such a transaction into
-//     an error after a minute instead of a hung planner/worker/HTTP request.
+//     an error after five minutes instead of a hung planner/worker/HTTP
+//     request. It is generous because archive restores hold LOCK TABLE on
+//     assets for their whole run, and ordinary writers queue behind them.
 //     The one legitimately long wait, the startup schema/migration advisory
 //     lock (another instance migrating, or an archive snapshot holding the
 //     coordination lock), runs with lock_timeout disabled on its dedicated
@@ -66,7 +68,7 @@ const maxOpenConns = 32
 // minutes.
 var sessionTimeoutDefaults = []struct{ name, value string }{
 	{"idle_in_transaction_session_timeout", "5min"},
-	{"lock_timeout", "60s"},
+	{"lock_timeout", "5min"},
 }
 
 // applySessionTimeoutDefaults adds sessionTimeoutDefaults to params, keeping
@@ -144,6 +146,12 @@ func withSchemaMigrationLock(ctx context.Context, sqlDB *sql.DB, action func(*sq
 // mutually exclusive with startup DDL while allowing ordinary runtime queries
 // to continue normally.
 func coordinateWithSchemaMigration(tx *sql.Tx) error {
+	// An archive transaction may queue behind another archive transaction or a
+	// startup migration for longer than the pool's lock_timeout; waiting is the
+	// intended behaviour here, so lift the bound for this transaction only.
+	if _, err := tx.Exec(`SET LOCAL lock_timeout = 0`); err != nil {
+		return fmt.Errorf("coordinate with schema migration: %w", err)
+	}
 	if _, err := tx.Exec(`SELECT pg_advisory_xact_lock($1)`, schemaMigrationLockKey); err != nil {
 		return fmt.Errorf("coordinate with schema migration: %w", err)
 	}

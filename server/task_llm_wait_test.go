@@ -155,13 +155,15 @@ func (p *refusingProvider) Complete(ctx context.Context, req llm.CompletionReque
 }
 
 // A claude-oauth refusal the bridge returns (design doc 7.1) is pinned and has
-// no HTTP status, in the wording agent.bridgeRefusalError produces. The task
-// router retries it on the same provider while nothing is committed (only the
+// no HTTP status, in the wording agent.bridgeRefusalError produces. With the
+// refusal fallback on (ARTEX_CLAUDE_REFUSAL_FALLBACK=1) the task router retries it on the same provider while nothing is committed (only the
 // refused reply's message_start went out), which is how the call reaches the
 // fallback model; once output is committed it passes it through untouched, as
 // an error the worker's model_error rerun retries. The chain never moves.
+// With the fallback off (the default) neither layer retries it; see
+// TestClaudeRefusalIsNotRetriedWithFallbackOff.
 func TestTaskLLMRetriesClaudeRefusal(t *testing.T) {
-	t.Parallel()
+	t.Setenv("ARTEX_CLAUDE_REFUSAL_FALLBACK", "1")
 	refusal := pinnedTestErr{errors.New("claude-oauth: refusal: the model's safeguards stopped this turn (stop_reason refusal, category cyber) (the conversation continues on claude-opus-5)")}
 	if !isRetryableStreamError(refusal) || isQuotaExhaustedError(refusal) {
 		t.Fatal("a refusal must read as a transient, non-quota failure")

@@ -163,7 +163,7 @@ func taskDTO(t *Task, status string) TaskDTO {
 		Pinned:              lifecycle.PinnedAt > 0,
 		PinnedAt:            completedRFC(lifecycle.PinnedAt),
 		Description:         t.Description,
-		Goal:                t.Goal,
+		Goal:                t.CurrentGoal(),
 		Status:              status,
 		CreatedAt:           rfc3339(time.Unix(t.CreatedAt, 0)),
 		CreatedUnix:         t.CreatedAt,
@@ -185,7 +185,7 @@ func taskDTO(t *Task, status string) TaskDTO {
 		TaskMode:            t.TaskMode,
 		CoverageProfile:     t.CoverageProfile,
 		CoverageRiskClasses: t.CoverageRiskClasses,
-		PlanQuietMode:       t.PlanQuietMode,
+		PlanQuietMode:       t.QuietModeEnabled(),
 		TargetGate:          t.targetGate.Load(),
 		Turbo:               t.turbo.Load(),
 	}
