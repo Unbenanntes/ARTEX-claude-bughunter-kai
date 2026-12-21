@@ -428,17 +428,19 @@ func formatSandboxExecResult(resp sandbox.ExecResponse, tc *actool.ToolContext) 
 // SandboxEgressPolicy is the task's sandbox.EgressPolicy for ctx, the one
 // WebFetch enforces in ARTEX_SANDBOX=required mode: the scope domains and CIDRs
 // of the run, or, when they do not parse or the run carries none, a policy that
-// allows nothing.
+// allows nothing. Its Never is sandbox.PanelNeverPrefixes: the tools that use
+// it dial from the panel, so no scope opens loopback, metadata, link-local or
+// the panel's own networks.
 func SandboxEgressPolicy(ctx context.Context) *sandbox.EgressPolicy {
 	info, _ := SandboxRunInfoFromContext(ctx)
-	pol, err := sandbox.NewEgressPolicy(info.TaskID, info.ScopeDomains, info.ScopeCIDRs, nil)
+	pol, err := sandbox.NewPanelEgressPolicy(info.TaskID, info.ScopeDomains, info.ScopeCIDRs)
 	if err != nil {
-		pol, _ = sandbox.NewEgressPolicy(info.TaskID, nil, nil, nil)
+		pol, _ = sandbox.NewPanelEgressPolicy(info.TaskID, nil, nil)
 	} else if err := pol.SetDeny(info.DenyRules); err != nil {
 		// A block rule that cannot be parsed must not widen egress: an empty
 		// policy allows nothing. Reload stays wired, so a corrected scope or
 		// rule set is picked up without a new run.
-		pol, _ = sandbox.NewEgressPolicy(info.TaskID, nil, nil, nil)
+		pol, _ = sandbox.NewPanelEgressPolicy(info.TaskID, nil, nil)
 	}
 	if info.RefreshScope != nil || info.ResolveScope != nil || info.ResolveDeny != nil {
 		pol.Reload = func(ctx context.Context) (*sandbox.EgressPolicy, error) {
@@ -446,6 +448,8 @@ func SandboxEgressPolicy(ctx context.Context) *sandbox.EgressPolicy {
 			if err != nil {
 				return nil, err
 			}
+			// The panel never-list of pol is appended to the refreshed
+			// policy by EgressPolicy.current, so it is not rebuilt here.
 			current, err := sandbox.NewEgressPolicy(fresh.TaskID, fresh.ScopeDomains, fresh.ScopeCIDRs, nil)
 			if err != nil {
 				return nil, err

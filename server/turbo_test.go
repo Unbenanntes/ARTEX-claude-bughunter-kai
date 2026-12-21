@@ -19,7 +19,7 @@ import (
 	"github.com/Autumn-27/artex/sandbox"
 )
 
-// M. POST /api/tasks takes turbo; omitted means on. It never changes the gate.
+// M. POST /api/tasks takes turbo; omitted means off. It never changes the gate.
 func TestCreateTaskAcceptsTurbo(t *testing.T) {
 	g := newGateServer(t)
 	for _, tc := range []struct {
@@ -28,7 +28,7 @@ func TestCreateTaskAcceptsTurbo(t *testing.T) {
 	}{
 		{`,"turbo":true`, true},
 		{`,"turbo":false`, false},
-		{``, true},
+		{``, false},
 	} {
 		code, body := g.do(t, "POST", "/api/tasks", `{"description":"turbo create","goal":"`+gateTestGoal+`"`+tc.field+`}`)
 		id, _ := body["id"].(string)
@@ -410,7 +410,7 @@ func TestConversationTurboHTTPAndSpawnInheritance(t *testing.T) {
 		t.Fatal("ConversationTurbo still false after PATCH true")
 	}
 
-	// spawn_task inherits caller Turbo setting (defaulting to true when unspecified).
+	// spawn_task inherits caller Turbo setting (defaulting to false when unspecified).
 	turboOnTask := g.newTask(t, db.TaskCreateOptions{Turbo: true})
 	turboOffTask := g.newTask(t, db.TaskCreateOptions{Turbo: false})
 	for _, tc := range []struct {
@@ -426,7 +426,7 @@ func TestConversationTurboHTTPAndSpawnInheritance(t *testing.T) {
 		{"turbo-off conversation", intercept.WithTargetScope(context.Background(), intercept.TargetScope{
 			ConversationID: convOffID, Turbo: func() bool { return g.m.pg.ConversationTurbo(convOffID) },
 		}), false},
-		{"no scope defaults true", context.Background(), true},
+		{"no scope defaults false", context.Background(), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in, _ := json.Marshal(map[string]any{"description": "spawn " + tc.name, "goal": gateTestGoal})

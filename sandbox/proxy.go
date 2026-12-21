@@ -260,8 +260,15 @@ func (p *EgressProxy) handleConnect(w http.ResponseWriter, r *http.Request) {
 	defer clientConn.Close()
 
 	_, _ = io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n")
-	n := relayBidirectional(clientConn, buf, up)
-	pol.logDecision(host, port, addr.String(), p.proto("https-connect"), "allow", n)
+	// The policy checked the CONNECT target only: the name the client then
+	// sends (TLS SNI, HTTP Host) must match it or be allowed itself. On the
+	// chained leg the bytes go to the recording proxy, which routes each
+	// request it reads back through the direct leg, where this check runs
+	// again on its CONNECT.
+	n, ok := relayCheckedTunnel(pol, clientConn, buf, up, host, port, addr, p.proto("https-connect"))
+	if ok {
+		pol.logDecision(host, port, addr.String(), p.proto("https-connect"), "allow", n)
+	}
 }
 
 func (p *EgressProxy) handlePlainHTTP(w http.ResponseWriter, r *http.Request) {
@@ -451,8 +458,12 @@ func (p *EgressProxy) handleSOCKS5Conn(ctx context.Context, c net.Conn) {
 
 	_ = c.SetDeadline(time.Time{})
 	_, _ = c.Write([]byte{0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0})
-	n := relayBidirectional(c, br, up)
-	pol.logDecision(host, port, addr.String(), p.proto("socks5"), "allow", n)
+	// As for CONNECT: the name in the client's first bytes must match the
+	// SOCKS5 target or be allowed itself.
+	n, ok := relayCheckedTunnel(pol, c, br, up, host, port, addr, p.proto("socks5"))
+	if ok {
+		pol.logDecision(host, port, addr.String(), p.proto("socks5"), "allow", n)
+	}
 }
 
 func relayBidirectional(client net.Conn, clientBuf io.Reader, upstream net.Conn) int64 {
