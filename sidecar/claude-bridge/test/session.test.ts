@@ -7,7 +7,7 @@ import { scrub } from "../src/errors.js";
 import { modelEntries } from "../src/models.js";
 import { CLI_BUILTIN_TOOLS, ToolNameMap } from "../src/names.js";
 import type { HostTool } from "../src/protocol.js";
-import { rateLimitInfo, SERVER_TIMEOUT_MS } from "../src/session.js";
+import { MAX_HELD_RESPONSES, rateLimitInfo, SERVER_TIMEOUT_MS } from "../src/session.js";
 import { LineSplitter } from "../src/util.js";
 import {
   assistantError,
@@ -311,14 +311,37 @@ describe("foreign tool calls", () => {
     assert.ok(!h.streamEvents("t1").some((e) => e.type === "content_block_start"), "the foreign block never reaches the host");
   });
 
-  it("desyncs on an unregistered name under the artex prefix", async () => {
+  for (const [label, name] of [
+    ["a lower-case built-in name", "bash"],
+    ["another MCP server's tool", "mcp__other__lookup"],
+    ["a nameless call", ""],
+  ] as const) {
+    it(`desyncs on ${label}`, async () => {
+      const h = new Harness();
+      await h.send(openCmd("s1", "t1"));
+      const q = await h.query();
+      q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", name));
+      assert.equal((await h.waitEvent("turn_error")).error.kind, "desync");
+      assert.ok(!h.streamEvents("t1").some((e) => e.type === "content_block_start"));
+    });
+  }
+
+  it("desyncs on a name the CLI itself offers outside the host tools", async () => {
     const h = new Harness();
     await h.send(openCmd("s1", "t1"));
     const q = await h.query();
-    q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", "mcp__artex__not_offered"));
+    q.emit({ type: "system", subtype: "init", tools: ["mcp__artex__lookup_city", "SomethingNew"], model: "m", session_id: "x", uuid: "u" } as unknown as SDKMessage);
+    q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", "SomethingNew"));
     assert.equal((await h.waitEvent("turn_error")).error.kind, "desync");
   });
 
+  it("desyncs on any tool call in a session that serves no tools", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1", []));
+    const q = await h.query();
+    q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", "lookup_city"));
+    assert.equal((await h.waitEvent("turn_error")).error.kind, "desync");
+  });
   it("desyncs on a server-side tool block", async () => {
     const h = new Harness();
     await h.send(openCmd("s1", "t1"));
@@ -345,6 +368,134 @@ describe("foreign tool calls", () => {
     assert.equal(init.model, "claude-opus-5-5");
     assert.ok(h.logs.some((l) => l.includes("not host tools") && l.includes("Bash")));
   });
+});
+
+describe("calls to tools the session does not serve", () => {
+  const unavailable = "<tool_use_error>Error: No such tool available: lookup_city</tool_use_error>";
+
+  it("keeps the session when the model calls a bare host name, holding what the CLI runs ahead", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1"));
+    const q = await h.query();
+    q.emit(messageStart("msg_1"), ...textBlock(0, "checking"), toolStart(1, "toolu_X", "lookup_city"), ...toolArgs(1, { city: "Oslo" }), ...messageEnd("tool_use"));
+    const done = await h.waitEvent("turn_done");
+    assert.deepEqual(done.tool_use_ids, ["toolu_X"]);
+    const start = h.streamEvents("t1").find((e) => e.type === "content_block_start" && (e.content_block as { type: string }).type === "tool_use") as { content_block: { name: string } };
+    assert.equal(start.content_block.name, "unavailable__lookup_city", "the host gets a name it cannot run");
+    // The CLI answers the call itself and asks the model again before the host continues.
+    q.emit(toolResultFrame("toolu_X", unavailable, true), ...textTurn("msg_2", "sorry, retrying properly"));
+    await tick(30);
+    assert.equal(h.events.some((e) => e.type === "session_closed" || e.type === "turn_error"), false, "no desync");
+    assert.equal(h.events.filter((e) => e.type === "stream").length, h.streamEvents("t1").length, "nothing of the next response is sent before the host's turn");
+    await h.send({ type: "continue", session: "s1", turn: "t2", tool_results: [{ tool_use_id: "toolu_X", content: [{ type: "text", text: 'Error: unknown tool "unavailable__lookup_city"' }], is_error: true }] });
+    const done2 = await h.waitEvent("turn_done", (e) => e.turn === "t2");
+    assert.equal(done2.stop_reason, "end_turn");
+    const t2 = h.streamEvents("t2");
+    assert.equal(t2[0].type, "message_start");
+    assert.ok(t2.some((e) => e.type === "content_block_delta" && (e.delta as { text?: string }).text?.includes("retrying")));
+    assert.equal(q.prompts.length, 1, "the host's answer is not sent to the CLI");
+    assert.ok(h.logs.some((l) => l.includes("does not serve") && l.includes("No such tool available")));
+    // The session goes on as usual.
+    await h.send({ type: "continue", session: "s1", turn: "t3", prompt: [{ type: "text", text: "next" }] });
+    q.emit(resultMsg(), ...textTurn("msg_3", "ok"), resultMsg());
+    await h.waitEvent("turn_done", (e) => e.turn === "t3");
+    assert.equal(h.events.some((e) => e.type === "session_closed"), false);
+  });
+
+  it("replays a held response only once the host continues, then parks its host calls", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1"));
+    const q = await h.query();
+    q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", "mcp__artex__not_offered"), ...toolArgs(0, {}), ...messageEnd("tool_use"));
+    await h.waitEvent("turn_done");
+    assert.equal((h.streamEvents("t1").find((e) => e.type === "content_block_start") as { content_block: { name: string } }).content_block.name, "unavailable__mcp__artex__not_offered");
+    // The CLI runs ahead: error result, then a response that calls a host tool, whose handler fires at once.
+    q.emit(toolResultFrame("toolu_X", "<tool_use_error>Error: No such tool available: mcp__artex__not_offered</tool_use_error>", true));
+    q.emit(messageStart("msg_2"), toolStart(0, "toolu_A", "mcp__artex__lookup_city"), ...toolArgs(0, { city: "Lima" }), ...messageEnd("tool_use"));
+    let settled = false;
+    const call = q.callTool("lookup_city", { city: "Lima" }, "toolu_A").then((r) => {
+      settled = true;
+      return r;
+    });
+    await tick(30);
+    assert.equal(h.events.some((e) => e.type === "session_closed"), false, "the early handler waits instead of desyncing");
+    await h.send({ type: "continue", session: "s1", turn: "t2", tool_results: [{ tool_use_id: "toolu_X", content: [{ type: "text", text: "unknown tool" }], is_error: true }] });
+    const done2 = await h.waitEvent("turn_done", (e) => e.turn === "t2");
+    assert.deepEqual(done2.tool_use_ids, ["toolu_A"]);
+    await tick(20);
+    assert.equal(settled, false, "the handler is parked for the host");
+    await h.send({ type: "continue", session: "s1", turn: "t3", tool_results: [{ tool_use_id: "toolu_A", content: [{ type: "text", text: "LIM-2" }] }] });
+    assert.deepEqual((await call).content, [{ type: "text", text: "LIM-2" }]);
+    q.emit(toolResultFrame("toolu_A", "LIM-2"), ...textTurn("msg_3", "Lima is LIM-2"));
+    await h.waitEvent("turn_done", (e) => e.turn === "t3");
+    assert.equal(h.events.some((e) => e.type === "session_closed"), false);
+  });
+
+  it("answers host calls next to an unserved one and drops the host's answer for that one", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1"));
+    const q = await h.query();
+    q.emit(messageStart("msg_1"), toolStart(0, "toolu_A", "mcp__artex__lookup_city"), ...toolArgs(0, { city: "Oslo" }), toolStart(1, "toolu_X", "lookup_city"), ...toolArgs(1, { city: "Lima" }), ...messageEnd("tool_use"));
+    const done = await h.waitEvent("turn_done");
+    assert.deepEqual(done.tool_use_ids, ["toolu_A", "toolu_X"]);
+    const call = q.callTool("lookup_city", { city: "Oslo" }, "toolu_A");
+    q.emit(toolResultFrame("toolu_X", unavailable, true)); // while idle: the CLI waits for toolu_A
+    await tick(20);
+    assert.equal(h.events.some((e) => e.type === "session_closed"), false);
+    await h.send({
+      type: "continue",
+      session: "s1",
+      turn: "t2",
+      tool_results: [
+        { tool_use_id: "toolu_X", content: [{ type: "text", text: "unknown tool" }], is_error: true },
+        { tool_use_id: "toolu_A", content: [{ type: "text", text: "OSL-1" }] },
+      ],
+      prompt: [{ type: "text", text: "<reminder>todo</reminder>" }],
+    });
+    // The extra content goes with the last result the host actually supplies.
+    assert.deepEqual((await call).content, [
+      { type: "text", text: "OSL-1" },
+      { type: "text", text: "<reminder>todo</reminder>" },
+    ]);
+    q.emit(toolResultFrame("toolu_A", "OSL-1"), ...textTurn("msg_2", "done"));
+    await h.waitEvent("turn_done", (e) => e.turn === "t2");
+    assert.equal(h.events.some((e) => e.type === "session_closed"), false);
+  });
+
+  it("desyncs when user content comes with results the CLI already answered", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1"));
+    const q = await h.query();
+    q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", "lookup_city"), ...toolArgs(0, {}), ...messageEnd("tool_use"));
+    await h.waitEvent("turn_done");
+    await h.send({ type: "continue", session: "s1", turn: "t2", tool_results: [{ tool_use_id: "toolu_X", content: [{ type: "text", text: "unknown tool" }], is_error: true }], prompt: [{ type: "text", text: "<reminder>todo</reminder>" }] });
+    const err = await h.waitEvent("turn_error", (e) => e.turn === "t2");
+    assert.equal(err.error.kind, "desync");
+    await h.waitEvent("session_closed");
+  });
+
+  it("desyncs when the CLI's answer to an unserved call is not an error", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1"));
+    const q = await h.query();
+    q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", "lookup_city"), ...toolArgs(0, {}), ...messageEnd("tool_use"));
+    await h.waitEvent("turn_done");
+    q.emit(toolResultFrame("toolu_X", "OSL-1"));
+    const closed = await h.waitEvent("session_closed");
+    assert.match(closed.reason, /desync/);
+  });
+
+  it("desyncs when the CLI runs too far ahead of the host", async () => {
+    const h = new Harness();
+    await h.send(openCmd("s1", "t1"));
+    const q = await h.query();
+    q.emit(messageStart("msg_1"), toolStart(0, "toolu_X", "lookup_city"), ...toolArgs(0, {}), ...messageEnd("tool_use"));
+    await h.waitEvent("turn_done");
+    for (let i = 0; i <= MAX_HELD_RESPONSES; i++) q.emit(messageStart(`msg_ahead_${i}`));
+    const closed = await h.waitEvent("session_closed");
+    assert.match(closed.reason, /desync: .*ahead of the host/);
+  });
+
 });
 
 describe("refusals", () => {
