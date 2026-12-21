@@ -15,7 +15,7 @@ func TestValidateEnvRefusesReservedNames(t *testing.T) {
 			t.Errorf("ValidateEnv(%s) = %v", k, err)
 		}
 		// The panel drops them instead of sending a request the runner refuses.
-		if got := FilterPanelEnv([]string{k + "=x", "KEEP=1"}); len(got) != 1 || got["KEEP"] != "1" {
+		if got := FilterPanelEnv([]string{k + "=x", "TZ=1"}); len(got) != 1 || got["TZ"] != "1" {
 			t.Errorf("FilterPanelEnv kept %s: %v", k, got)
 		}
 	}
@@ -72,7 +72,7 @@ func TestFilterPanelEnvDropsCredentialNames(t *testing.T) {
 		"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "OPENAI_BASE_URL", "OPENAI_ORG_ID",
 		"CLAUDE_CODE_OAUTH_TOKEN", "GITHUB_TOKEN", "AWS_PROFILE", "PGSERVICE", "ARTEX_PG_DSN",
 	}
-	kept := []string{"LANG", "TERM", "TZ", "PYTHONUNBUFFERED", "TARGET_URL", "PASSAGE", "COMPASS_DIR", "KEEP"}
+	kept := []string{"LANG", "TERM", "TZ", "PYTHONUNBUFFERED", "LC_ALL", "LC_CTYPE", "NODE_USE_ENV_PROXY"}
 	var env []string
 	for _, k := range append(append([]string{}, dropped...), kept...) {
 		env = append(env, k+"=x")
@@ -91,5 +91,48 @@ func TestFilterPanelEnvDropsCredentialNames(t *testing.T) {
 	// The runner's contract is unchanged: an MCP profile may still set these.
 	if err := ValidateEnv(map[string]string{"OPENAI_BASE_URL": "http://llm.lab", "SENTRY_DSN": "x"}); err != nil {
 		t.Errorf("ValidateEnv refused a name outside the contract: %v", err)
+	}
+}
+
+// FilterPanelEnv is an allowlist: a variable the panel has no reason to pass
+// stays on the panel whatever its name, and the denylist still applies to the
+// allowlisted names.
+func TestFilterPanelEnvIsAllowlist(t *testing.T) {
+	env := []string{
+		// What the agent run's Bash env holds (agent.proxyEnvForTask, agent.taskEnv).
+		"HTTP_PROXY=http://u:p@127.0.0.1:8080", "https_proxy=http://u:p@127.0.0.1:8080", "ALL_PROXY=x", "all_proxy=x",
+		"NODE_USE_ENV_PROXY=1", "SSL_CERT_FILE=/data/traffic/_ca/ca.crt", "CURL_CA_BUNDLE=/c", "REQUESTS_CA_BUNDLE=/c",
+		"GIT_SSL_CAINFO=/c", "NODE_EXTRA_CA_CERTS=/c", "ARTEX_EXEC_TASK=42",
+		// Ordinary names outside the allowlist.
+		"TARGET_URL=x", "KEEP=1", "HOSTNAME=panel", "USER=artex", "SHELL=/bin/bash", "PWD=/opt/artex", "OLDPWD=/",
+		"JWT_KEY_FILE=/keys/jwt.key", "PRIVATE_KEY_PEM=x", "DB_HOST=postgres", "KUBECONFIG=/k", "DOCKER_HOST=unix:///x",
+		"node_use_env_proxy=1", "Lang=x", "LC_=x",
+		// Allowlisted shape, credential name: the denylist still drops it.
+		"LC_PASSWORD=x", "LC_API_TOKEN=x",
+		// Allowlisted.
+		"LANG=C.UTF-8", "LC_ALL=C.UTF-8", "TERM=xterm", "PAGER=cat", "DEBIAN_FRONTEND=noninteractive",
+	}
+	got := FilterPanelEnv(env)
+	want := map[string]string{"NODE_USE_ENV_PROXY": "1", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TERM": "xterm",
+		"PAGER": "cat", "DEBIAN_FRONTEND": "noninteractive"}
+	if len(got) != len(want) {
+		t.Fatalf("FilterPanelEnv = %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("FilterPanelEnv = %v, want %v", got, want)
+		}
+	}
+	// Every allowlisted name is one the runner accepts, so the panel never
+	// sends a request the runner refuses.
+	for k := range panelEnvAllowlist {
+		if err := ValidateEnv(map[string]string{k: "x"}); err != nil {
+			t.Errorf("allowlisted %s refused by the runner: %v", k, err)
+		}
+	}
+	// MCP profiles are validated by the runner's contract only, never by the
+	// panel allowlist.
+	if err := ValidateEnv(map[string]string{"TARGET_URL": "x", "SHODAN_HOST": "x", "OPENAI_BASE_URL": "http://llm.lab"}); err != nil {
+		t.Errorf("ValidateEnv refused an MCP profile name: %v", err)
 	}
 }

@@ -306,6 +306,9 @@ WHERE ` + whereSQL + ` ORDER BY e.ts ASC, e.rowid ASC LIMIT ?`
 		if err := rows.Scan(&r.id, &r.method, &tmpl, &r.rawURL, &r.status, &r.ctype, &r.reqHead, &r.reqBody, &r.respHead, &r.respBody); err != nil {
 			return ObjectFlowReport{}, err
 		}
+		if err := t.openHeads(r.id, &r.reqHead, &r.respHead); err != nil {
+			return ObjectFlowReport{}, err
+		}
 		r.method = strings.ToUpper(strings.TrimSpace(r.method))
 		if r.method == "" {
 			r.method = "GET"

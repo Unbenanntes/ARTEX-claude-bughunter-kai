@@ -47,9 +47,9 @@ func TestValidateEnvRejectsForbiddenPatternsAndOversizedValues(t *testing.T) {
 
 func TestFilterPanelEnvKeepsWorkerPythonBytecodeEnv(t *testing.T) {
 	got := FilterPanelEnv([]string{"PYTHONPYCACHEPREFIX=/workspace/c", "PYTHONDONTWRITEBYTECODE=", "PYTHONNOUSERSITE=",
-		"pythonpycacheprefix=/workspace/c", "PythonDontWriteBytecode=", "pythonnousersite=", "FOO=bar"})
-	if len(got) != 1 || got["FOO"] != "bar" {
-		t.Fatalf("panel env = %v, want only FOO", got)
+		"pythonpycacheprefix=/workspace/c", "PythonDontWriteBytecode=", "pythonnousersite=", "TZ=UTC"})
+	if len(got) != 1 || got["TZ"] != "UTC" {
+		t.Fatalf("panel env = %v, want only TZ", got)
 	}
 }
 

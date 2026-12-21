@@ -183,15 +183,49 @@ func isPanelSecretEnvName(name string) bool {
 	return false
 }
 
-// FilterPanelEnv strips forbidden variables from an ambient/session env slice before
-// sending additive env vars from the panel to the runner (the runner still validates strictly).
-// Besides the names the runner refuses, it drops credential-looking names
-// (isPanelSecretEnvName).
+// panelEnvAllowlist names the variables the panel may pass to a worker. The
+// panel's env for a worker command is the Bash environment of the agent run
+// (agent.proxyEnvForTask and agent.taskEnv, via ToolContext.Env): the proxy
+// and CA variables there name panel addresses and paths and are reserved (the
+// worker sets its own), ARTEX_EXEC_TASK is a panel-side kill-switch tag, and
+// what remains is NODE_USE_ENV_PROXY. The rest are presentation and
+// non-interactive defaults a command may legitimately be given; the worker's
+// base env (sandbox/kube.go workerBaseEnv) already sets LANG and TERM.
+var panelEnvAllowlist = map[string]bool{
+	"NODE_USE_ENV_PROXY": true, // Node 24+: honor the worker's HTTP(S)_PROXY
+	"LANG":               true, "LANGUAGE": true, "TZ": true,
+	"TERM": true, "COLORTERM": true, "NO_COLOR": true,
+	"PAGER": true, "GIT_PAGER": true, "SYSTEMD_PAGER": true,
+	"DEBIAN_FRONTEND": true, "GIT_TERMINAL_PROMPT": true,
+	"PYTHONUNBUFFERED": true, "PYTHONIOENCODING": true,
+}
+
+// panelEnvAllowed reports whether name is on the panel-to-worker allowlist:
+// panelEnvAllowlist, matched exactly, or a locale category (LC_*).
+func panelEnvAllowed(name string) bool {
+	if panelEnvAllowlist[name] {
+		return true
+	}
+	return strings.HasPrefix(name, "LC_") && len(name) > len("LC_")
+}
+
+// FilterPanelEnv selects, from an ambient/session env slice, the additive
+// variables the panel sends to the runner for a worker command. It is an
+// allowlist (panelEnvAllowed): anything else in the panel's process or session
+// environment stays on the panel whatever its name. The denylist stays as a
+// second layer, so an allowlisted name that the runner refuses
+// (IsForbiddenEnvName, isReservedEnvName) or that looks like a credential
+// (isPanelSecretEnvName) is still dropped, as are oversized or NUL-carrying
+// values. The runner's ValidateEnv is unchanged: MCP profiles set their own
+// env from the administrator's config and are checked there, not here.
 func FilterPanelEnv(kvs []string) map[string]string {
 	out := make(map[string]string)
 	for _, kv := range kvs {
 		k, v, ok := strings.Cut(kv, "=")
-		if !ok || !isValidEnvName(k) || IsForbiddenEnvName(k) || isReservedEnvName(k) || isPanelSecretEnvName(k) || len(v) > MaxEnvValueBytes || strings.IndexByte(v, 0) >= 0 {
+		if !ok || !panelEnvAllowed(k) {
+			continue
+		}
+		if !isValidEnvName(k) || IsForbiddenEnvName(k) || isReservedEnvName(k) || isPanelSecretEnvName(k) || len(v) > MaxEnvValueBytes || strings.IndexByte(v, 0) >= 0 {
 			continue
 		}
 		// Never override worker home variables from panel process env.

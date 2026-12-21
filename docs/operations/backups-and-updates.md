@@ -78,6 +78,36 @@ next to `jwt.key`). **A database backup without that key cannot restore those se
 `ARTEX_SECRET_KEY` (32 bytes, base64 or hex, e.g. `openssl rand -base64 32`). ARTEX refuses to start
 when the database holds encrypted secrets and no key is available.
 
+### Captured traffic at rest
+
+The request and response header blocks of captured traffic (`exchange_bodies.req_head` and
+`resp_head` in `data/traffic/_index/index.sqlite`, which carry the Cookie, Authorization and
+session headers of targets and test accounts) are sealed with AES-256-GCM under the **traffic
+store key**. That key is a random 32-byte value stored in the database as the secret setting
+`traffic_store_key`, itself sealed with `keys/secret.key`, so a secret key rotation re-seals it
+and nothing in the traffic store. Consequences:
+
+- **Restore `data/traffic/` together with the database dump it was captured under** (and the
+  secret key). A traffic directory restored beside another database, or after `traffic_store_key`
+  was deleted, cannot be read: the recorder logs `[traffic] disabled: captured-header encryption:
+  ...` and stays off rather than recording beside history it cannot open.
+- Captures recorded by earlier versions are plaintext. They stay readable, and after an upgrade a
+  background pass seals them (progress is kept in the store's `store_meta` table, so it resumes
+  after a restart). SQLite does not overwrite freed pages, so the old plaintext can linger in free
+  pages and the WAL until they are reused; *Delete all traffic* ends with a full compaction that
+  removes them.
+- The full-text index (`ex_fts`) does not carry the values of credential headers (Cookie,
+  Set-Cookie, Authorization, Proxy-Authorization, and headers named like token, secret, session,
+  api-key, auth, csrf): a trigram index can be read back into its text. Header names, the
+  Authorization scheme, cookie names, other header values and bodies stay searchable; searching
+  for a session token finds it in bodies and URLs, not in those headers.
+- **Bodies, URLs and stream payloads are not encrypted.** Inline bodies are scanned in SQL by the
+  passive analysers (signals, surface, object flow), spilled bodies are content-addressed files
+  shared between exchanges, and both feed the full-text index, so sealing them would cost
+  search and dedup. They can carry credentials (login forms, tokens in JSON): keep the data
+  directory on an encrypted volume. HAR exports and task archives hold headers and bodies in
+  clear by design (they are restored under the importer's key).
+
 Daily cron example (03:20, operator crontab):
 
 ```

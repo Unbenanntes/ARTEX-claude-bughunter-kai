@@ -643,9 +643,13 @@ VALUES(?,?,?,?,?,?,?,?,?,?,'')`,
 	if err := tx.QueryRow(`SELECT rowid FROM exchanges WHERE id=?`, ex.id).Scan(&rowid); err != nil {
 		return false, fmt.Errorf("fetching rowid: %w", err)
 	}
+	sealedReqHead, sealedRespHead, err := t.sealHeads(ex.id, ex.reqHead, ex.respHead)
+	if err != nil {
+		return false, err
+	}
 	if _, err := tx.Exec(`INSERT INTO exchange_bodies(id,req_head,req_body,req_blob,resp_head,resp_body,resp_blob)
 VALUES(?,?,?,?,?,?,?)`,
-		ex.id, ex.reqHead, reqB.inline, nullIfEmpty(reqB.hash), ex.respHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
+		ex.id, sealedReqHead, reqB.inline, nullIfEmpty(reqB.hash), sealedRespHead, respB.inline, nullIfEmpty(respB.hash)); err != nil {
 		return false, fmt.Errorf("writing body: %w", err)
 	}
 	for _, h := range []string{reqB.hash, respB.hash} {
@@ -657,7 +661,7 @@ VALUES(?,?,?,?,?,?,?)`,
 		}
 	}
 	if t.fts {
-		idx := strings.Join([]string{ex.rawURL, ex.reqHead, reqB.index, ex.respHead, respB.index}, "\n")
+		idx := strings.Join([]string{ex.rawURL, ftsHead(ex.reqHead), reqB.index, ftsHead(ex.respHead), respB.index}, "\n")
 		if _, err := tx.Exec(`INSERT INTO ex_fts(rowid,content) VALUES(?,?)`, rowid, idx); err != nil {
 			return false, fmt.Errorf("writing full-text index: %w", err)
 		}
@@ -846,6 +850,9 @@ func (t *Traffic) loadFullExchange(id, legacyPath string) (reqHead string, reqBo
 	var reqBlob, respBlob sql.NullString
 	err = t.db.QueryRow(`SELECT req_head,req_body,req_blob,resp_head,resp_body,resp_blob
 FROM exchange_bodies WHERE id=?`, id).Scan(&reqHead, &reqBody, &reqBlob, &respHead, &respBody, &respBlob)
+	if err == nil {
+		err = t.openHeads(id, &reqHead, &respHead)
+	}
 	if errors.Is(err, sql.ErrNoRows) && strings.TrimSpace(legacyPath) != "" {
 		rb, readErr := os.ReadFile(filepath.Join(t.dir, legacyPath, "request.http"))
 		if readErr != nil && !os.IsNotExist(readErr) {
