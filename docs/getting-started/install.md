@@ -27,7 +27,7 @@ ARTEX is self-hosted. The primary deployment method is Docker Compose, which bui
 ### 1. Clone and Configure `.env`
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+git clone https://github.com/Unbenanntes/ARTEX-claude-bughunter-kai.git
 cd ARTEX-claude-bughunter-kai
 [ -f .env ] || cp .env.example .env   # keeps an existing .env
 ```
@@ -101,7 +101,7 @@ curl -sS http://127.0.0.1:8787/api/health
 On native Linux hosts, `scripts/install.sh` automates `.env` creation, random secret generation, version stamping, and image builds:
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+git clone https://github.com/Unbenanntes/ARTEX-claude-bughunter-kai.git
 cd ARTEX-claude-bughunter-kai
 scripts/install.sh
 ```

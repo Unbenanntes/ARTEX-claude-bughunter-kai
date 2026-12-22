@@ -40,7 +40,7 @@ agent 循环所用的 [Norma](https://github.com/BaaRai/Norma) 库也出自他�
 
 ## 本分支
 
-在这两个项目的基础上，[hannesgao/ARTEX-claude-bughunter-kai](https://github.com/hannesgao/ARTEX-claude-bughunter-kai)
+在这两个项目的基础上，[Unbenanntes/ARTEX-claude-bughunter-kai](https://github.com/Unbenanntes/ARTEX-claude-bughunter-kai)
 新增了以下内容：
 - [2026 年 12 月安全审查](../security/security-review-2026-12.zh.md)；
 - 据此做的[安全加固改动](../security/hardening-changes.zh.md)；

@@ -16,7 +16,7 @@
 ## 1. 克隆仓库
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+git clone https://github.com/Unbenanntes/ARTEX-claude-bughunter-kai.git
 cd ARTEX-claude-bughunter-kai
 ```
 

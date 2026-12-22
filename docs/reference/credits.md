@@ -38,7 +38,7 @@ merges ARTEX regularly.
 
 ## This fork
 
-[hannesgao/ARTEX-claude-bughunter-kai](https://github.com/hannesgao/ARTEX-claude-bughunter-kai)
+[Unbenanntes/ARTEX-claude-bughunter-kai](https://github.com/Unbenanntes/ARTEX-claude-bughunter-kai)
 adds the following on top of those two projects:
 
 - the [December 2026 security review](../security/security-review-2026-12.md);

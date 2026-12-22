@@ -16,7 +16,7 @@ This page gets ARTEX running with Docker Compose and connected to a Claude subsc
 ## 1. Clone
 
 ```bash
-git clone https://github.com/hannesgao/ARTEX-claude-bughunter-kai.git
+git clone https://github.com/Unbenanntes/ARTEX-claude-bughunter-kai.git
 cd ARTEX-claude-bughunter-kai
 ```
 

@@ -40,7 +40,7 @@ export default defineConfig({
     starlight({
       title: "ARTEX-claude-bughunter-kai",
       description:
-        "Self-hosted multi-agent pentest platform, running on a Claude subscription. Documentation for the hannesgao fork of ARTEX.",
+        "Self-hosted multi-agent pentest platform, running on a Claude subscription. Documentation for the Unbenanntes fork of ARTEX.",
       logo: { src: "./public/logo.svg", alt: "ARTEX" },
       favicon: "/logo.svg",
       defaultLocale: "root",

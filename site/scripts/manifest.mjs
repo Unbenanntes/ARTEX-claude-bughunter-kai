@@ -270,7 +270,7 @@ export const upstreams = {
 };
 
 export const repo = {
-  owner: "hannesgao",
+  owner: "Unbenanntes",
   name: "ARTEX-claude-bughunter-kai",
   branch: "main",
 };

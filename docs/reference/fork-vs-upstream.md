@@ -1,6 +1,6 @@
 # Fork vs. upstream
 
-This repository ([hannesgao/ARTEX-claude-bughunter-kai](https://github.com/hannesgao/ARTEX-claude-bughunter-kai)) is a fork of [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter), which adds the Claude subscription bridge to upstream [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) and merges upstream regularly. This page lists what differs from upstream ARTEX, how to take in new upstream changes, and what to watch out for.
+This repository ([Unbenanntes/ARTEX-claude-bughunter-kai](https://github.com/Unbenanntes/ARTEX-claude-bughunter-kai)) is a fork of [cos7/ARTEX-claude-bughunter](https://github.com/cos7/ARTEX-claude-bughunter), which adds the Claude subscription bridge to upstream [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) and merges upstream regularly. This page lists what differs from upstream ARTEX, how to take in new upstream changes, and what to watch out for.
 
 Everything not listed here (the planner/worker loop, tools, sandboxes, approvals, traffic capture, skills, the API) is upstream ARTEX unchanged.
 
@@ -96,7 +96,7 @@ The remotes are set up as follows:
 
 | Remote | Repository | Role |
 |---|---|---|
-| `origin` | `hannesgao/ARTEX-claude-bughunter-kai` | This fork; push here |
+| `origin` | `Unbenanntes/ARTEX-claude-bughunter-kai` | This fork; push here |
 | `upstream` | `cos7/ARTEX-claude-bughunter` | The bridge fork this one follows; it merges `BaaRai/ARTEX` |
 
 Check with `git remote -v`. To take in new changes:
