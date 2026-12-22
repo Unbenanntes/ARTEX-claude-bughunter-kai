@@ -120,6 +120,10 @@ func (t *ToolSet) recordCapability() actool.CoreTool {
 				return actool.Errorf("close_reason is required when status=closed"), nil
 			}
 
+			anchors := pidList(a.AssetIDs)
+			if err := t.checkAnchorAssets(anchors); err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
 			provingIDs := pidList(a.ProvingIDs)
 			validProving := make([]int64, 0, len(provingIDs))
 			for _, pidv := range provingIDs {
@@ -174,7 +178,6 @@ func (t *ToolSet) recordCapability() actool.CoreTool {
 			if len(a.TrafficRefs) > 0 {
 				p["traffic_refs"] = a.TrafficRefs
 			}
-			anchors := pidList(a.AssetIDs)
 			id, err := t.ts.AddNode(db.KindFact, p, 0, "confirmed", "planner", anchors)
 			if err != nil {
 				return actool.Errorf(err.Error()), nil

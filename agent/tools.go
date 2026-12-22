@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1480,6 +1481,37 @@ func (t *ToolSet) checkIntentAssetsInScope(ids []int64) error {
 	return nil
 }
 
+// splitAnchorAssets separates the asset ids a fact, finding, hint or capability
+// of this task may anchor (AssetStore.AnchorableIDs) from the rest. Without a
+// task or an asset store there is nothing to check against.
+func (t *ToolSet) splitAnchorAssets(ids []int64) (ok, foreign []int64, err error) {
+	if t.as == nil || t.taskID <= 0 || len(ids) == 0 {
+		return ids, nil, nil
+	}
+	ok, err = t.as.AnchorableIDs(t.taskID, ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("asset scope check failed: %w", err)
+	}
+	for _, id := range ids {
+		if !slices.Contains(ok, id) {
+			foreign = append(foreign, id)
+		}
+	}
+	return ok, foreign, nil
+}
+
+// checkAnchorAssets refuses a write that anchors assets outside the task.
+func (t *ToolSet) checkAnchorAssets(ids []int64) error {
+	_, foreign, err := t.splitAnchorAssets(ids)
+	if err != nil {
+		return err
+	}
+	if len(foreign) > 0 {
+		return fmt.Errorf("asset_ids %v do not belong to this task (or do not exist): use only ids returned by list_assets, list_untested_assets or insert_assets in this task, or leave asset_ids empty; this item was not saved", foreign)
+	}
+	return nil
+}
+
 // addOneIntent creates one intent node, links its upstream lineage, and returns the id.
 // Constraint: an intent may anchor only on confirmed knowledge — every parent_id must
 // be an existing fact/finding node (cannot attach to other intents/goals/hints). Leave
@@ -2047,6 +2079,13 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 				return actool.Errorf(err.Error()), nil
 			}
 		}
+		// A finding is kept even when it names an asset of another task: that id
+		// is dropped and the result says so, since refusing the report could lose
+		// a confirmed vulnerability over a stray id.
+		assetIDs, foreignAssets, err := t.splitAnchorAssets(pidList(a.AssetIDs))
+		if err != nil {
+			return actool.Errorf(err.Error()), nil
+		}
 		// Call it before anything wakes the planner, whose next round is computed
 		// from the grants. A duplicate proves the same powers as the finding it
 		// repeats, which must be in this task's graph to prove anything here.
@@ -2061,9 +2100,9 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			if iid <= 0 {
 				iid = t.runningIntent()
 			}
-			return t.grantCapabilities(a.Grants, node, iid, true, a.Summary, pidList(a.AssetIDs))
+			return t.grantCapabilities(a.Grants, node, iid, true, a.Summary, assetIDs)
 		}
-		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: pidList(a.AssetIDs), Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
+		input := db.RecordFindingInput{TaskID: t.taskID, ExplorationID: t.ts.ID(), IntentID: pid(a.IntentID), VulnClass: a.VulnClass, Name: a.Name, Severity: a.Severity, Summary: a.Summary, Evidence: a.Evidence, Worker: t.worker, AssetIDs: assetIDs, Counterevidence: a.Counterevidence, ConfidenceRationale: a.ConfidenceRationale}
 		// Advisory dedup (agent/triage.go): a decision model answers "same defect as
 		// an already registered finding?" in one small request instead of a
 		// main-model turn. A confident duplicate is not registered a second time —
@@ -2146,7 +2185,13 @@ func (t *ToolSet) addFinding() actool.CoreTool {
 			EvidenceNote   string `json:"evidence_note,omitempty"`
 
 			CapabilityGrants []map[string]any `json:"capability_grants,omitempty"`
+			IgnoredAssetIDs  []int64          `json:"ignored_asset_ids,omitempty"`
+			AssetNote        string           `json:"asset_note,omitempty"`
 		}{RecordedFinding: recorded, EvidenceStatus: "bound", CapabilityGrants: granted}
+		if len(foreignAssets) > 0 {
+			result.IgnoredAssetIDs = foreignAssets
+			result.AssetNote = "ignored_asset_ids do not belong to this task (or do not exist), so the finding is not linked to them. The finding itself is saved: do not report it again."
+		}
 		if len(recorded.Traffic.Bindings) == 0 {
 			result.EvidenceStatus = "not_bound"
 			result.EvidenceNote = "Finding saved without bound traffic (recorded and visible, but cannot close a goal via prove_goal until verified traffic matching its asset is bound). The reporter agent binds matching HTTP traffic asynchronously (check get_finding_traffic), or traffic can be bound on the findings page; do not call bind_finding_traffic (reporter-only) and do not create the finding again. For non-HTTP goals, prove the goal with an observed tool_output fact tied to a recorded tool_result or an operator_input fact backed by a recorded operator message."
@@ -2380,6 +2425,9 @@ func (t *ToolSet) recordOneFactWithAudit(it factItem, defaultIntent int64) (int6
 	}
 	anchors, err := it.factAssetAnchors()
 	if err != nil {
+		return 0, factNegationAudit{}, err
+	}
+	if err := t.checkAnchorAssets(anchors); err != nil {
 		return 0, factNegationAudit{}, err
 	}
 	intent := pid(it.IntentID)
@@ -2647,6 +2695,9 @@ func (t *ToolSet) addOneHint(it hintItem) (int64, error) {
 		if tid := pid(raw); tid > 0 {
 			anchors = append(anchors, tid)
 		}
+	}
+	if err := t.checkAnchorAssets(anchors); err != nil {
+		return 0, err
 	}
 	refs, err := db.NormalizeTrafficRefs(it.TrafficRefs)
 	if err != nil {

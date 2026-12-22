@@ -666,3 +666,46 @@ func (s *AssetStore) GetByIDsInScope(taskID int64, ids []int64) ([]*Asset, error
 		" AND id IN (SELECT id FROM target) ORDER BY last_seen DESC, id DESC"
 	return s.queryTaskAssets(taskID, q, args...)
 }
+
+// AnchorableIDs returns the ids, in the order given, that a node of taskID's
+// graph may anchor: assets in the task's approved scope (scopeTargetCTE), plus
+// assets the task or a direct source task recorded itself (assets.task_ids),
+// which discovery finds before the operator approves them. Recorded assets are
+// bounded to the task's approved companies like the scope is. An anchor counts
+// in the task's coverage, is exported with its archive and is a candidate of the
+// traffic cleanup when the task is deleted (HostsForTaskDeletion), so another
+// program's asset must not become one because a model named its id.
+func (s *AssetStore) AnchorableIDs(taskID int64, ids []int64) ([]int64, error) {
+	if taskID <= 0 || len(ids) == 0 {
+		return ids, nil
+	}
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, taskID)
+	placeholders := make([]string, len(ids))
+	for i, id := range ids {
+		placeholders[i] = fmt.Sprintf("$%d", i+2)
+		args = append(args, id)
+	}
+	rows, err := queryList(s.db, scanInt64, `WITH `+scopeTargetCTE+`
+SELECT a.id FROM assets a
+WHERE a.id IN (`+strings.Join(placeholders, ",")+`)
+  AND (a.id IN (SELECT id FROM target)
+       OR (EXISTS (SELECT 1 FROM context_tasks ctx WHERE ctx.task_id=ANY(a.task_ids))
+           AND (NOT EXISTS (SELECT 1 FROM task_companies)
+                OR a.company_id IS NULL
+                OR a.company_id IN (SELECT company_id FROM task_companies))))`, args...)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make(map[int64]bool, len(rows))
+	for _, id := range rows {
+		allowed[id] = true
+	}
+	out := make([]int64, 0, len(rows))
+	for _, id := range ids {
+		if allowed[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
