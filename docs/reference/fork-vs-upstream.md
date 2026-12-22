@@ -6,7 +6,7 @@ Everything not listed here (the planner/worker loop, tools, sandboxes, approvals
 
 ## What is different
 
-To see the exact diff against the last merged upstream commit, run `git diff --stat <upstream-commit> HEAD` (at the time of writing, upstream `521e0121`). The changes fall into these areas.
+To see the exact diff against the last merged upstream commit, run `git diff --stat <upstream-commit> HEAD` (at the time of writing, upstream `f72dd7bb`). The changes fall into these areas.
 
 ### Claude bridge provider (Go)
 

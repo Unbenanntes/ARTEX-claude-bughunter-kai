@@ -148,7 +148,7 @@ export function ApiTokensCard() {
                 <TableHead>{t("Scope")}</TableHead>
                 <TableHead>{t("Created at")}</TableHead>
                 <TableHead>{t("Last used")}</TableHead>
-                <TableHead className="text-right">{t("Actions")}</TableHead>
+                <TableHead className="text-end">{t("Actions")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -164,7 +164,7 @@ export function ApiTokensCard() {
                   <TableCell>
                     {formatShortDateTime(row.last_used_at, { year: true, seconds: false, empty: t("Never") })}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-end">
                     <Button
                       type="button"
                       size="sm"

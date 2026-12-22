@@ -264,7 +264,7 @@ export const assets = ["docs/claude-oauth/diagrams/*.svg", "docs/assets/screensh
 
 // The projects this fork builds on, credited on every page that comes from them.
 export const upstreams = {
-  artex: { name: "BaaRai/ARTEX", url: "https://github.com/BaaRai/ARTEX", readmeAt: "521e0121694664128d6d6bde0832a51fe9b12a84" },
+  artex: { name: "BaaRai/ARTEX", url: "https://github.com/BaaRai/ARTEX", readmeAt: "f72dd7bb2da015b933315dc880eba9eb3837389f" },
   bridge: { name: "cos7/ARTEX-claude-bughunter", url: "https://github.com/cos7/ARTEX-claude-bughunter", author: "cos7", authorUrl: "https://github.com/cos7" },
   original: { author: "Autumn-27", authorUrl: "https://github.com/Autumn-27" },
 };

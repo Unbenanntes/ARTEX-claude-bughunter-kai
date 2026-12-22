@@ -93,7 +93,11 @@ func (s *Server) browserStart(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if err := s.browser.Ensure(ctx, scope, proxy, caCertPath, ""); err != nil {
+	browserTask := ""
+	if taskID > 0 {
+		browserTask = strconv.FormatInt(taskID, 10)
+	}
+	if err := s.browser.EnsureTask(ctx, scope, proxy, caCertPath, "", browserTask); err != nil {
 		writeErr(w, 500, "start the shared browser: "+err.Error())
 		return
 	}

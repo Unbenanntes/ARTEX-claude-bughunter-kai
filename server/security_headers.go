@@ -41,6 +41,18 @@ func contentSecurityPolicy(scriptSrc string) string {
 	}, "; ")
 }
 
+// withFrameAncestors returns csp with the operator's ARTEX_FRAME_ANCESTORS
+// origins in place of the 'self'-only frame-ancestors; the rest of the policy
+// is unchanged. A parent on another site can show the console but the session
+// cookie is SameSite=Strict, so signing in works only when the parent is on the
+// same site as the console (session_cookie.go).
+func (s *Server) withFrameAncestors(csp string) string {
+	if s.frameAncestors == "" {
+		return csp
+	}
+	return strings.Replace(csp, "frame-ancestors 'self'", "frame-ancestors "+s.frameAncestors, 1)
+}
+
 // baseCSP is the policy of every response that is not a console document.
 var baseCSP = contentSecurityPolicy("'self'")
 
@@ -61,11 +73,16 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		// Do not leak workspace paths and task ids to third parties.
 		h.Set("Referrer-Policy", "same-origin")
-		// The API is JSON, but a proxied error page must still not be framed.
-		h.Set("X-Frame-Options", "SAMEORIGIN")
+		// An explicitly configured parent origin replaces the self-only default.
+		// X-Frame-Options has no equivalent allow-list (ALLOW-FROM is obsolete), so
+		// it must be omitted when the CSP list is the thing doing the allowing.
+		if s.frameAncestors == "" {
+			// The API is JSON, but a proxied error page must still not be framed.
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		}
 		// Console documents replace this with their own script hashes
 		// (serveWebAsset); see contentSecurityPolicy.
-		h.Set("Content-Security-Policy", baseCSP)
+		h.Set("Content-Security-Policy", s.withFrameAncestors(baseCSP))
 		if s.isHTTPS(r) {
 			// Ignored by browsers over plain HTTP, so it only takes effect behind
 			// the TLS-terminating proxy this deployment is documented to use.

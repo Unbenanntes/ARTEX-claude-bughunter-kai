@@ -198,7 +198,7 @@ func TestServeWebAssetDocumentCSP(t *testing.T) {
 		"csp-test/app.js":     {Data: []byte("console.log(1)")},
 	}
 	h := (&Server{}).securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		serveWebAsset(w, r, fsys, strings.TrimPrefix(r.URL.Path, "/"), false)
+		serveWebAsset(w, r, fsys, strings.TrimPrefix(r.URL.Path, "/"), false, nil)
 	}))
 	res := httptest.NewRecorder()
 	h.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/csp-test/index.html", nil))

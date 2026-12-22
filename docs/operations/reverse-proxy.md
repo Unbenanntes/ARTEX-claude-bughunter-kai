@@ -81,6 +81,19 @@ known to be HTTPS: directly over TLS, or via `X-Forwarded-Proto: https` from a t
 same list above enables it, so with nginx in front, the 443 server answers with HSTS after you set
 `ARTEX_TRUSTED_PROXIES`.
 
+### Embedding the console
+
+`ARTEX_FRAME_ANCESTORS` takes a comma-separated list of HTTPS parent origins (for example
+`https://console.example.com`) that may show the console in an iframe. The CSP `frame-ancestors`
+then carries those origins and `X-Frame-Options` is omitted; the rest of the policy is unchanged.
+Empty (the default) keeps `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`. Only list
+origins you control: a page on one of them can frame the console with the signed-in operator's
+session.
+
+In this fork the session cookie is `SameSite=Strict`, so the embedded console is signed in only
+when the parent page is on the same site as the console (`console.example.com` framing
+`artex.example.com`). A parent on another site shows the login page and cannot sign in.
+
 ## Session cookie
 
 The console's session is an `HttpOnly`, `SameSite=Strict` cookie set at login. Over HTTPS (the

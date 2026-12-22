@@ -42,11 +42,11 @@ func (s *Server) webuiHandler() http.Handler {
 		// 3) <p>.html
 		// 4) SPA fallback → index.html (hand it to client-side routing)
 		for _, cand := range []string{p, p + "/index.html", p + ".html"} {
-			if serveWebAsset(w, r, root, cand, webuiImmutable(cand)) {
+			if serveWebAsset(w, r, root, cand, webuiImmutable(cand), s.withFrameAncestors) {
 				return
 			}
 		}
-		if !serveWebAsset(w, r, root, "index.html", false) {
+		if !serveWebAsset(w, r, root, "index.html", false, s.withFrameAncestors) {
 			http.NotFound(w, r)
 		}
 	})

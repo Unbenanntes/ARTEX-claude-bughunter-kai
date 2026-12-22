@@ -108,7 +108,7 @@ scripts/install.sh
 
 Select **`1) All-Docker install`**, then grab your setup token with `docker compose logs artex | grep -i "setup token"` and visit `http://localhost:8787`.
 
-*(On Windows or macOS with Docker Desktop, use [Option 1](#3-build-and-start-on-docker-desktop-windows-and-macos) instead so `deploy/compose/desktop.yml` is applied.)*
+*(On macOS with Docker Desktop, use [Option 1](#3-build-and-start-on-docker-desktop-windows-and-macos) instead so `deploy/compose/desktop.yml` is applied. On Windows, the installer run from Git Bash layers that overlay itself by setting `COMPOSE_FILE` in `.env`, unless `./keys` already holds the keys of a bind-mount deployment: [migrate those first](#docker-desktop-why-the-overlay-and-migrating-an-existing-install).)*
 
 ---
 
@@ -225,13 +225,20 @@ docker compose --profile build-only build artex-worker artex-egress-proxy
 
 ### SELinux denies access to `./data`, `./keys`, or `./skills`
 
-On Fedora, RHEL, Rocky, or AlmaLinux with SELinux enforcing, layer the SELinux overlay so bind mounts receive private `:Z` labels:
+On Fedora, RHEL, Rocky, or AlmaLinux with SELinux enforcing, layer the SELinux overlay. It gives `./data` and `./keys` private `:Z` labels, so only the ARTEX container can read the keys, and `./skills` a shared `:z` label, because the sandbox workers read it too:
 
 ```bash
 docker compose -f docker-compose.yml -f deploy/compose/selinux.yml up -d
 ```
 
-Never replace `:Z` with shared `:z` labels, which would allow other containers on the host to read `keys/secret.key`.
+Never use a shared `:z` label on `./data` or `./keys`: other containers on the host could then read `keys/secret.key`. Keep secrets out of `./skills` for the same reason.
+
+A file in `./skills` can still end up with a label the workers cannot read: one created in the panel, or one moved in with `mv` or `cp -a`, keeps another label. Relabel the tree on the host, then check that the files show `container_file_t:s0`:
+
+```bash
+sudo chcon -R -H -t container_file_t -l s0 ./skills
+ls -RZ ./skills/
+```
 
 ### `docker buildx version` fails
 

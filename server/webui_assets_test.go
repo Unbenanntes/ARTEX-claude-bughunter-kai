@@ -26,7 +26,7 @@ func TestServeWebAssetGzipAndValidators(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil)
 	req.Header.Set("Accept-Encoding", "gzip, deflate, br")
 	rec := httptest.NewRecorder()
-	if !serveWebAsset(rec, req, fsys, testAssetPath, true) {
+	if !serveWebAsset(rec, req, fsys, testAssetPath, true, nil) {
 		t.Fatal("asset not served")
 	}
 	res := rec.Result()
@@ -69,7 +69,7 @@ func TestServeWebAssetGzipAndValidators(t *testing.T) {
 	rec2 := httptest.NewRecorder()
 	req2 := httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil)
 	req2.Header.Set("Accept-Encoding", "gzip")
-	serveWebAsset(rec2, req2, fsys, testAssetPath, true)
+	serveWebAsset(rec2, req2, fsys, testAssetPath, true, nil)
 	if got := rec2.Result().Header.Get("ETag"); got != etag {
 		t.Errorf("gzip ETag not stable: %q vs %q", got, etag)
 	}
@@ -79,7 +79,7 @@ func TestServeWebAssetConditional(t *testing.T) {
 	fsys := webuiTestFS()
 
 	rec := httptest.NewRecorder()
-	serveWebAsset(rec, httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil), fsys, testAssetPath, true)
+	serveWebAsset(rec, httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil), fsys, testAssetPath, true, nil)
 	etag := rec.Result().Header.Get("ETag")
 	if etag == "" {
 		t.Fatal("no ETag to revalidate against")
@@ -88,7 +88,7 @@ func TestServeWebAssetConditional(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil)
 	req.Header.Set("If-None-Match", etag)
 	rec304 := httptest.NewRecorder()
-	serveWebAsset(rec304, req, fsys, testAssetPath, true)
+	serveWebAsset(rec304, req, fsys, testAssetPath, true, nil)
 	if rec304.Code != http.StatusNotModified {
 		t.Errorf("revalidation status = %d, want 304", rec304.Code)
 	}
@@ -104,7 +104,7 @@ func TestServeWebAssetHonoursEncodingAndCachePolicy(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil)
 	req.Header.Set("Accept-Encoding", "identity")
 	rec := httptest.NewRecorder()
-	serveWebAsset(rec, req, fsys, testAssetPath, true)
+	serveWebAsset(rec, req, fsys, testAssetPath, true, nil)
 	if got := rec.Result().Header.Get("Content-Encoding"); got != "" {
 		t.Errorf("Content-Encoding = %q, want empty for identity", got)
 	}
@@ -117,14 +117,14 @@ func TestServeWebAssetHonoursEncodingAndCachePolicy(t *testing.T) {
 	req0 := httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil)
 	req0.Header.Set("Accept-Encoding", "gzip;q=0")
 	rec0 := httptest.NewRecorder()
-	serveWebAsset(rec0, req0, fsys, testAssetPath, true)
+	serveWebAsset(rec0, req0, fsys, testAssetPath, true, nil)
 	if got := rec0.Result().Header.Get("Content-Encoding"); got != "" {
 		t.Errorf("gzip;q=0 still compressed (Content-Encoding=%q)", got)
 	}
 
 	// HTML is revalidate-only, never immutable.
 	recHTML := httptest.NewRecorder()
-	serveWebAsset(recHTML, httptest.NewRequest(http.MethodGet, "/index.html", nil), fsys, "index.html", false)
+	serveWebAsset(recHTML, httptest.NewRequest(http.MethodGet, "/index.html", nil), fsys, "index.html", false, nil)
 	if got := recHTML.Result().Header.Get("Cache-Control"); got != revalidateValue {
 		t.Errorf("html Cache-Control = %q, want %q", got, revalidateValue)
 	}
@@ -145,7 +145,7 @@ func bothRepresentations(t *testing.T, fsys fstest.MapFS) (rawETag, gzETag strin
 		req := httptest.NewRequest(http.MethodGet, "/"+testAssetPath, nil)
 		req.Header.Set("Accept-Encoding", enc)
 		rec := httptest.NewRecorder()
-		if !serveWebAsset(rec, req, fsys, testAssetPath, true) {
+		if !serveWebAsset(rec, req, fsys, testAssetPath, true, nil) {
 			t.Fatalf("%s: asset not served", enc)
 		}
 		res := rec.Result()
@@ -201,7 +201,7 @@ func TestServeWebAssetPerRepresentationETag(t *testing.T) {
 		req.Header.Set("Range", "bytes=0-9")
 		req.Header.Set("If-Range", tc.ifRange)
 		rec := httptest.NewRecorder()
-		if !serveWebAsset(rec, req, fsys, testAssetPath, true) {
+		if !serveWebAsset(rec, req, fsys, testAssetPath, true, nil) {
 			t.Fatalf("%s: asset not served", tc.name)
 		}
 		res := rec.Result()
@@ -245,7 +245,7 @@ func TestServeWebAssetConditionalIsPerRepresentation(t *testing.T) {
 		req.Header.Set("Accept-Encoding", tc.enc)
 		req.Header.Set("If-None-Match", tc.validator)
 		rec := httptest.NewRecorder()
-		serveWebAsset(rec, req, fsys, testAssetPath, true)
+		serveWebAsset(rec, req, fsys, testAssetPath, true, nil)
 		if rec.Code != tc.want {
 			t.Errorf("%s: status = %d, want %d", tc.name, rec.Code, tc.want)
 		}
@@ -256,7 +256,7 @@ func TestServeWebAssetConditionalIsPerRepresentation(t *testing.T) {
 }
 
 func TestServeWebAssetMissing(t *testing.T) {
-	if serveWebAsset(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/nope.js", nil), webuiTestFS(), "nope.js", false) {
+	if serveWebAsset(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/nope.js", nil), webuiTestFS(), "nope.js", false, nil) {
 		t.Error("missing asset reported as served")
 	}
 }

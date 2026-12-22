@@ -213,6 +213,11 @@ mode. [Interactive results](../security/landlock.md#interactive-sessions) includ
 `landlock_warning` when the worker reports degraded enforcement. Set
 `ARTEX_LANDLOCK=required` if workers must refuse to run without Landlock.
 
+Changing the mode replaces existing workers at each task's next command. For immediate
+enforcement, stop and remove the affected workers during the upgrade; their background processes
+and interactive sessions otherwise keep the old policy. See the
+[Landlock upgrade steps](../security/landlock.md#upgrading).
+
 ### Option 3: prebuilt binaries
 
 Download the new zip, stop the old process, overwrite `artex` and `skills/` (keep `config.json` and

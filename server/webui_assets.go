@@ -141,7 +141,9 @@ func gzipAccepted(r *http.Request) bool {
 // serveWebAsset writes name from fsys with validators, and gzipped when the
 // client accepts it. Returns false when the file is absent or unreadable so the
 // caller can try the next candidate path.
-func serveWebAsset(w http.ResponseWriter, r *http.Request, fsys fs.FS, name string, immutable bool) bool {
+// A document's policy carries its own script hashes; docCSP adapts it to the
+// server's configuration (Server.withFrameAncestors), nil keeps it as it is.
+func serveWebAsset(w http.ResponseWriter, r *http.Request, fsys fs.FS, name string, immutable bool, docCSP func(string) string) bool {
 	e, err := loadAsset(fsys, name)
 	if err != nil {
 		return false
@@ -149,7 +151,11 @@ func serveWebAsset(w http.ResponseWriter, r *http.Request, fsys fs.FS, name stri
 	h := w.Header()
 	h.Set("Content-Type", e.ctype)
 	if e.csp != "" {
-		h.Set("Content-Security-Policy", e.csp)
+		csp := e.csp
+		if docCSP != nil {
+			csp = docCSP(csp)
+		}
+		h.Set("Content-Security-Policy", csp)
 	}
 	h.Add("Vary", "Accept-Encoding")
 	if immutable {
