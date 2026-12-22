@@ -19,6 +19,7 @@
 | X3 | Low | `list_companies` 返回所有公司 | **已修复**（`532ae875`） |
 | X4 | Low | 共享资产库保存凭据；Turbo 与公司范围 | **已修复 / 已写入文档**（`06b9066b`、`bf1eb43b`） |
 | X5 | Low | `spawn_task` 接受任意 `source_task_ids` | **已修复**（`ee7bfacf`） |
+| X7 | Low | fact、hint、能力和 finding 可以锚定任意资产 ID | **已修复**（`b5a4138a`） |
 | K1 | Low（没有 NetworkPolicy 时为 Medium） | 面板侧工具不知道集群网段 | **已修复**（`7838bcd5`） |
 | K2 | Low | 没有 ResourceQuota；所有任务共用一个沙箱卷 | **已修复 / 已写入文档**（`57d1e47d`） |
 | K3–K6 | Info | 网段列表、Kubernetes 模式不录制流量、命名空间内明文通信、可变镜像标签 | **已写入文档**（`49ee62e9`） |
@@ -62,7 +63,7 @@
 - **X3：`list_companies`。** 在任务内只列出通过本任务已批准 scope 关联的公司。
 - **X4：共享资产库。** 资产上保存的 `auth` 和 `params`，对所有已批准 scope 覆盖该主机的任务可见。这是设计如此，现在写进了文档，并建议改用 `save_task_credential` 保存机密。Turbo 永远不会自动批准 `company` 类型的 scope。
 - **X5：`spawn_task` 来源。** 绑定到任务的调用方只能从本任务、它的来源任务，或同一已批准公司的任务继承数据。
-- **未覆盖：** `record_fact` 和能力事实锚点仍然接受任意资产 ID。它们只会通过覆盖率路径暴露标签和主机名，但属于和 X1 同类的缺口。
+- **X7：其他资产锚点。** `record_fact`、`add_hint`、`record_capability` 和 `report_finding` 会保存任意资产 ID。agent 不能借此读到资产内容，但外部资产会计入本任务的覆盖率、随任务归档导出，并在删除任务时成为流量清理的候选对象。**已修复：** 锚定的资产必须在本任务或其来源任务已批准的 scope 内，或由这些任务登记过。fact、hint 和能力带有其他 ID 时会被拒绝；finding 照常保存，只去掉该 ID，并在结果里说明。
 
 ## 依赖（D1）
 

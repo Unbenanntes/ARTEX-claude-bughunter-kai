@@ -232,6 +232,34 @@ A third pass fixed the remaining review items, vendored and patched Norma, and a
   error instead of ending and rebuilding the session.
 - **Flaky tests** (`d395f4ea`, `e4e30996`, `1ba05cb8`).
 
+## Upstream sync, 2026-12-22
+
+Merged [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) `f72dd7bb` (127 commits after `521e0121`).
+Upstream's security fixes in this range include one shared list of cloud metadata endpoints for the
+proxy, notifications and MCP, the 6to4 form of a metadata address, TLS verification for the global
+egress proxy, file-path limits for the browser MCP and wider credential masking in recorded traffic.
+
+### Check these when you upgrade (upstream sync)
+
+| Change | What you may notice | What to do |
+|---|---|---|
+| The runner mounts `./skills` read-only into workers | Sandboxed commands see your own skills | Keep secrets out of `./skills`. If you maintain your own Compose file, add `./skills:/app/skills:ro` to `artex-runner` |
+| TLS of the global egress proxy is verified | An `https://` proxy with a self-signed certificate stops working | Use a trusted certificate, or add `ARTEX_GLOBAL_EGRESS_PROXY_INSECURE_TLS=1` to the `artex` service's environment |
+| World model archive is off by default | The JEPA overlay no longer records transitions | Set `ARTEX_JEPA_RECORD=true` to keep them |
+| `path_access` requests | The LLM review can approve an extra directory inside a task's worker container; protected roots are always refused | Review grants with `GET /api/tasks/{id}/path-scope` |
+
+### How the merge kept this fork's hardening
+
+- **Console CSP:** `ARTEX_FRAME_ANCESTORS` changes only `frame-ancestors`; the script, connect and
+  image rules stay in force. See [Reverse proxy](../operations/reverse-proxy.md#embedding-the-console).
+- **Shared browser:** upstream's per-task loopback proxy in the panel is used only without the
+  sandbox. With `ARTEX_SANDBOX=required`, the browser stays in the task's own container.
+- **Claude subscription profiles** still never fail over to a profile billed per token, including on
+  upstream's new configuration reload path.
+- **Report headings** apply upstream's length and line-break rules and this fork's Markdown escaping.
+- **Asset anchors** (`b5a4138a`): see X7 in the
+  [supplementary review](supplementary-review-2026-12.md#cross-task-data-access).
+
 ## Not changed
 
 Some findings of the review are design decisions or need larger work:

@@ -19,6 +19,7 @@ those areas (2026-12-21) and the fixes made in round 3.
 | X3 | Low | `list_companies` returns every company | **Fixed** (`532ae875`) |
 | X4 | Low | The shared asset library stores credentials; Turbo and company scope | **Fixed / documented** (`06b9066b`, `bf1eb43b`) |
 | X5 | Low | `spawn_task` accepts any `source_task_ids` | **Fixed** (`ee7bfacf`) |
+| X7 | Low | Facts, hints, capabilities and findings can be anchored to any asset ID | **Fixed** (`b5a4138a`) |
 | K1 | Low (Medium without NetworkPolicy) | Panel-side tools do not know the cluster CIDRs | **Fixed** (`7838bcd5`) |
 | K2 | Low | No ResourceQuota; one shared sandbox volume | **Fixed / documented** (`57d1e47d`) |
 | K3–K6 | Info | CIDR lists, no capture in Kubernetes mode, plain in-namespace traffic, mutable image tags | **Documented** (`49ee62e9`) |
@@ -92,8 +93,12 @@ The gaps:
   `save_task_credential` recommended for secrets. Turbo never approves `company` scope.
 - **X5 — `spawn_task` sources.** A task-bound caller may only inherit from its own task, its sources
   or a task of the same approved company.
-- **Not covered:** `record_fact` and capability fact anchors still accept any asset ID. They only
-  expose labels and hosts through the coverage paths, but they are the same kind of gap as X1.
+- **X7 — other asset anchors.** `record_fact`, `add_hint`, `record_capability` and `report_finding`
+  stored any asset ID. That exposed no asset content to the agent, but the foreign asset counted in
+  the task's coverage, was exported with its archive, and became a candidate of the traffic cleanup
+  when the task is deleted. **Fixed:** an anchor must be in the approved scope of the task or its
+  sources, or recorded by one of those tasks. Facts, hints and capabilities with another ID are
+  refused; a finding is saved without it and the result says so.
 
 ## Dependencies (D1)
 

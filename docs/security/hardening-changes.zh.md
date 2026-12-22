@@ -118,6 +118,27 @@
 - **Claude 桥接**（`066bae3d`）：调用会话没有提供的工具时返回错误，不再结束并重建会话。
 - **不稳定的测试**（`d395f4ea`、`e4e30996`、`1ba05cb8`）。
 
+## 同步上游（2026-12-22）
+
+合并了 [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX) 的 `f72dd7bb`（`521e0121` 之后的 127 个提交）。这些提交里的安全修复包括：代理、通知和 MCP 共用一份云元数据地址清单，拦截元数据地址的 6to4 写法，全局出网代理校验 TLS 证书，限制浏览器 MCP 的文件路径，以及更完整的流量凭据脱敏。
+
+### 升级时检查这些（同步上游）
+
+| 改动 | 你可能会注意到 | 怎么做 |
+|---|---|---|
+| runner 把 `./skills` 只读挂载进 worker | 沙箱里的命令能看到你自己的技能 | 不要在 `./skills` 里放机密。自己维护 Compose 文件的话，给 `artex-runner` 加上 `./skills:/app/skills:ro` |
+| 校验全局出网代理的 TLS 证书 | 使用自签名证书的 `https://` 代理会连不上 | 换成受信任的证书，或在 `artex` 服务的环境变量里加上 `ARTEX_GLOBAL_EGRESS_PROXY_INSECURE_TLS=1` |
+| 世界模型默认不再存档 | JEPA 叠加文件不再记录转移数据 | 需要保留时设置 `ARTEX_JEPA_RECORD=true` |
+| `path_access` 请求 | LLM 审核可以批准任务 worker 容器内的额外目录；受保护的根目录一律拒绝 | 用 `GET /api/tasks/{id}/path-scope` 查看授权 |
+
+### 合并时如何保留本分支的加固
+
+- **控制台 CSP：** `ARTEX_FRAME_ANCESTORS` 只改变 `frame-ancestors`，脚本、连接和图片规则仍然生效。见[反向代理](../operations/reverse-proxy.md#embedding-the-console)。
+- **共享浏览器：** 上游在面板里为每个任务新增的本机代理，只在不用沙箱时使用。`ARTEX_SANDBOX=required` 时，浏览器仍然运行在任务自己的容器里。
+- **Claude 订阅 profile** 仍然不会切换到按 token 计费的 profile，上游新增的配置重载路径也一样。
+- **报告标题** 同时应用上游的长度和换行规则，以及本分支的 Markdown 转义。
+- **资产锚点**（`b5a4138a`）：见[补充审查](supplementary-review-2026-12.zh.md#跨任务数据访问)的 X7。
+
 ## 未修改
 
 审查中有些发现属于设计决定，或需要更大的改造：
